@@ -1,0 +1,543 @@
+// Pantalla del plugin: paywall → activar trial anónimo → Home.
+// Sin credenciales: cada "Ingresar" crea un device con 3 días de trial.
+import { getSession, activate, resetSession, membershipExpired, daysLeft } from "./auth.js";
+import { home, featured, browse } from "./catalog.js";
+import { makeTmdb } from "./tmdb.js";
+import { PortalError } from "./portal.js";
+import { LOGO } from "./logo.js";
+import { filterSections, filterFacets, filterResults, DEFAULT_SECTION } from "./filters.js";
+import { adultCategories, adultTitles, adultSearch } from "./adult.js";
+import { KOFI, CAFECITO } from "./paywall.js";
+import { refreshConsts } from "./consts.js";
+
+const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
+
+function bar(title, titleEn, leading) {
+  return { type: "AppBar", mergeWithKinoBar: true, dense: true, title, titleEn, leading };
+}
+const closeBtn = { type: "IconButton", icon: "close", labelText: "Cerrar", labelTextEn: "Close", onPressed: { close: true } };
+const backBtn = { type: "IconButton", icon: "arrow_back", labelText: "Atrás", labelTextEn: "Back", onPressed: "back" };
+
+function page(appBar, children) {
+  return {
+    type: "Scaffold", appBar,
+    body: { type: "SingleChildScrollView", children: [{ type: "Column", padding: { compact: 16, expanded: 32 }, gap: 16, children }] },
+  };
+}
+
+function fmtPortalDay(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+
+
+// ── Home helpers ──
+
+const fit = (n) => [64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640].find((v) => v >= n) || 640;
+const goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
+const titleRail = (r, size) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: r.items, ref: r.ref, size });
+const heading = (es, en) => t(es, en, { style: "h4", bold: true });
+// Rosa sólido 1x1 (#EC407A): el background de una caja solo acepta roles de color, así que para el rosa del tile +18 usamos una imagen.
+const PINK_BG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGN441D1HwAGaAKmGwpRGAAAAABJRU5ErkJggg==";
+
+function genreTiles(rows) {
+  const tile = (r) => {
+    const label = t(r.title, r.titleEn || r.title, { style: "h4", bold: true, maxLines: 2, positioned: { left: 12, right: 12, bottom: 10 } });
+    const ball = { type: "Column", mainAxisAlignment: "center", crossAxisAlignment: "center", positioned: { left: 0, top: 0, right: 0, bottom: 0 }, children: [t("⚽", "⚽", { style: "hero" })] };
+    const kids = r.id === "en-vivo-ahora" // la fila en vivo no tiene póster: balón de fondo en vez de imagen rota
+      ? [ball, label]
+      : r.img
+      ? [{ type: "Image", url: r.img, fit: "cover", alt: r.title, altEn: r.titleEn || r.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } },
+         { type: "Column", background: "surface", opacity: 0.6, children: [], positioned: { left: 0, top: 0, right: 0, bottom: 0 } }, label]
+      : [label];
+    return { type: "Card", key: "genre-" + r.id, flush: true, radius: "large", background: "surfaceVariant",
+      onTap: { event: "openGenre", arg: r.id }, children: [{ type: "Stack", h: 96, children: kids }] };
+  };
+  const adultTile = { type: "Card", key: "genre-adult", flush: true, radius: "large", background: "surfaceVariant", onTap: "toAdult",
+    children: [{ type: "Stack", h: 96, children: [
+      { type: "Image", url: PINK_BG, fit: "cover", alt: "", altEn: "", positioned: { left: 0, top: 0, right: 0, bottom: 0 } },
+      t("Adultos +18", "Adults +18", { style: "h4", bold: true, maxLines: 2, positioned: { left: 12, right: 12, bottom: 10 } }),
+    ] }] };
+  return [heading("Géneros", "Genres"), { type: "GridView", key: "genres", columns: 2, gap: 8, padding: { start: 16, end: 16 }, children: [...rows.map(tile), adultTile] }];
+}
+
+const isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
+
+// Fila de partidos en vivo con tarjetas propias (escudo vs escudo + nombres); go.play reproduce el canal al tocar.
+function footballSection(row) {
+  // fallback balón: si el escudo no carga (URL muerta del portal) o no hay, dibuja ⚽ en vez de la imagen rota.
+  const ballBox = { type: "Column", w: 48, h: 48, mainAxisAlignment: "center", crossAxisAlignment: "center", children: [t("⚽", "⚽", { style: "h3" })] };
+  const logo = (u, alt) => ({ type: "Image", ...(String(u).startsWith("https://") ? { url: u } : {}), aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
+  const teamCol = (crest, name) => ({ type: "Column", weight: 1, align: "center", gap: 8, children: [
+    logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "caption" }) ] });
+  const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: "surfaceVariant",
+    onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
+    children: [{ type: "Row", align: "center", padding: 12, gap: 4, children: [
+      teamCol(m.crestA, m.teamA), t("vs", "vs", { color: "muted", bold: true }), teamCol(m.crestB, m.teamB) ] }] });
+  return [heading(row.title, row.titleEn || row.title),
+    { type: "GridView", key: "live-grid", columns: 2, gap: 8, padding: { start: 16, end: 16 }, children: row.items.map(card) }];
+}
+
+function top10Rows(items) {
+  if (!Array.isArray(items) || items.length < 3) return [];
+  const h = 160, shift = 32;
+  const cell = (c, i) => ({ type: "Stack", key: "top-" + c.id, w: fit(shift + Math.round((h * 2) / 3)), h, onTap: goTitle(c), children: [
+    t(String(i + 1), String(i + 1), { style: "hero", bold: true, color: "muted", positioned: { left: 0, bottom: 0 } }),
+    { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", h, radius: "medium", alt: c.title, altEn: c.title, positioned: { left: shift, top: 0 } },
+  ] });
+  return [heading("Top 10 en Oleada TV", "Top 10 on Oleada TV"),
+    { type: "SingleChildScrollView", key: "top10", direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(cell) }];
+}
+
+function picksRow(items) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const card = (c) => ({ type: "Card", key: "pick-" + c.id, flush: true, radius: "large", w: 240, onTap: goTitle(c), children: [
+    { type: "Image", url: c.backdrop, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title },
+    { type: "Column", padding: 8, gap: 4, children: [t(c.title, c.title, { bold: true, maxLines: 1 }),
+      t([c.year, c.genre].filter(Boolean).join(" · "), [c.year, c.genre].filter(Boolean).join(" · "), { style: "caption", color: "muted" })] },
+  ] });
+  return [heading("Para ver hoy", "To watch today"),
+    { type: "SingleChildScrollView", key: "picks", direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+}
+
+function homePage(state, caps = [], insets = {}) {
+  const immersive = caps.includes("immersive");
+  const top = Number(insets.top) || 0;
+  const rows = Array.isArray(state.home) ? state.home : null;
+  const featured = Array.isArray(state.featured) ? state.featured : [];
+  const days = daysLeft(state.account);
+  const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
+    onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } } };
+  const filter = { type: "IconButton", icon: "tune", labelText: "Filtrar", labelTextEn: "Filter", onPressed: "toFilter" };
+  const settings = { type: "IconButton", icon: "settings", labelText: "Configuración", labelTextEn: "Settings", onPressed: "toSettings",
+    ...(days === null ? {} : { badge: { text: days + "d" } }) };
+
+  const heroH = immersive ? fit(top + 520) : 320;
+  const slides = featured.map((f) => ({
+    type: "heroCard", key: "hero-" + f.id, title: f.title, h: heroH, image: f.backdrop,
+    text: [f.year, f.genre].filter(Boolean).join(" · ") + (f.score ? ` · ★ ${f.score.toFixed(1)}` : ""),
+    buttons: [
+      { type: "ElevatedButton", icon: "play", labelText: "Ver ahora", labelTextEn: "Watch now", onPressed: { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } } },
+      { type: "TextButton", labelText: "Detalles", labelTextEn: "Details", onPressed: { go: { title: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } } },
+    ],
+  }));
+  const pager = { type: "PageView", key: "featured", autoPlayMs: 6000, viewportFraction: 1, children: slides };
+  const heroKids = [];
+  if (slides.length) heroKids.push(pager);
+  else if (immersive) heroKids.push({ type: "Column", background: "surface", h: fit(top + 56), children: [] });
+  if (immersive) {
+    const y = top + 8;
+    const pill = (key, extra, children) => ({ type: "Row", key, gap: 4, crossAxisAlignment: "center", h: 48, radius: "full", background: "surface",
+      padding: { top: 0, bottom: 0, start: 12, end: 16 }, ...extra, children });
+    heroKids.push(
+      pill("brandPill", { positioned: { top: y, left: 12 } }, [{ type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "", altEn: "" }, t("Oleada TV", "Oleada TV", { style: "h4", bold: true })]),
+      { type: "Row", key: "headActions", gap: 8, positioned: { top: y, right: 56 }, children: [
+        { type: "Stack", key: "searchHolder", w: 48, h: 48, radius: "full", background: "surface", children: [search] },
+        { type: "Stack", key: "filterHolder", w: 48, h: 48, radius: "full", background: "surface", children: [filter] },
+        pill("settingsPill", { onTap: "toSettings", tooltip: "Configuración", tooltipEn: "Settings" },
+          [{ type: "Icon", name: "settings" }, ...(days === null ? [] : [t(days + "d", days + "d", { bold: true, color: "primary" })])]),
+      ] },
+    );
+  }
+
+  const children = [];
+  if (heroKids.length) children.push({ type: "Stack", key: "hero", ...(slides.length ? { h: heroH } : {}), children: heroKids });
+  if (state.homeError) {
+    children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el catálogo", titleEn: "Could not load the catalog", text: state.homeError });
+    children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
+  } else if (!rows) {
+    for (let i = 0; i < 3; i++) children.push({ type: "Skeleton", key: "sk" + i, shape: "card" });
+  } else if (!rows.length) {
+    children.push(t("No hay títulos por ahora", "No titles for now", { color: "muted" }));
+  } else {
+    const railOrLive = (r, size) => isLiveRow(r) ? footballSection(r) : [titleRail(r, size)];
+    children.push(...genreTiles(rows));
+    children.push(...railOrLive(rows[0], "large"));
+    children.push(...top10Rows(state.top10), ...picksRow(state.picks));
+    for (const r of rows.slice(1)) children.push(...railOrLive(r, "medium"));
+  }
+  const body = { type: "SingleChildScrollView", children: [{ type: "Column", gap: 16, ...(immersive ? { padding: { bottom: 32 } } : {}), children }] };
+  return immersive
+    ? { type: "Scaffold", immersive: true, body }
+    : { type: "Scaffold", appBar: { ...bar("Oleada TV", "Oleada TV", closeBtn), actions: [search, filter, settings] }, body };
+}
+
+export function slimHome(rows) {
+  const pick = (r, key) => r.items.find((i) => i[key]);
+  const anyBackdrop = rows.some((r) => pick(r, "backdrop"));
+  const featured = [];
+  for (const r of rows) {
+    const key = anyBackdrop ? "backdrop" : "poster";
+    const i = r.items.find((x) => x[key] && !featured.some((f) => f.id === x.id));
+    if (i && featured.length < 5) {
+      featured.push({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, year: i.year, ...(i.score ? { score: i.score } : {}),
+        backdrop: anyBackdrop ? i.backdropLarge || i.backdrop : i.poster, genre: r.title });
+    }
+  }
+  const seen = new Set();
+  const top10 = rows.flatMap((r) => r.items).filter((i) => i.score && i.poster && !seen.has(i.id) && seen.add(i.id))
+    .sort((a, b) => b.score - a.score).slice(0, 10)
+    .map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, score: i.score }));
+  const picks = [], used = new Set(featured.map((f) => f.id));
+  for (let n = 0; picks.length < 8 && rows.some((r) => n < r.items.length); n++) {
+    for (const r of rows) {
+      const i = r.items.filter((x) => x.backdrop && !used.has(x.id))[0];
+      if (i && picks.length < 8) { used.add(i.id); picks.push({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, year: i.year, genre: r.title, backdrop: i.backdrop }); }
+    }
+  }
+  return {
+    featured, top10, picks,
+    home: rows.map((r) => ({
+      id: r.id, title: r.title, titleEn: r.titleEn || r.title, ref: r.ref,
+      img: (pick(r, "backdrop") || pick(r, "poster") || {})[pick(r, "backdrop") ? "backdrop" : "poster"] || "",
+      items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
+        ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB } : {}) })),
+    })),
+  };
+}
+
+const MAX_ART = 40, BATCH = 6;
+
+/** Best-effort: swaps portal images for TMDB ones (sized by url) in the screen's own item copies; misses keep the portal image. */
+export async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 9000) {
+  const seen = new Set(), todo = [];
+  const add = (i, hero) => { if (i && !seen.has(i.id) && todo.length < MAX_ART) { seen.add(i.id); todo.push({ i, hero }); } };
+  feat.forEach((i) => add(i, true));
+  rows.forEach((r) => add(r.items.find((i) => i.backdrop) || r.items.find((i) => i.poster), false));
+  rows.forEach((r) => r.items.forEach((i) => add(i, false)));
+  for (let n = 0; n < todo.length && deadline - Date.now() > 2000; n += BATCH) {
+    await Promise.all(todo.slice(n, n + BATCH).map(async ({ i, hero }) => {
+      const a = await tmdb.art({ title: i.title, year: i.year, kind: i.kind }, deadline).catch(() => null);
+      if (!a) return;
+      if (a.poster) i.poster = a.poster;
+      if (a.backdrop) i.backdrop = hero ? a.backdropLarge : a.backdrop;
+      if (a.backdropLarge) i.backdropLarge = a.backdropLarge;
+    }));
+  }
+}
+
+async function loadHome(deadline = Date.now() + 15000, enrich = true) {
+  try {
+    const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
+    const rows = rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) }));
+    const feat = feat0.map((i) => ({ ...i }));
+    if (enrich) await enrichArt(rows, feat, undefined, deadline).catch(() => {});
+    const s = slimHome(rows);
+    return { ...s, ...(feat.length ? { featured: feat } : {}), homeError: null };
+  }
+  catch (e) { return { home: null, featured: null, top10: null, picks: null, homeError: errorText(e) }; }
+}
+
+function settingsPage(a) {
+  const until = fmtPortalDay(a.memberUntil);
+  const days = a.remainingDays;
+  const membershipCard = days != null && days > 0
+    ? { type: "Card", key: "membership", radius: "large", background: "surface", children: [
+        { type: "Column", padding: 16, gap: 12, children: [
+          { type: "Row", mainAxisAlignment: "spaceBetween", children: [
+            t("Prueba gratis", "Free trial", { style: "caption", color: "muted" }),
+            ...(until ? [t("hasta el " + until, "until " + until, { style: "caption", color: "muted" })] : []),
+          ] },
+          { type: "Row", crossAxisAlignment: "end", gap: 8, children: [
+            t(String(days), String(days), { style: "hero", bold: true }),
+            t("días restantes", "days left", { color: "muted" }),
+          ] },
+          { type: "LinearProgressIndicator", key: "trialbar", value: Math.max(0, Math.min(1, days / 3)) },
+        ] },
+      ] }
+    : { type: "MaterialBanner", role: "warning", title: "Prueba vencida", titleEn: "Trial expired",
+        text: "Se acabaron los 3 días de esta sesión.", textEn: "This session's 3 days are over." };
+  const children = [
+    { type: "Card", key: "account", radius: "large", background: "surface", children: [
+      { type: "Row", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
+        { type: "Image", key: "avatar", url: LOGO, aspect: "1:1", w: 48, h: 48, radius: "full", fit: "cover", alt: "", altEn: "" },
+        { type: "Column", gap: 4, flex: 1, children: [
+          t("Sesión anónima", "Anonymous session", { bold: true }),
+          t("Oleada TV", "Oleada TV", { style: "caption", color: "muted" }),
+        ] },
+      ] },
+    ] },
+    membershipCard,
+  ];
+  children.push(t("Oleada TV · plugin de Kino", "Oleada TV · Kino plugin", { style: "caption", color: "muted", textAlign: "center" }));
+  return page(bar("Configuración", "Settings", backBtn), children);
+}
+
+// ── Filtrar ──
+
+const FACETS = [
+  { id: "tags", es: "Género", en: "Genre", list: (f) => f.genres },
+  { id: "originalCountry", es: "País", en: "Country", list: (f) => f.countries },
+  { id: "year", es: "Año", en: "Year", list: (f) => f.years },
+  { id: "audio", es: "Audio", en: "Audio", list: (f) => f.audios.map((a) => a.key) },
+];
+const NO_FILTER = { tags: "", year: "", audio: "", originalCountry: "" };
+const facetLabel = (f, facets, v) => (!v ? "Todos" : f.id === "audio" ? (facets.audios.find((a) => a.key === v) || { value: v }).value : v);
+
+function filterPage(state) {
+  const filter = { columnId: DEFAULT_SECTION, ...NO_FILTER, ...(state.filter || {}) };
+  const facets = state.filterFacets;
+  const sections = state.filterSections || [];
+  const body = [];
+  if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo filtrar", titleEn: "Could not filter", text: state.filterError });
+  body.push({ type: "SingleChildScrollView", key: "fsections", direction: "horizontal", gap: 8, children: sections.map((s) => ({
+    type: s.id === filter.columnId ? "ElevatedButton" : "TextButton", key: "sec-" + s.id, labelText: s.name, labelTextEn: s.name,
+    onPressed: { event: "setSection", arg: String(s.id) } })) });
+  if (facets) {
+    body.push({ type: "GridView", key: "ffacets", columns: 2, gap: 8, children: FACETS.map((f) => ({
+      type: "Card", key: "facet-" + f.id, radius: "large", background: "surfaceVariant", onTap: { event: "pickFacet", arg: f.id },
+      children: [{ type: "Column", padding: 12, gap: 2, children: [
+        t(f.es, f.en, { style: "caption", color: "muted" }),
+        t(facetLabel(f, facets, filter[f.id]), facetLabel(f, facets, filter[f.id]), { bold: true, maxLines: 1 })] }] })) });
+    if (FACETS.some((f) => filter[f.id])) body.push({ type: "TextButton", key: "fclear", icon: "close", labelText: "Limpiar filtros", labelTextEn: "Clear filters", onPressed: "clearFilter" });
+  }
+  const res = state.filterResults;
+  if (!res) body.push({ type: "Skeleton", key: "fload", lines: 4 });
+  else if (!res.length) body.push(t("Sin resultados con estos filtros", "No results for these filters", { color: "muted" }));
+  else {
+    const n = `${state.filterTotal || res.length} títulos`;
+    body.push(t(n, n.replace("títulos", "titles"), { style: "caption", color: "muted" }));
+    body.push({ type: "titleGrid", key: "fres", items: res, columns: 3 }); // shortcut: solo la primera página (48), sin "ver más"
+  }
+  return page(bar("Filtrar", "Filter", backBtn), body);
+}
+
+function filterPickPage(state, facetId) {
+  const f = FACETS.find((x) => x.id === facetId);
+  const facets = state.filterFacets;
+  if (!f || !facets) return null;
+  const cur = (state.filter || {})[f.id] || "";
+  const opt = (v) => {
+    const label = facetLabel(f, facets, v);
+    return { type: "Card", key: "opt-" + (v || "all"), radius: "large", background: v === cur ? "primary" : "surfaceVariant",
+      onTap: { event: "setFilter", arg: v }, children: [{ type: "Column", padding: 12, children: [t(label, label, { bold: v === cur, maxLines: 1 })] }] };
+  };
+  return page(bar(f.es, f.en, backBtn), [{ type: "GridView", key: "fopts", columns: 2, gap: 8, children: ["", ...f.list(facets)].map(opt) }]);
+}
+
+async function runFilter(filter) {
+  try {
+    const r = await filterResults({ ...filter, language: "es" });
+    const items = r.items;
+    // Pósters de TMDB encima de los del portal (que suelen venir rotos); los que no matchean quedan con el del portal.
+    await enrichArt([{ items }], [], undefined, Date.now() + 6000).catch(() => {});
+    return { filter, filterResults: items, filterTotal: r.total, filterError: null };
+  } catch (e) { return { filter, filterResults: [], filterTotal: 0, filterError: errorText(e) }; }
+}
+
+// ── Adulto +18 ──
+
+function adultPage(state) {
+  const cats = state.adultCats;
+  const body = [];
+  if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
+  body.push({ type: "textInput", key: "adultq", label: "Buscar en +18", hint: "Buscar en +18", onSubmit: "adultSearch" });
+  const found = state.adultSearchItems;
+  if (Array.isArray(found)) {
+    body.push({ type: "TextButton", key: "aclear", icon: "close", labelText: "Limpiar búsqueda", labelTextEn: "Clear search", onPressed: "adultClear" });
+    body.push(found.length ? { type: "titleGrid", key: "asearch", items: found, columns: 3 } : t("Sin resultados", "No results", { color: "muted" }));
+  } else if (!cats) body.push({ type: "Skeleton", key: "aload", lines: 4 });
+  else body.push({ type: "GridView", key: "acats", columns: 2, gap: 8, children: cats.map((c) => {
+    const label = t(c.name, c.name, { style: "h4", bold: true, maxLines: 2, positioned: { left: 12, right: 12, bottom: 10 } });
+    const kids = c.poster
+      ? [{ type: "Image", url: c.poster, fit: "cover", alt: c.name, altEn: c.name, positioned: { left: 0, top: 0, right: 0, bottom: 0 } },
+         { type: "Column", background: "surface", opacity: 0.6, children: [], positioned: { left: 0, top: 0, right: 0, bottom: 0 } }, label]
+      : [label];
+    return { type: "Card", key: "acat-" + c.id, flush: true, radius: "large", background: "surfaceVariant",
+      onTap: { event: "openAdultCat", arg: c.id }, children: [{ type: "Stack", h: 96, children: kids }] };
+  }) });
+  return page(bar("Adulto +18", "Adult +18", backBtn), body);
+}
+
+function adultCatPage(state, id) {
+  const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
+  const items = state.adultItems;
+  const body = [];
+  if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
+  if (!items) body.push({ type: "Skeleton", key: "aiload", lines: 4 });
+  else if (!items.length) body.push(t("Sin títulos", "No titles", { color: "muted" }));
+  else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: 3 });
+  return page(bar(cat.name, cat.name, backBtn), body);
+}
+
+// +18 bloqueado salvo que el usuario lo haya desbloqueado (flag persistente en storage, fiable) o el ajuste valga false.
+const ADULT_FLAG = "oltv:adultOk";
+const adultUnlocked = () => { try { const s = globalThis.kino?.storage; return !!(s && typeof s.get === "function" && s.get(ADULT_FLAG)); } catch (_) { return false; } };
+const setAdultUnlocked = () => { try { globalThis.kino?.storage?.set?.(ADULT_FLAG, "1"); } catch (_) {} };
+const parentalOn = () => {
+  try { if (adultUnlocked()) return false; return globalThis.kino?.config?.get("parental") !== false; } catch (_) { return true; }
+};
+
+// ── Routing ──
+
+export async function screen({ state, route, caps, insets }) {
+  if (route && route.name === "settings" && state.account) return settingsPage(state.account);
+  if (route && route.name === "filtrar" && state.account) return filterPage(state);
+  if (route && route.name === "filterPick" && state.account) {
+    const p = filterPickPage(state, route.params && route.params.facet);
+    if (p) return p;
+  }
+  if (route && route.name === "adultos" && state.account) return adultPage(state);
+  if (route && route.name === "adultos-cat" && state.account) return adultCatPage(state, route.params && route.params.id);
+  if (route && route.name === "category" && Array.isArray(state.home)) {
+    const id = route.params && route.params.id;
+    const row = state.home.find((r) => r.id === id);
+    const head = row ? [row.title, row.titleEn || row.title] : ["", ""];
+    if (state.catId === id) { // browse real paginado (openGenre/catMore)
+      const body = [];
+      if (state.catError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.catError });
+      if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
+      else if (!state.catItems.length) body.push(t("Sin títulos", "No titles", { color: "muted" }));
+      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: 3, onEndReached: "catMore", loadingMore: !!state.catLoading, done: !state.catNext });
+      return page(bar(head[0], head[1], backBtn), body);
+    }
+    if (row) return page(bar(head[0], head[1], backBtn), // fallback: sin ref (fila en vivo) o datos viejos
+      [{ type: "titleGrid", key: "cat-" + row.id, items: row.items, columns: 3 }]);
+  }
+  if (state.constsError) return constsPage(state.constsError);
+  if (!state.ready) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
+  if (state.loadError) {
+    return page(bar("Oleada TV", "Oleada TV", closeBtn), [
+      { type: "MaterialBanner", role: "error", title: "Sin conexión con Oleada TV", titleEn: "Cannot reach Oleada TV", text: state.loadError },
+      { type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" },
+    ]);
+  }
+  if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
+  const tree = homePage(state, Array.isArray(caps) ? caps : [], insets || {});
+  if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
+  return tree;
+}
+
+const CONSTS_MSG = {
+  not_member: ["Oleada TV solo funciona para miembros del grupo de Kino en Telegram.", "Oleada TV only works for members of Kino's Telegram group."],
+  not_available: ["Valida tu Telegram en Kino para activar Oleada TV.", "Validate your Telegram in Kino to activate Oleada TV."],
+};
+function constsPage(code) {
+  const m = CONSTS_MSG[code] || ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
+  return page(bar("Oleada TV", "Oleada TV", closeBtn), [
+    { type: "MaterialBanner", role: "warning", title: "Oleada TV no está activo", titleEn: "Oleada TV is not active", text: m[0], textEn: m[1] },
+    { type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" },
+  ]);
+}
+
+function errorText(e) {
+  if (e instanceof PortalError) return "El portal respondió: " + String(e.message || "error");
+  return "No se pudo conectar con Oleada TV. Revisa tu internet e inténtalo otra vez.";
+}
+
+async function load() {
+  const deadline = Date.now() + 15000; // reloj único desde el arranque: activación + carga + enriquecido, con margen bajo los 20s de Kino
+  try {
+    let sess = await getSession();
+    if (!sess || membershipExpired(sess.meta)) {
+      resetSession();
+      sess = await activate();
+    }
+    // Dibujo rápido: imágenes del portal, sin TMDB. El enriquecido TMDB corre después en el tic de fondo "enrich".
+    const home = await loadHome(deadline, false);
+    return { state: { ready: true, account: sess.meta, ...home, enrichPending: Array.isArray(home.home) && home.home.length > 0 } };
+  } catch (e) {
+    return { state: { ready: true, account: null, loadError: errorText(e) } };
+  }
+}
+
+// Tic de fondo (una vez): re-carga el home CON enriquecido TMDB y reemplaza el estado por imágenes livianas, sin bloquear el primer dibujado.
+async function enrichTick() {
+  const r = await loadHome(Date.now() + 15000, true);
+  if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: { enrichPending: false } };
+  return { state: { ...r, enrichPending: false } };
+}
+
+export async function screenEvent({ name, value, arg, state = {}, route }) {
+  switch (name) {
+    case "open":
+    case "retry": {
+      const r = await refreshConsts();
+      if (!r.ok) return { state: { ready: true, account: null, constsError: r.code || "unavailable" } };
+      const out = await load();
+      return { ...out, state: { ...out.state, constsError: null } };
+    }
+    case "enrich":
+      return enrichTick();
+    case "pwKofi":
+      return { go: { url: { href: KOFI, title: "Oleada TV" } } };
+    case "pwCafecito":
+      return { go: { url: { href: CAFECITO, title: "Oleada TV" } } };
+    case "back":
+      return { route: { pop: true } };
+    case "openGenre": {
+      const id = arg ?? value;
+      const route = { push: "category", params: { id } };
+      const row = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
+      if (!row || !row.ref) return { route }; // sin ref (p.ej. la fila en vivo): cae a los ítems cacheados
+      try { const { items, next } = await browse(row.ref);
+        return { route, state: { catId: id, catItems: items, catNext: next || null, catError: null } }; }
+      catch (e) { return { route, state: { catId: id, catItems: null, catNext: null, catError: errorText(e) } }; }
+    }
+    case "catMore": {
+      const id = state.catId, row = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
+      if (!row || !row.ref || !state.catNext) return null;
+      try { const { items, next } = await browse(row.ref, state.catNext);
+        const seen = new Set((state.catItems || []).map((i) => i.id));
+        const fresh = items.filter((i) => !seen.has(i.id)); // el browse por nombre puede repetir entre páginas
+        return { state: { catItems: [...(state.catItems || []), ...fresh], catNext: next || null } }; }
+      catch (_) { return { state: { catNext: null } }; } // corta la paginación ante error
+    }
+    case "toFilter": {
+      if (state.filterFacets && state.filterResults) return { route: { push: "filtrar" } };
+      const filter = { columnId: DEFAULT_SECTION, ...NO_FILTER };
+      const [secs, facets, res] = await Promise.all([filterSections().catch(() => []), filterFacets().catch(() => null), runFilter(filter)]);
+      return { route: { push: "filtrar" }, state: { ...res, filterSections: secs, filterFacets: facets || { genres: [], countries: [], years: [], audios: [] } } };
+    }
+    case "pickFacet":
+      return { route: { push: "filterPick", params: { facet: arg ?? value } } };
+    case "setFilter": {
+      const facet = route && route.params && route.params.facet; // el facet viene de la ruta (filterPick), no de un arg objeto que Kino no entrega
+      if (!FACETS.some((f) => f.id === facet)) return null;
+      return { route: { pop: true }, state: await runFilter({ ...state.filter, [facet]: String(arg ?? value ?? "") }) };
+    }
+    case "setSection": {
+      const id = Number(arg ?? value);
+      if (!id) return null;
+      return { state: await runFilter({ ...NO_FILTER, ...state.filter, columnId: id }) };
+    }
+    case "clearFilter":
+      return { state: await runFilter({ ...NO_FILTER, columnId: (state.filter || {}).columnId || DEFAULT_SECTION }) };
+    case "toAdult":
+    case "adultUnlock": {
+      // El toggle de Ajustes no propaga a config.get en el device (bug/quirk de Kino), así que el gate usa un flag propio en storage (sí persiste).
+      if (name === "toAdult" && parentalOn()) return { dialog: {
+        title: "Contenido para adultos", titleEn: "Adult content",
+        body: "Está bloqueado. ¿Desbloquear el +18 en este dispositivo y entrar?",
+        bodyEn: "It's blocked. Unlock +18 on this device and enter?",
+        buttons: [
+          { label: "Desbloquear y entrar", labelEn: "Unlock and enter", event: "adultUnlock", variant: "primary" },
+          { label: "Cancelar", labelEn: "Cancel", variant: "text" },
+        ] } };
+      if (name === "adultUnlock") setAdultUnlocked();
+      if (state.adultCats) return { route: { push: "adultos" } };
+      try { return { route: { push: "adultos" }, state: { adultCats: await adultCategories(), adultError: null } }; }
+      catch (e) { return { route: { push: "adultos" }, state: { adultCats: [], adultError: errorText(e) } }; }
+    }
+    case "adultSearch": {
+      const q = String((typeof value === "string" ? value : arg) ?? (state.inputs || {}).adultq ?? "").trim();
+      if (!q) return null;
+      try { return { state: { adultSearchItems: (await adultSearch(q)).items, adultError: null } }; }
+      catch (e) { return { state: { adultSearchItems: [], adultError: errorText(e) } }; }
+    }
+    case "adultClear":
+      return { state: { adultSearchItems: null, adultError: null } };
+    case "openAdultCat": {
+      const id = String(arg ?? value ?? ""); // arg string (como los tiles de género); Kino no entrega bien un arg objeto
+      if (!id) return null; // el gate va solo en la entrada (toAdult); adentro los clicks no re-chequean
+      const route = { push: "adultos-cat", params: { id } };
+      try { return { route, state: { adultItems: (await adultTitles(id)).items, adultError: null } }; }
+      catch (e) { return { route, state: { adultItems: [], adultError: errorText(e) } }; }
+    }
+    case "toSettings":
+      return { route: { push: "settings" } };
+    default:
+      return null;
+  }
+}

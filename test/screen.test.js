@@ -1,0 +1,344 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes as nodeRandomBytes } from "node:crypto";
+import { trialRoute, epOf } from "./trial-route.js";
+import { withConsts } from "./helpers/consts.js";
+
+const enc = (o) => ({ status: 200, headers: {}, text: async () => JSON.stringify(o) });
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const IAT = Math.floor(Date.now() / 1000);
+const JWT = `h.${b64url({ iat: IAT, exp: IAT + 12 * 3600 })}.s`;
+
+const asset = (id, extra) => ({ contentId: id, name: "Peli " + id, type: "1", releaseTime: "2022-01-04",
+  posterList: [{ fileUrl: "http://p/" + id + ".jpg", fileType: "poster" }, { fileUrl: "http://p/s" + id + ".jpg", fileType: "stage" }], ...extra });
+const ROWS = [
+  { name: "2026 Películas", code: "c1", assetList: [asset("C1", { score: "8.2" }), asset("C2")] },
+  { name: "Telenovelas", code: "c2", assetList: [asset("S1", { type: "0", name: "Novela T1" })] },
+];
+let rowsAns = ROWS;
+let featAns = [];
+let failTrial = false;
+const _store = new Map();
+globalThis.kino = withConsts({
+  crypto: { randomBytes: (n) => nodeRandomBytes(n).toString("hex") },
+  storage: { get: (k) => _store.get(k) ?? null, set: (k, v) => void _store.set(k, v), remove: (k) => void _store.delete(k) },
+  fetch: async (url) => {
+    const ep = epOf(url);
+    if (failTrial) throw new Error("network");
+    const tr = trialRoute(ep, 1);
+    if (tr) return enc(tr);
+    if (ep === "getNextColumns") return enc({ returnCode: "0", data: { recommendList: rowsAns } });
+    if (ep === "v3/getRecommends") return enc({ returnCode: "0", data: { recommendList: featAns } });
+    if (ep === "blSearchByName") return enc({ returnCode: "0", data: { searchItemList: [{ itemList: [asset("X1"), asset("X2")] }] } });
+    return enc({ returnCode: "1", errorMessage: "no route " + ep });
+  },
+  error: (c, d) => Object.assign(new Error(c + ": " + d), { code: c }),
+});
+
+const { accountMeta, resetSession } = await import("../src/auth.js");
+const { screen, screenEvent } = await import("../src/plugin.js");
+
+beforeEach(() => { resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
+
+test("accountMeta: exp del JWT y fin de la membresía activa", () => {
+  const data = { jwtToken: JWT, remainingDays: 5, authInfoList: [{ status: "1", invalidTime: "2030-12-13 18:11:20" }, { status: "0", invalidTime: "2027-01-01 00:00:00" }] };
+  const m = accountMeta(data, 5);
+  assert.equal(m.tokenExp, (IAT + 12 * 3600) * 1000);
+  assert.equal(m.remainingDays, 5);
+  assert.equal(m.memberUntil, "2030-12-13 18:11:20");
+  assert.equal(accountMeta({}, 5).tokenExp, 0);
+});
+
+test("open activa el trial anónimo, carga las filas reales del portal y main dibuja el Home", async () => {
+  const ans = await screenEvent({ name: "open", state: {} });
+  assert.equal(ans.state.account.remainingDays, 3);
+  assert.equal(ans.state.homeError, null);
+  assert.deepEqual(ans.state.home.map((r) => r.title), ["2026 Películas", "Telenovelas"]);
+  const tree = JSON.stringify(await screen({ state: ans.state, route: { name: "main" } }));
+  assert.match(tree, /titleRail/);
+  assert.match(tree, /toSettings/);
+  // Configuración: sesión anónima y días de prueba (sin cuentas ni cerrar sesión)
+  assert.deepEqual((await screenEvent({ name: "toSettings", state: ans.state })).route, { push: "settings" });
+  const set = JSON.stringify(await screen({ state: ans.state, route: { name: "settings" } }));
+  assert.match(set, /días restantes/);
+  assert.match(set, /"text":"3"/);
+  assert.match(set, /Sesión anónima/);
+});
+
+test("sin red: open deja la pantalla de reintento", async () => {
+  failTrial = true;
+  const open = await screenEvent({ name: "open", state: {} });
+  assert.equal(open.state.account, null);
+  assert.ok(open.state.loadError);
+  assert.match(JSON.stringify(await screen({ state: open.state, route: { name: "main" } })), /retry/);
+});
+
+test("el estado con 12 filas x 15 ítems cabe en el tope de 64 KB", async () => {
+  const big = (i) => ({ name: "Fila " + i, code: "c" + i, assetList: Array.from({ length: 15 }, (_, j) => asset("C" + i + "_" + j, {
+    name: "Una película con un título bastante largo " + j, description: "x".repeat(900),
+    posterList: [{ fileUrl: "http://img.example.com/" + "p".repeat(150) + j + ".jpg", fileType: "poster" },
+      { fileUrl: "http://img.example.com/" + "s".repeat(150) + j + ".jpg", fileType: "stage" }] })) });
+  rowsAns = Array.from({ length: 12 }, (_, i) => big(i));
+  const open = await screenEvent({ name: "open", state: {} });
+  const st = open.state;
+  assert.ok(st.home.length >= 4); // las 3 secciones devuelven las mismas filas: dedupe por nombre
+  assert.equal(st.home[0].items.length, 15);
+  const full = { ...st, home: Array.from({ length: 12 }, (_, i) => ({ ...st.home[0], id: "R" + i })) };
+  assert.ok(JSON.stringify(full).length < 64000, String(JSON.stringify(full).length));
+});
+
+test("featured: usa los destacados reales (banner) y, si no hay, deriva del Home", async () => {
+  featAns = [{ recommendCode: "magispro_Recommend01", contentList: [asset("F1", { posterList: [
+    { fileUrl: "http://p/pf.jpg", fileType: "poster" }, { fileUrl: "http://p/bf.jpg", fileType: "banner" }] })] }];
+  let open = await screenEvent({ name: "open", state: {} });
+  assert.equal(open.state.featured.length, 1);
+  assert.equal(open.state.featured[0].id, "F1");
+  assert.equal(open.state.featured[0].backdrop, "https://p/bf.jpg");
+  featAns = [];
+  resetSession();
+  open = await screenEvent({ name: "open", state: {} });
+  assert.equal(open.state.featured[0].id, "C1"); // derivado de la primera fila
+  assert.equal(open.state.featured[0].backdrop, "https://p/sC1.jpg");
+});
+
+// Estado a mano para el Home D: 2 filas, 2 destacados.
+const item = (i) => ({ id: "C" + i, ref: "v:C" + i + ":1", title: "Peli " + i, kind: "movie", poster: "http://p/" + i + ".jpg", year: "2022" });
+const homeState = (extra) => ({
+  ready: true, welcomed: true, account: { email: "a@b.co", remainingDays: 5, memberUntil: "2030-12-13 18:11:20" },
+  home: [{ id: "A", title: "Acción", ref: "g:A", items: [item(1)] }, { id: "B", title: "Drama", ref: "g:B", items: [item(2)] }],
+  featured: [{ id: "C1", ref: "v:C1:1", title: "Peli 1", kind: "movie", year: "2022", score: 7.46, backdrop: "http://p/s1.jpg", genre: "Acción" }],
+  ...extra,
+});
+const has = (tree, t) => JSON.stringify(tree).includes(t);
+
+test("Home inmersivo: Scaffold immersive sin appBar, con hero, chips, engranaje y días", async () => {
+  const tree = await screen({ state: homeState(), route: { name: "main" }, caps: ["immersive", "searchHere"], insets: { top: 37, bottom: 24, left: 0, right: 0 } });
+  assert.equal(tree.type, "Scaffold");
+  assert.equal(tree.immersive, true);
+  assert.equal(tree.appBar, undefined);
+  for (const t of ["PageView", "heroCard", "GridView", "toSettings", "Ver ahora", "7.5", '"q":""']) assert.ok(has(tree, t), t);
+  // header como Megavideo: cápsulas surface; los días van dentro de la píldora de ajustes, no como insignia
+  for (const k of ["brandPill", "searchHolder", "settingsPill"]) assert.ok(has(tree, `"key":"${k}"`), k);
+  assert.match(JSON.stringify(tree), /"text":"\d+d"/);
+  assert.equal(has(tree, "searchScreen"), false);
+  assert.equal(has(tree, '"close"'), false); // el Cerrar flotante es de Kino
+});
+
+test("Home sin immersive: appBar con mergeWithKinoBar y sin immersive ni fila de marca", async () => {
+  const tree = await screen({ state: homeState(), route: { name: "main" } });
+  assert.equal(tree.immersive, undefined);
+  assert.equal(tree.appBar.mergeWithKinoBar, true);
+  assert.ok(has(tree.appBar.actions, "searchScreen"));
+  assert.ok(has(tree.appBar.actions, "toSettings"));
+  assert.equal(has(tree.body, "brandPill"), false);
+});
+
+test("openGenre carga la categoría con browse real y la pinta paginada", async () => {
+  const ans = await screenEvent({ name: "openGenre", arg: "B", state: homeState() });
+  assert.equal(ans.route.push, "category");
+  assert.equal(ans.route.params.id, "B");
+  assert.equal(ans.state.catId, "B"); // guardó el browse en el estado (no reusa el preview del home)
+  // render con ítems cargados a mano (browse no corre sin sesión en el test)
+  const st = homeState({ catId: "B", catItems: [item(1), item(2)], catNext: "2" });
+  const tree = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "category", params: { id: "B" } } })));
+  assert.equal(tree.appBar.title, "Drama");
+  const grid = tree.body.children[0].children.find((n) => n.type === "titleGrid");
+  assert.equal(grid.items.length, 2);
+  assert.equal(grid.onEndReached, "catMore"); // pagina al llegar al final
+  assert.equal(grid.done, false); // hay catNext
+  assert.equal(await screenEvent({ name: "catMore", state: homeState({ catId: "B", catItems: [item(1)], catNext: null }) }), null); // sin next no pagina
+});
+
+test("mosaicos de género: Card con Stack (imagen de fondo + capa + texto); sin imagen solo el texto", async () => {
+  const st = homeState();
+  st.home[0].img = "https://p/b1.jpg";
+  const tree = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "main" } })));
+  const kids = tree.body.children[0].children;
+  const cards = kids.find((n) => n.type === "GridView").children;
+  assert.deepEqual(cards.map((c) => c.key), ["genre-A", "genre-B", "genre-adult"]);
+  assert.deepEqual(cards[1].onTap, { event: "openGenre", arg: "B" });
+  assert.equal(cards[2].onTap, "toAdult"); // el tile +18 siempre está y abre el gate
+  const stack = cards[0].children[0];
+  assert.equal(stack.type, "Stack");
+  assert.deepEqual(stack.children.map((n) => n.type), ["Image", "Column", "Text"]);
+  assert.equal(stack.children[0].url, "https://p/b1.jpg");
+  assert.equal(has(cards[0], "Row"), false);
+  assert.deepEqual(cards[1].children[0].children.map((n) => n.type), ["Text"]); // sin imagen
+  assert.deepEqual(kids.filter((n) => n.type === "titleRail").map((n) => n.size), ["large", "medium"]);
+});
+
+test("fila en vivo: tarjetas escudo-vs-escudo con go.play y nombres (no titleRail)", async () => {
+  const live = { id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", ref: "", items: [
+    { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png" } ] };
+  const st = homeState({ home: [live, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
+  const kids = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "main" } }))).body.children[0].children;
+  const grid = kids.find((n) => n.key === "live-grid");
+  assert.ok(grid, "live-grid presente");
+  const card = JSON.stringify(grid.children[0]);
+  assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/); // go.play reproduce el canal
+  assert.match(card, /Alfa/); assert.match(card, /Beta/); // nombres debajo
+  assert.match(card, /c\/a\.png/); assert.match(card, /c\/b\.png/); // ambos escudos
+  assert.equal(kids.some((n) => n.type === "titleRail" && n.key === "row-en-vivo-ahora"), false); // no como titleRail
+});
+
+const rich = (n, score, extra) => ({ ...item(n), score, backdrop: "http://p/b" + n + ".jpg", ...extra });
+test("slimHome: top10 por score sin repetir y picks sin featured, con backdrop", async () => {
+  const { slimHome } = await import("../src/screen.js");
+  const mk = (a, b) => Array.from({ length: b - a }, (_, i) => rich(a + i, 5 + ((a + i) % 7) / 10));
+  const r = slimHome([{ id: "A", title: "Acción", ref: "g:A", items: mk(1, 9) }, { id: "B", title: "Drama", ref: "g:B", items: [...mk(5, 16), item(99)] }]);
+  assert.equal(r.top10.length, 10);
+  assert.equal(new Set(r.top10.map((i) => i.id)).size, 10);
+  assert.ok(r.top10.every((i, k) => k === 0 || r.top10[k - 1].score >= i.score));
+  assert.ok(r.picks.length > 0 && r.picks.length <= 8);
+  assert.ok(r.picks.every((p) => p.backdrop && !r.featured.some((f) => f.id === p.id)));
+  assert.equal(new Set(r.picks.map((p) => p.id)).size, r.picks.length);
+  const few = slimHome([{ id: "A", title: "Acción", ref: "g:A", items: [rich(1, 8), rich(2, 7), item(3)] }]);
+  assert.equal(few.top10.length, 2);
+  const tree = await screen({ state: homeState({ top10: few.top10 }), route: { name: "main" } });
+  assert.equal(has(tree, "Top 10 en Oleada TV"), false);
+  assert.ok(has(await screen({ state: homeState({ top10: r.top10, picks: r.picks }), route: { name: "main" } }), "Para ver hoy"));
+});
+
+
+test("pwKofi y pwCafecito abren la URL", async () => {
+  assert.deepEqual(await screenEvent({ name: "pwKofi", state: {} }), { go: { url: { href: "https://ko-fi.com/xuperplugins", title: "Oleada TV" } } });
+  assert.equal((await screenEvent({ name: "pwCafecito", state: {} })).go.url.href, "https://cafecito.app/xuperpluginx");
+});
+
+// ── enriquecido TMDB de la pantalla ──
+const tmdbFake = (log) => async (path, params) => {
+  log.push([path, params]);
+  const q = params.query;
+  if (q === "Sin match") return { results: [] };
+  const tv = path === "/search/tv";
+  return { results: [{ id: 7, [tv ? "name" : "title"]: q, poster_path: "/p.jpg", backdrop_path: "/b.jpg", popularity: 5 }] };
+};
+
+test("lazy: open pinta portal y pide el tic; el tic enrich mete TMDB (w342/w780/w1280) y apaga el timer", async () => {
+  const log = [];
+  globalThis.kino.tmdb = tmdbFake(log);
+  rowsAns = [{ name: "Fila", code: "c1", assetList: [asset("C1"), asset("S1", { type: "0", name: "Novela T1" }), asset("N1", { name: "Sin match" })] }];
+  try {
+    // open: imágenes del portal (rápido, sin TMDB) y pide el tic de fondo
+    const open = (await screenEvent({ name: "open", state: {} })).state;
+    assert.equal(open.home[0].items[0].poster, "https://p/C1.jpg");
+    assert.equal(open.enrichPending, true);
+    const tree = await screen({ state: open, route: { name: "main" }, caps: [], insets: {} });
+    assert.deepEqual(tree.every, { ms: 1500, event: "enrich" });
+    // tic enrich: TMDB con tamaños por superficie, y apaga enrichPending
+    const st = (await screenEvent({ name: "enrich", state: open })).state;
+    assert.equal(st.enrichPending, false);
+    const items = Object.fromEntries(st.home[0].items.map((i) => [i.id, i]));
+    assert.equal(items.C1.poster, "https://image.tmdb.org/t/p/w342/p.jpg");
+    assert.equal(items.N1.poster, "https://p/N1.jpg");
+    assert.equal(st.home[0].img, "https://image.tmdb.org/t/p/w780/b.jpg");
+    assert.equal(st.featured[0].backdrop, "https://image.tmdb.org/t/p/w1280/b.jpg");
+    assert.ok(log.some(([p, q]) => p === "/search/tv" && q.first_air_date_year === "2022"));
+    assert.ok(log.some(([p, q]) => p === "/search/movie" && q.year === "2022"));
+    // ya enriquecido: screen() no vuelve a pedir el tic
+    assert.equal((await screen({ state: st, route: { name: "main" }, caps: [], insets: {} })).every, undefined);
+  } finally { delete globalThis.kino.tmdb; }
+});
+
+test("open sin kino.tmdb: todo cae a la imagen del portal", async () => {
+  const st = (await screenEvent({ name: "open", state: {} })).state;
+  assert.equal(st.home[0].items[0].poster, "https://p/C1.jpg");
+  assert.equal(st.home[0].img, "https://p/sC1.jpg");
+});
+
+test("enrichArt: tope MAX=40 y respeta el deadline", async () => {
+  const { enrichArt } = await import("../src/screen.js");
+  const mk = () => [{ id: "R", items: Array.from({ length: 60 }, (_, i) => ({ id: "I" + i, title: "T" + i, kind: "movie", poster: "x" })) }];
+  let n = 0;
+  const tmdb = { art: async () => { n++; return { poster: "P", backdrop: "B", backdropLarge: "L" }; } };
+  const rows = mk();
+  await enrichArt(rows, [], tmdb, Date.now() + 9000);
+  assert.equal(n, 40);
+  assert.equal(rows[0].items[0].poster, "P");
+  assert.equal(rows[0].items[59].poster, "x");
+  n = 0;
+  await enrichArt(mk(), [], tmdb, Date.now() + 100); // menos de 500 ms: nada
+  assert.equal(n, 0);
+  await enrichArt(mk(), [], { art: async () => { throw new Error("x"); } }); // no rompe
+});
+
+// ── Filtrar ──
+test("Filtrar: toFilter carga secciones+facetas+resultados; setFilter/setSection re-consultan", async () => {
+  const seen = [];
+  const prev = globalThis.kino.fetch;
+  globalThis.kino.fetch = async (url, opts) => {
+    const ep = epOf(url);
+    if (ep === "v3/getColumnContents") return enc({ returnCode: "0", data: { childColumnList: [3721, 3723, 3724, 3725, 71841].map((columnId) => ({ columnId })) } });
+    if (ep === "v3/filterGenre") return enc({ returnCode: "0", data: { tags: ["Action"], originalCountry: ["US"], year: ["2026"], audio: [{ key: "spa", value: "Spanish" }] } });
+    if (ep === "v3/filterByContent") { seen.push(ep); return enc({ returnCode: "0", data: { totalSize: 1, assetList: [{ contentId: 5, name: "F", programType: "movie", posterList: [{ fileUrl: "http://p/5.jpg", fileType: "icon" }] }] } }); }
+    return prev(url, opts);
+  };
+  try {
+    const open = (await screenEvent({ name: "open", state: {} })).state;
+    const a = await screenEvent({ name: "toFilter", state: open });
+    assert.deepEqual(a.route, { push: "filtrar" });
+    assert.deepEqual(a.state.filterSections.map((s) => s.id), [3723, 3724, 3725, 71841]);
+    const st = { ...open, ...a.state };
+    const tree = JSON.stringify(await screen({ state: st, route: { name: "filtrar" } }));
+    for (const x of ["titleGrid", "pickFacet", "setSection", "Género", "https://p/5.jpg"]) assert.ok(tree.includes(x), x);
+    const b = await screenEvent({ name: "setFilter", arg: "spa", state: st, route: { name: "filterPick", params: { facet: "audio" } } });
+    assert.deepEqual(b.route, { pop: true });
+    assert.equal(b.state.filter.audio, "spa");
+    assert.equal(b.state.filter.columnId, 3723);
+    const st2 = { ...st, ...b.state };
+    assert.ok(JSON.stringify(await screen({ state: st2, route: { name: "filtrar" } })).includes("Spanish"));
+    assert.ok(JSON.stringify(await screen({ state: st2, route: { name: "filterPick", params: { facet: "audio" } } })).includes("setFilter"));
+    const c = await screenEvent({ name: "setSection", arg: 3724, state: st2 });
+    assert.equal(c.state.filter.columnId, 3724);
+    assert.equal(c.state.filter.audio, "spa");
+    const d = await screenEvent({ name: "clearFilter", state: { ...st2, ...c.state } });
+    assert.deepEqual(d.state.filter, { columnId: 3724, tags: "", year: "", audio: "", originalCountry: "" });
+    assert.equal(seen.length, 4); // 1 filterByContent por cambio
+  } finally { globalThis.kino.fetch = prev; }
+});
+
+test("toAdult: bloqueado -> modal; adultUnlock desbloquea (storage) y entra; luego entra directo", async () => {
+  let flag = null;
+  globalThis.kino.config = { get: () => true };
+  globalThis.kino.storage = { get: (k) => (k === "oltv:adultOk" ? flag : null), set: (k, v) => { if (k === "oltv:adultOk") flag = v; } };
+  const r = await screenEvent({ name: "toAdult", state: {} });
+  assert.ok(r.dialog && !r.route);
+  assert.ok(r.dialog.buttons.some((b) => b.event === "adultUnlock"));
+  const u = await screenEvent({ name: "adultUnlock", state: { adultCats: [] } });
+  assert.deepEqual(u, { route: { push: "adultos" } }); // desbloquea y entra, sin tocar config (no persiste)
+  assert.equal(flag, "1"); // el desbloqueo queda en storage
+  const r3 = await screenEvent({ name: "toAdult", state: { adultCats: [] } }); // con el flag, ya entra directo
+  assert.deepEqual(r3, { route: { push: "adultos" } });
+  delete globalThis.kino.config; delete globalThis.kino.storage;
+});
+
+test("adultSearch: parcha adultSearchItems; vacio no rompe", async () => {
+  const r = await screenEvent({ name: "adultSearch", value: "hola", state: {} });
+  assert.deepEqual(r.state.adultSearchItems.map((i) => i.id), ["X1", "X2"]);
+  assert.equal(await screenEvent({ name: "adultSearch", value: "  ", state: {} }), null);
+  assert.deepEqual((await screenEvent({ name: "adultClear", state: {} })).state.adultSearchItems, null);
+});
+
+test("openAdultCat: arg string empuja la ruta con ese id (no objeto)", async () => {
+  const r = await screenEvent({ name: "openAdultCat", arg: "4030", state: { adultCats: [{ id: "4030", name: "X" }] } });
+  assert.equal(r.route.push, "adultos-cat");
+  assert.equal(r.route.params.id, "4030"); // arg objeto daría "[object Object]"
+  assert.equal(await screenEvent({ name: "openAdultCat", arg: "", state: {} }), null);
+});
+
+test("open sin constantes (vault no disponible) muestra la página de activación con retry", async () => {
+  const { _resetConsts } = await import("../src/consts.js");
+  const prev = globalThis.kino;
+  globalThis.kino = { ...prev, storage: { get: () => null, set() {}, remove() {} }, vault: { get: async () => { throw Object.assign(new Error("x"), { code: "not_member" }); } } };
+  _resetConsts();
+  try {
+    const ans = await screenEvent({ name: "open", state: {} });
+    assert.equal(ans.state.constsError, "not_member");
+    const tree = JSON.stringify(await screen({ state: ans.state, route: null, caps: [], insets: {} }));
+    assert.match(tree, /miembros del grupo de Kino/);
+    assert.match(tree, /"onPressed":"retry"/);
+  } finally {
+    globalThis.kino = prev;
+    _resetConsts();
+  }
+});
