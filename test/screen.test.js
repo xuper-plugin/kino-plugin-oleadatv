@@ -87,18 +87,18 @@ test("el estado con 12 filas x 15 ítems cabe en el tope de 64 KB", async () => 
   assert.ok(JSON.stringify(full).length < 64000, String(JSON.stringify(full).length));
 });
 
-test("featured: usa los destacados reales (banner) y, si no hay, deriva del Home", async () => {
+test("featured: usa los destacados reales (poster 1920x1080 horizontal) y, si no hay, deriva del Home", async () => {
   featAns = [{ recommendCode: "magispro_Recommend01", contentList: [asset("F1", { posterList: [
-    { fileUrl: "http://p/pf.jpg", fileType: "poster" }, { fileUrl: "http://p/bf.jpg", fileType: "banner" }] })] }];
+    { fileUrl: "http://p/pf.jpg", fileType: "poster" }, { fileUrl: "http://p/bf.jpg", fileType: "banner" }, { fileUrl: "http://p/if.jpg", fileType: "icon" }] })] }];
   let open = await screenEvent({ name: "open", state: {} });
   assert.equal(open.state.featured.length, 1);
   assert.equal(open.state.featured[0].id, "F1");
-  assert.equal(open.state.featured[0].backdrop, "https://p/bf.jpg");
+  assert.equal(open.state.featured[0].backdrop, "https://p/pf.jpg");
   featAns = [];
   resetSession();
   open = await screenEvent({ name: "open", state: {} });
   assert.equal(open.state.featured[0].id, "C1"); // derivado de la primera fila
-  assert.equal(open.state.featured[0].backdrop, "https://p/sC1.jpg");
+  assert.equal(open.state.featured[0].backdrop, "https://p/C1.jpg");
 });
 
 // Estado a mano para el Home D: 2 filas, 2 destacados.
@@ -111,26 +111,79 @@ const homeState = (extra) => ({
 });
 const has = (tree, t) => JSON.stringify(tree).includes(t);
 
-test("Home inmersivo: Scaffold immersive sin appBar, con hero, chips, engranaje y días", async () => {
-  const tree = await screen({ state: homeState(), route: { name: "main" }, caps: ["immersive", "searchHere"], insets: { top: 37, bottom: 24, left: 0, right: 0 } });
-  assert.equal(tree.type, "Scaffold");
-  assert.equal(tree.immersive, true);
-  assert.equal(tree.appBar, undefined);
-  for (const t of ["PageView", "heroCard", "GridView", "toSettings", "Ver ahora", "7.5", '"q":""']) assert.ok(has(tree, t), t);
-  // header como Megavideo: cápsulas surface; los días van dentro de la píldora de ajustes, no como insignia
-  for (const k of ["brandPill", "searchHolder", "settingsPill"]) assert.ok(has(tree, `"key":"${k}"`), k);
-  assert.match(JSON.stringify(tree), /"text":"\d+d"/);
-  assert.equal(has(tree, "searchScreen"), false);
-  assert.equal(has(tree, '"close"'), false); // el Cerrar flotante es de Kino
+const fl = (tree) => JSON.parse(JSON.stringify(tree)).body.children;
+const liveRow = { id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", ref: "", items: [
+  { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png", league: "Liga X", score: "2-1" }] };
+const serie = (n) => ({ ...item(n), kind: "series", backdrop: "http://p/h" + n + ".jpg" });
+
+test("Home: cabecera compacta (logo + marca, buscar, ajustes), sin pastilla de días ni tarjeta de prueba", async () => {
+  for (const caps of [[], ["immersive", "searchHere"]]) {
+    const tree = await screen({ state: homeState(), route: { name: "main" }, caps, insets: { top: 37 } });
+    assert.equal(tree.appBar.mergeWithKinoBar, true);
+    assert.ok(has(tree.appBar.title, "Oleada TV") && has(tree.appBar.title, "brandLogo"));
+    assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search", "settings"]);
+    assert.equal(has(tree, '"badge"'), false);
+    assert.equal(has(tree, "días"), false);
+    assert.equal(has(tree, "TU PRUEBA GRATIS"), false);
+    assert.equal(has(tree, "Prueba vencida"), false);
+    assert.equal(has(tree, "Top 10"), false);
+  }
+  assert.ok(has(await screen({ state: homeState(), route: { name: "main" }, caps: ["searchHere"] }), '"q":""'));
+  assert.ok(has(await screen({ state: homeState(), route: { name: "main" } }), "searchScreen"));
 });
 
-test("Home sin immersive: appBar con mergeWithKinoBar y sin immersive ni fila de marca", async () => {
-  const tree = await screen({ state: homeState(), route: { name: "main" } });
-  assert.equal(tree.immersive, undefined);
-  assert.equal(tree.appBar.mergeWithKinoBar, true);
-  assert.ok(has(tree.appBar.actions, "searchScreen"));
-  assert.ok(has(tree.appBar.actions, "toSettings"));
-  assert.equal(has(tree.body, "brandPill"), false);
+test("Home: orden = chips de mundos, en vivo, destacados, filas, géneros (+18 y Filtrar…) al final", async () => {
+  const st = homeState({ home: [liveRow, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }, { id: "S", title: "Series", ref: "g:S", items: [serie(2)] }, { id: "B", title: "Drama", ref: "g:B", items: [item(3)] }] });
+  const kids = fl(await screen({ state: st, route: { name: "main" } }));
+  const order = kids.map((n) => n.key);
+  const at = (k) => order.indexOf(k);
+  assert.equal(order[0], "worlds");
+  assert.ok(at("worlds") < at("live-grid") && at("live-grid") < at("featured") && at("featured") < at("row-A") && at("row-A") < at("genres"));
+  assert.equal(order[order.length - 1], "genres"); // el inicio termina en "Explorar por género"
+  assert.deepEqual(kids[0].children.map((c) => c.key), ["world-live", "world-3723", "world-3724", "world-3725", "world-71841"]);
+  assert.deepEqual(kids[0].children.map((c) => c.onTap.arg), ["live", "3723", "3724", "3725", "71841"]);
+  // PageView de en vivo (0.85) y destacados (0.88), heroCard compacto
+  const live = kids.find((n) => n.key === "live-grid"), feat = kids.find((n) => n.key === "featured");
+  assert.equal(live.type, "PageView"); assert.equal(live.viewportFraction, 0.85);
+  assert.equal(feat.viewportFraction, 0.88); assert.equal(feat.children[0].type, "heroCard"); assert.equal(feat.children[0].h, 200);
+  assert.ok(feat.autoPlayMs >= 8000);
+  // la primera fila de series va en tarjetas 16:9; las demás, titleRail
+  assert.ok(order.includes("wide-S") && !order.includes("row-S"));
+  assert.ok(has(kids.find((n) => n.key === "wide-S"), '"aspect":"16:9"'));
+  assert.deepEqual(kids.filter((n) => n.type === "titleRail").map((n) => n.key), ["row-A", "row-B"]);
+  // géneros: sin la fila en vivo; +18 con el mismo flujo que antes (toAdult) y Filtrar…
+  const g = kids.find((n) => n.key === "genres");
+  assert.deepEqual(g.children.map((c) => c.key), ["genre-A", "genre-S", "genre-B", "genre-adult", "genre-filter"]);
+  assert.deepEqual(g.children[1].onTap, { event: "openGenre", arg: "S" });
+  assert.equal(g.children[3].onTap, "toAdult");
+  assert.equal(g.children[4].onTap, "toFilter");
+  assert.equal(has(kids, "PINK"), false);
+});
+
+test("Home sin partidos: sin chip En vivo ni sección; sin destacados: no hay PageView", async () => {
+  const kids = fl(await screen({ state: homeState({ featured: [] }), route: { name: "main" } }));
+  assert.deepEqual(kids[0].children.map((c) => c.key), ["world-3723", "world-3724", "world-3725", "world-71841"]);
+  assert.equal(kids.some((n) => n.key === "live-grid" || n.key === "featured"), false);
+  assert.ok(kids.some((n) => n.key === "genres"));
+});
+
+test("openWorld: un mundo abre Filtrar con su sección; en vivo abre la categoría en vivo", async () => {
+  const live = await screenEvent({ name: "openWorld", arg: "live", state: homeState({ home: [liveRow] }) });
+  assert.deepEqual(live.route, { push: "category", params: { id: "en-vivo-ahora" } });
+  assert.equal(await screenEvent({ name: "openWorld", arg: "999", state: homeState() }), null);
+  const prev = globalThis.kino.fetch;
+  globalThis.kino.fetch = async (url, opts) => {
+    const ep = epOf(url);
+    if (ep === "v3/getColumnContents") return enc({ returnCode: "0", data: { childColumnList: [3723, 3724].map((columnId) => ({ columnId })) } });
+    if (ep === "v3/filterGenre") return enc({ returnCode: "0", data: { tags: ["Action"] } });
+    if (ep === "v3/filterByContent") return enc({ returnCode: "0", data: { totalSize: 0, assetList: [] } });
+    return prev(url, opts);
+  };
+  try {
+    const r = await screenEvent({ name: "openWorld", arg: "3724", state: homeState() });
+    assert.deepEqual(r.route, { push: "filtrar" });
+    assert.equal(r.state.filter.columnId, 3724);
+  } finally { globalThis.kino.fetch = prev; }
 });
 
 test("openGenre carga la categoría con browse real y la pinta paginada", async () => {
@@ -149,56 +202,23 @@ test("openGenre carga la categoría con browse real y la pinta paginada", async 
   assert.equal(await screenEvent({ name: "catMore", state: homeState({ catId: "B", catItems: [item(1)], catNext: null }) }), null); // sin next no pagina
 });
 
-test("mosaicos de género: Card con Stack (imagen de fondo + capa + texto); sin imagen solo el texto", async () => {
-  const st = homeState();
-  st.home[0].img = "https://p/b1.jpg";
-  const tree = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "main" } })));
-  const kids = tree.body.children[0].children;
-  const cards = kids.find((n) => n.type === "GridView").children;
-  assert.deepEqual(cards.map((c) => c.key), ["genre-A", "genre-B", "genre-adult"]);
-  assert.deepEqual(cards[1].onTap, { event: "openGenre", arg: "B" });
-  assert.equal(cards[2].onTap, "toAdult"); // el tile +18 siempre está y abre el gate
-  const stack = cards[0].children[0];
-  assert.equal(stack.type, "Stack");
-  assert.deepEqual(stack.children.map((n) => n.type), ["Image", "Column", "Text"]);
-  assert.equal(stack.children[0].url, "https://p/b1.jpg");
-  assert.equal(has(cards[0], "Row"), false);
-  assert.deepEqual(cards[1].children[0].children.map((n) => n.type), ["Text"]); // sin imagen
-  assert.deepEqual(kids.filter((n) => n.type === "titleRail").map((n) => n.size), ["large", "medium"]);
+test("fila en vivo: tarjetas con liga, EN VIVO, escudos, marcador y go.play (no titleRail)", async () => {
+  const st = homeState({ home: [liveRow, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
+  const kids = fl(await screen({ state: st, route: { name: "main" } }));
+  const card = JSON.stringify(kids.find((n) => n.key === "live-grid").children[0]);
+  assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/);
+  for (const x of ["Alfa", "Beta", "c/a.png", "c/b.png", "Liga X", "EN VIVO", "2-1"]) assert.ok(card.includes(x), x);
+  assert.equal(kids.some((n) => n.type === "titleRail" && n.key === "row-en-vivo-ahora"), false);
 });
 
-test("fila en vivo: tarjetas escudo-vs-escudo con go.play y nombres (no titleRail)", async () => {
-  const live = { id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", ref: "", items: [
-    { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png" } ] };
-  const st = homeState({ home: [live, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
-  const kids = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "main" } }))).body.children[0].children;
-  const grid = kids.find((n) => n.key === "live-grid");
-  assert.ok(grid, "live-grid presente");
-  const card = JSON.stringify(grid.children[0]);
-  assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/); // go.play reproduce el canal
-  assert.match(card, /Alfa/); assert.match(card, /Beta/); // nombres debajo
-  assert.match(card, /c\/a\.png/); assert.match(card, /c\/b\.png/); // ambos escudos
-  assert.equal(kids.some((n) => n.type === "titleRail" && n.key === "row-en-vivo-ahora"), false); // no como titleRail
-});
-
-const rich = (n, score, extra) => ({ ...item(n), score, backdrop: "http://p/b" + n + ".jpg", ...extra });
-test("slimHome: top10 por score sin repetir y picks sin featured, con backdrop", async () => {
+test("slimHome: sin top10/picks; serie conserva backdrop y el partido, liga y marcador", async () => {
   const { slimHome } = await import("../src/screen.js");
-  const mk = (a, b) => Array.from({ length: b - a }, (_, i) => rich(a + i, 5 + ((a + i) % 7) / 10));
-  const r = slimHome([{ id: "A", title: "Acción", ref: "g:A", items: mk(1, 9) }, { id: "B", title: "Drama", ref: "g:B", items: [...mk(5, 16), item(99)] }]);
-  assert.equal(r.top10.length, 10);
-  assert.equal(new Set(r.top10.map((i) => i.id)).size, 10);
-  assert.ok(r.top10.every((i, k) => k === 0 || r.top10[k - 1].score >= i.score));
-  assert.ok(r.picks.length > 0 && r.picks.length <= 8);
-  assert.ok(r.picks.every((p) => p.backdrop && !r.featured.some((f) => f.id === p.id)));
-  assert.equal(new Set(r.picks.map((p) => p.id)).size, r.picks.length);
-  const few = slimHome([{ id: "A", title: "Acción", ref: "g:A", items: [rich(1, 8), rich(2, 7), item(3)] }]);
-  assert.equal(few.top10.length, 2);
-  const tree = await screen({ state: homeState({ top10: few.top10 }), route: { name: "main" } });
-  assert.equal(has(tree, "Top 10 en Oleada TV"), false);
-  assert.ok(has(await screen({ state: homeState({ top10: r.top10, picks: r.picks }), route: { name: "main" } }), "Para ver hoy"));
+  const r = slimHome([{ id: "S", title: "Series", ref: "g:S", items: [{ ...serie(1), score: 8 }] }, { ...liveRow, items: [{ ...liveRow.items[0] }] }]);
+  assert.equal(r.top10, undefined); assert.equal(r.picks, undefined);
+  assert.equal(r.home[0].items[0].backdrop, "http://p/h1.jpg");
+  assert.equal(r.home[1].items[0].league, "Liga X");
+  assert.equal(r.home[1].items[0].score, "2-1");
 });
-
 
 test("pwKofi y pwCafecito abren la URL", async () => {
   assert.deepEqual(await screenEvent({ name: "pwKofi", state: {} }), { go: { url: { href: "https://ko-fi.com/xuperplugins", title: "Oleada TV" } } });
@@ -243,7 +263,7 @@ test("lazy: open pinta portal y pide el tic; el tic enrich mete TMDB (w342/w780/
 test("open sin kino.tmdb: todo cae a la imagen del portal", async () => {
   const st = (await screenEvent({ name: "open", state: {} })).state;
   assert.equal(st.home[0].items[0].poster, "https://p/C1.jpg");
-  assert.equal(st.home[0].img, "https://p/sC1.jpg");
+  assert.equal(st.home[0].img, "https://p/C1.jpg");
 });
 
 test("enrichArt: tope MAX=40 y respeta el deadline", async () => {

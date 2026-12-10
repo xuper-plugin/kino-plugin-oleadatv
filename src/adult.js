@@ -11,7 +11,7 @@ export function parseAdultCategories(data) {
   const list = Array.isArray(data?.columnList) ? data.columnList : [];
   return list.filter((c) => c && c.id != null).map((c) => {
     const pl = Array.isArray(c.posterList) ? c.posterList.filter((p) => p && p.fileUrl) : [];
-    const p = pl.find((x) => x.fileType === "icon") || pl[0];
+    const p = pl.find((x) => x.fileType === "icon") || pl.find((x) => x.fileType === "banner") || pl[0];
     return { id: String(c.id), name: String(c.name || ""), poster: p ? https(p.fileUrl) : "" };
   });
 }

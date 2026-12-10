@@ -11,11 +11,19 @@ const PAGE_SIZE = 25;
 // El portal sirve las imágenes como http://; Kino solo carga https (el mismo host responde por https). Las subimos a https.
 export const https = (u) => (typeof u === "string" && u.startsWith("http://") ? "https://" + u.slice(7) : (u || ""));
 
-// El portal manda las imágenes en posterList[{fileUrl, fileType: poster|icon|stage}]; preferimos la vertical.
+// MagisPro manda posterList[{fileUrl, fileType, size}] con los nombres CRUZADOS: poster=1920x1080 (horizontal), banner=430x740 y icon=262x370 (verticales).
+const byType = (list, t) => Array.isArray(list) && list.find((p) => p && p.fileType === t && p.fileUrl);
+
+// Carátula VERTICAL 2:3: icon, luego banner, y solo al final cualquier otra (poster incluido).
 export function posterFrom(list) {
   if (!Array.isArray(list)) return "";
-  const by = (t) => list.find((p) => p && p.fileType === t && p.fileUrl);
-  return https((by("poster") || by("icon") || list.find((p) => p && p.fileUrl) || {}).fileUrl);
+  return https((byType(list, "icon") || byType(list, "banner") || list.find((p) => p && p.fileUrl) || {}).fileUrl);
+}
+
+// Fondo HORIZONTAL 16:9: poster (1920x1080), luego stage. "" si no hay.
+export function backdropFrom(list) {
+  const p = byType(list, "poster") || byType(list, "stage");
+  return p ? https(p.fileUrl) : "";
 }
 
 const IMDB_ID = /^tt\d{5,10}$/;
@@ -30,8 +38,8 @@ export function detailInfo(a) {
   if (x.name) out.title = String(x.name);
   const poster = posterFrom(x.posterList);
   if (poster) out.poster = poster;
-  const stage = Array.isArray(x.posterList) && x.posterList.find((p) => p && p.fileType === "stage" && p.fileUrl);
-  if (stage) out.backdrop = https(stage.fileUrl);
+  const backdrop = backdropFrom(x.posterList);
+  if (backdrop) out.backdrop = backdrop;
   if (x.description) out.overview = String(x.description);
   const year = String(x.releaseTime || "").slice(0, 4);
   if (/^\d{4}$/.test(year)) out.year = year;
@@ -73,7 +81,6 @@ export function mapResource(r) {
     String(x.type) === "0" ||
     x.programType === "series"; // v3/filterByContent no trae type/seriesFlag
   const kind = isSeries ? "series" : "movie";
-  const stage = Array.isArray(x.posterList) && x.posterList.find((p) => p && p.fileType === "stage" && p.fileUrl);
   const score = Number(x.score);
   return {
     id: id == null ? id : String(id),
@@ -83,7 +90,7 @@ export function mapResource(r) {
     poster: https(x.imgUrl || x.posterUrl || x.cover || x.verticalImg || posterFrom(x.posterList)),
     year: x.year || x.releaseYear || String(x.releaseTime || "").slice(0, 4),
     overview: x.description || x.intro || "",
-    backdrop: stage ? https(stage.fileUrl) : "",
+    backdrop: backdropFrom(x.posterList),
     ...(Number.isFinite(score) && score > 0 && score <= 10 ? { score } : {}),
   };
 }
@@ -223,7 +230,7 @@ export async function home({ fetchImpl } = {}) {
   return [{ id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", items: liveItems }, ...vodRows];
 }
 
-/** Carrusel destacado real (máx 5) con banner de fondo. [] sin sesión o ante falla. */
+/** Carrusel destacado real (máx 5) con fondo horizontal. [] sin sesión o ante falla. */
 export async function featured({ fetchImpl } = {}) {
   if (!hasSession()) return [];
   try {
@@ -234,8 +241,7 @@ export async function featured({ fetchImpl } = {}) {
     const l = ans?.data?.recommendList;
     return (Array.isArray(l) ? l : []).flatMap((r) => r?.contentList || []).filter(Boolean).map((x) => {
       const it = mapResource(x);
-      const banner = (x.posterList || []).find((p) => p && p.fileType === "banner" && p.fileUrl);
-      return { ...it, backdrop: https(banner ? banner.fileUrl : it.backdrop || it.poster) };
+      return { ...it, backdrop: it.backdrop || it.poster }; // backdrop = poster 1920x1080 (horizontal)
     }).filter((i) => i.id).slice(0, 5);
   } catch (_) {
     return [];

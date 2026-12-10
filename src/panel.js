@@ -129,7 +129,7 @@ async function livePanel(channelCode, title, tabWanted, features) {
   } catch (_) {}
   if (!body.length) body = [T("Sin datos por ahora", "No data yet", { color: "muted" })];
   return {
-    ...base, format: "screen", accent: "#FF7A45", tabs: TABS, tab,
+    ...base, format: "screen", accent: "#2563EB", tabs: TABS, tab,
     ...(m.state === "in" ? { refreshMs: 15000 } : {}),
     root: { type: "Column", gap: 16, align: "stretch", children: [headerNode(m, bg), ...body] },
   };

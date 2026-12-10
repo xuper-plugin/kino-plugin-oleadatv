@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mapResource, search, categories, browse, home, featured } from "../src/catalog.js";
+import { mapResource, posterFrom, backdropFrom, detailInfo, search, categories, browse, home, featured } from "../src/catalog.js";
 import { resetSession, activate } from "../src/auth.js";
 import { trialRoute, epOf, fakeFetch as trialFetch } from "./trial-route.js";
 import { randomBytes as nodeRandomBytes } from "node:crypto";
@@ -59,9 +59,9 @@ test("mapResource toma póster de posterList y año de releaseTime (forma real d
       { fileUrl: "http://p/poster.jpg", fileType: "poster" },
     ],
   });
-  assert.equal(it.poster, "https://p/poster.jpg");
+  assert.equal(it.poster, "https://p/icon.jpg");
   assert.equal(it.year, "2022");
-  assert.equal(it.backdrop, "https://p/stage.jpg");
+  assert.equal(it.backdrop, "https://p/poster.jpg");
   assert.equal(it.score, undefined);
   assert.equal(mapResource({ contentId: "X", score: "8.4" }).score, 8.4);
   assert.equal(mapResource({ contentId: "X", score: "0" }).score, undefined);
@@ -215,7 +215,20 @@ test("home arma filas con el catálogo real (getNextColumns), dedupe por nombre 
   assert.equal(rows[1].items[0].title, "Lupin");
 });
 
-test("featured: banner preferido en backdrop, máx 5, [] si falla", async () => {
+test("imágenes del portal: vertical = icon > banner > otra; horizontal = poster > stage", () => {
+  const f = (t, u) => ({ fileType: t, fileUrl: "http://p/" + u });
+  const full = [f("poster", "h1920"), f("banner", "v430"), f("icon", "v262"), f("x", "s90")];
+  assert.equal(posterFrom(full), "https://p/v262");
+  assert.equal(posterFrom([f("poster", "h1920"), f("banner", "v430")]), "https://p/v430"); // sin icon: banner, nunca poster
+  assert.equal(posterFrom([f("poster", "h1920")]), "https://p/h1920"); // último recurso
+  assert.equal(backdropFrom(full), "https://p/h1920");
+  assert.equal(backdropFrom([f("stage", "st"), f("icon", "v")]), "https://p/st");
+  assert.equal(backdropFrom([f("icon", "v")]), "");
+  assert.equal(detailInfo({ name: "X", posterList: full }).backdrop, "https://p/h1920");
+  assert.equal(detailInfo({ name: "X", posterList: full }).poster, "https://p/v262");
+});
+
+test("featured: backdrop horizontal = poster (1920x1080), cae a stage, máx 5, [] si falla", async () => {
   const pl = (id) => [{ fileType: "poster", fileUrl: "p" + id }, { fileType: "stage", fileUrl: "s" + id }, { fileType: "banner", fileUrl: "b" + id }];
   const f = fakeFetch({
     "v3/getRecommends": { returnCode: "0", data: { recommendList: [1, 2, 3, 4, 5, 6].map((n) => ({ recommendCode: "x" + n, contentList: [asset("F" + n, { posterList: n === 2 ? [{ fileType: "stage", fileUrl: "s2" }] : pl(n) })] })) } },
@@ -223,8 +236,8 @@ test("featured: banner preferido en backdrop, máx 5, [] si falla", async () => 
   const out = await featured({ fetchImpl: f });
   assert.equal(out.length, 5);
   assert.equal(out[0].id, "F1");
-  assert.equal(out[0].backdrop, "b1");
-  assert.equal(out[1].backdrop, "s2"); // sin banner cae a stage
+  assert.equal(out[0].backdrop, "p1"); // no el banner vertical
+  assert.equal(out[1].backdrop, "s2"); // sin poster cae a stage
   assert.ok(out[0].ref && out[0].title);
   assert.deepEqual(await featured({ fetchImpl: fakeFetch({}) }), []);
 });

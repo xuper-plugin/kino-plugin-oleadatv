@@ -97,8 +97,8 @@ test("details: ficha de película con IMDb (como Xuper) y null ante cualquier fa
   routes = { "v4/getItemData": { returnCode: "0", data: { assetData: MOVIE_ASSET } } };
   const d = await plugin.details("v:M1:1");
   assert.deepEqual(d.ids, { imdb: "tt13186306" });
-  assert.equal(d.poster, "https://p/poster.jpg");
-  assert.equal(d.backdrop, "https://p/stage.jpg");
+  assert.equal(d.poster, "https://p/icon.jpg");
+  assert.equal(d.backdrop, "https://p/poster.jpg");
   assert.equal(d.year, "2025");
   assert.equal(d.rating, 5);
   assert.equal(d.runtimeMinutes, 145);

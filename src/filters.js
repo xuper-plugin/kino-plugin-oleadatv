@@ -1,7 +1,7 @@
 // Pantalla "Filtrar": secciones filtrables, facetas (v3/filterGenre) y resultados (v3/filterByContent) del portal.
 import { call } from "./portal.js";
 import { withAuth } from "./auth.js";
-import { mapResource, https } from "./catalog.js";
+import { mapResource } from "./catalog.js";
 
 export const PAGE_SIZE = 48;
 // Secciones que de verdad filtran (Live=3721 y Match=77019 no), en el orden en que se muestran.
@@ -30,8 +30,7 @@ export function parseFacets(data) {
 export function slimItems(list) {
   return (Array.isArray(list) ? list : []).map((a) => {
     const i = mapResource(a);
-    const icon = Array.isArray(a?.posterList) && a.posterList.find((p) => p && p.fileType === "icon" && p.fileUrl); // vertical 262x370
-    return { id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: icon ? https(icon.fileUrl) : i.poster, year: i.year };
+    return { id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year }; // i.poster ya es la vertical (icon > banner)
   }).filter((i) => i.id);
 }
 
