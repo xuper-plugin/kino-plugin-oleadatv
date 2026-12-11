@@ -33,6 +33,11 @@ function page(appBar, children) {
   };
 }
 
+// Página cuya pieza es un titleGrid paginado: SIN scroll envolvente, para que el renderer use LazyVerticalGrid y pida más con el D-pad.
+function gridPage(appBar, kids) {
+  return { type: "Scaffold", appBar, body: { type: "Column", key: "gridPage", flex: 1, padding: { compact: 16, expanded: 32 }, gap: 16, children: kids } };
+}
+
 function fmtPortalDay(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
@@ -435,15 +440,15 @@ function adultPage(state) {
   return page(bar("Adulto +18", "Adult +18", backBtn), body);
 }
 
-function adultCatPage(state, id) {
+function adultCatPage(state, id, device) {
   const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
   const items = state.adultItems;
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
   if (!items) body.push({ type: "Skeleton", key: "aiload", lines: 4 });
   else if (!items.length) body.push(t("Sin títulos", "No titles", { color: "muted" }));
-  else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: 3 });
-  return page(bar(cat.name, cat.name, backBtn), body);
+  else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: device === "tv" ? 6 : 3, flex: 1 });
+  return (items && items.length ? gridPage : page)(bar(cat.name, cat.name, backBtn), body);
 }
 
 // +18 bloqueado salvo que el usuario lo haya desbloqueado (flag persistente en storage, fiable) o el ajuste valga false.
@@ -471,7 +476,7 @@ async function screenTree({ state, route, caps, insets, device }) {
     if (p) return p;
   }
   if (route && route.name === "adultos" && state.account) return adultPage(state);
-  if (route && route.name === "adultos-cat" && state.account) return adultCatPage(state, route.params && route.params.id);
+  if (route && route.name === "adultos-cat" && state.account) return adultCatPage(state, route.params && route.params.id, device);
   if (route && route.name === "category" && Array.isArray(state.home)) {
     const id = route.params && route.params.id;
     const row = state.home.find((r) => r.id === id);
@@ -481,8 +486,8 @@ async function screenTree({ state, route, caps, insets, device }) {
       if (state.catError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.catError });
       if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
       else if (!state.catItems.length) body.push(t("Sin títulos", "No titles", { color: "muted" }));
-      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: 3, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
-      const catTree = page(bar(head[0], head[1], backBtn), body);
+      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: device === "tv" ? 6 : 3, flex: 1, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
+      const catTree = (Array.isArray(state.catItems) && state.catItems.length ? gridPage : page)(bar(head[0], head[1], backBtn), body);
       if (state.catEnrichPending && Array.isArray(state.catItems) && state.catItems.length) catTree.every = { ms: 1200, event: "catEnrich" }; // enriquecido TMDB de fondo
       return catTree;
     }
@@ -609,6 +614,7 @@ async function navEvent(id, state) {
 }
 
 export async function screenEvent({ name, value, arg, state = {}, route }) {
+  if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
   const nav = navSection(name);
   if (nav) return navEvent(nav, state);
   switch (name) {

@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.0";
+var PLUGIN_VERSION = "0.6.1";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6231,13 +6231,12 @@ var navSection = (name) => {
 };
 var twin = (es, en, k = "labelText") => ({ [k]: es, [k + "En"]: en });
 function tvNav(section3, c) {
-  const item = (id, label, labelEn, onPressed) => ({ type: "TextButton", key: "nav-" + id, ...twin(label, labelEn), onPressed, ...id === section3 ? { selected: true } : {} });
   const search3 = c.searchHere ? { go: { search: { q: "" } } } : { go: { searchScreen: true } };
+  const tabs = [...SECTIONS2, { id: "menu", label: "M\xE1s", labelEn: "More" }].map((s) => ({ value: s.id, label: s.label, labelEn: s.labelEn }));
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
     { type: "Image", key: "tvWordmark", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "Oleada TV", altEn: "Oleada TV" },
-    ...SECTIONS2.map((s) => item(s.id, s.label, s.labelEn, "nav." + s.id)),
-    item("search", "Buscar", "Search", search3),
-    item("menu", "M\xE1s", "More", "nav.menu")
+    { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...tabs.some((t3) => t3.value === section3) ? { value: section3 } : {} },
+    { type: "IconButton", key: "nav-search", icon: "search", ...twin("Buscar", "Search"), ...twin("Buscar", "Search", "tooltip"), onPressed: search3 }
   ] };
 }
 function tvShell(ctx, { section: section3 = "home", body, root = {}, inset = true, back = [] } = {}) {
@@ -6285,7 +6284,6 @@ var heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ..
 var count = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count(x2), 0) : 0;
 var isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 var titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
-var playGo = (c) => ({ go: { play: titleGo(c) } });
 var cardItem = (c) => ({ id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || c.backdrop, ...c.year ? { year: c.year } : {} });
 var lineOf = (c) => {
   const [es, en] = KIND[c.kind] || KIND.movie;
@@ -6385,15 +6383,12 @@ function homeView(ctx, state, deps) {
     { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL },
     { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } }
   ];
-  const play = lead ? { type: "ElevatedButton", key: "tvPlay", icon: "play", ...twin2("Ver ahora", "Watch now", "labelText"), onPressed: playGo(lead), ...slot("play") } : null;
-  const buttons = !lead ? [] : fd2 ? [play] : [play, { type: "TextButton", key: "tvInfo", ...twin2("M\xE1s info", "More info", "labelText"), onPressed: { go: { title: titleGo(lead) } } }];
   const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
   const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side2, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
     { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
     ...lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
       { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
-      { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") },
-      { type: "Row", key: "tvButtons", gap: 8, crossAxisAlignment: "center", children: buttons }
+      { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") }
     ] }] : []
   ] };
   const build = (n2) => {
@@ -6418,6 +6413,7 @@ function homeView(ctx, state, deps) {
 }
 var gridHead = (es, en) => ({ type: "Text", key: "tvSectionTitle", style: "h3", bold: true, padding: { x: 16, y: 8 }, ...twin2(es, en) });
 var scroll = (children, side2) => ({ type: "SingleChildScrollView", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 24, start: side2, end: side2 }, children });
+var gridCol = (children, side2) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side2, end: side2 }, children });
 function menuBody(c) {
   const side2 = sp(8 + c.insets.left);
   const tile = (key, icon, es, en, onTap) => ({ type: "ListTile", key, leading: { type: "Icon", key: key + "-icon", name: icon }, ...twin2(es, en, "title"), onTap });
@@ -6452,8 +6448,8 @@ function tvView(ctx, deps) {
   if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.filterError });
   if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
   else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin t\xEDtulos", "No titles") });
-  else body.push({ type: "titleGrid", key: "tv-" + section3, items: res, columns: 6, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
-  const tree = frame(scroll(body, side2));
+  else body.push({ type: "titleGrid", key: "tv-" + section3, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
+  const tree = frame((res && res.length ? gridCol : scroll)(body, side2));
   if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
   return tree;
 }
@@ -6471,6 +6467,9 @@ function page(appBar, children) {
     appBar,
     body: { type: "SingleChildScrollView", children: [{ type: "Column", padding: { compact: 16, expanded: 32 }, gap: 16, children }] }
   };
+}
+function gridPage(appBar, kids) {
+  return { type: "Scaffold", appBar, body: { type: "Column", key: "gridPage", flex: 1, padding: { compact: 16, expanded: 32 }, gap: 16, children: kids } };
 }
 function fmtPortalDay(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
@@ -6916,15 +6915,15 @@ function adultPage(state) {
   }) });
   return page(bar("Adulto +18", "Adult +18", backBtn), body);
 }
-function adultCatPage(state, id) {
+function adultCatPage(state, id, device) {
   const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
   const items = state.adultItems;
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
   if (!items) body.push({ type: "Skeleton", key: "aiload", lines: 4 });
   else if (!items.length) body.push(t2("Sin t\xEDtulos", "No titles", { color: "muted" }));
-  else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: 3 });
-  return page(bar(cat.name, cat.name, backBtn), body);
+  else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: device === "tv" ? 6 : 3, flex: 1 });
+  return (items && items.length ? gridPage : page)(bar(cat.name, cat.name, backBtn), body);
 }
 var ADULT_FLAG = "oltv:adultOk";
 var adultUnlocked = () => {
@@ -6962,7 +6961,7 @@ async function screenTree({ state, route, caps, insets, device }) {
     if (p) return p;
   }
   if (route && route.name === "adultos" && state.account) return adultPage(state);
-  if (route && route.name === "adultos-cat" && state.account) return adultCatPage(state, route.params && route.params.id);
+  if (route && route.name === "adultos-cat" && state.account) return adultCatPage(state, route.params && route.params.id, device);
   if (route && route.name === "category" && Array.isArray(state.home)) {
     const id = route.params && route.params.id;
     const row = state.home.find((r) => r.id === id);
@@ -6972,8 +6971,8 @@ async function screenTree({ state, route, caps, insets, device }) {
       if (state.catError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.catError });
       if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
       else if (!state.catItems.length) body.push(t2("Sin t\xEDtulos", "No titles", { color: "muted" }));
-      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: 3, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
-      const catTree = page(bar(head[0], head[1], backBtn), body);
+      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: device === "tv" ? 6 : 3, flex: 1, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
+      const catTree = (Array.isArray(state.catItems) && state.catItems.length ? gridPage : page)(bar(head[0], head[1], backBtn), body);
       if (state.catEnrichPending && Array.isArray(state.catItems) && state.catItems.length) catTree.every = { ms: 1200, event: "catEnrich" };
       return catTree;
     }
@@ -7093,6 +7092,7 @@ async function navEvent(id, state) {
   return section3({});
 }
 async function screenEvent({ name, value, arg, state = {}, route }) {
+  if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
   const nav = navSection(name);
   if (nav) return navEvent(nav, state);
   switch (name) {

@@ -37,13 +37,12 @@ export const navSection = (name) => { const m = typeof name === "string" ? NAV_R
 const twin = (es, en, k = "labelText") => ({ [k]: es, [k + "En"]: en });
 
 function tvNav(section, c) {
-  const item = (id, label, labelEn, onPressed) => ({ type: "TextButton", key: "nav-" + id, ...twin(label, labelEn), onPressed, ...(id === section ? { selected: true } : {}) });
   const search = c.searchHere ? { go: { search: { q: "" } } } : { go: { searchScreen: true } };
+  const tabs = [...SECTIONS, { id: "menu", label: "Más", labelEn: "More" }].map((s) => ({ value: s.id, label: s.label, labelEn: s.labelEn }));
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
     { type: "Image", key: "tvWordmark", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "Oleada TV", altEn: "Oleada TV" },
-    ...SECTIONS.map((s) => item(s.id, s.label, s.labelEn, "nav." + s.id)),
-    item("search", "Buscar", "Search", search),
-    item("menu", "Más", "More", "nav.menu"),
+    { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...(tabs.some((t) => t.value === section) ? { value: section } : {}) },
+    { type: "IconButton", key: "nav-search", icon: "search", ...twin("Buscar", "Search"), ...twin("Buscar", "Search", "tooltip"), onPressed: search },
   ] };
 }
 

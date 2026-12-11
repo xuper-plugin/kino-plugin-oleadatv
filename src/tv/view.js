@@ -21,7 +21,6 @@ const count = (n) => (Array.isArray(n) ? n.reduce((a, x) => a + count(x), 0)
   : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x) => a + count(x), 0) : 0);
 const isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 const titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
-const playGo = (c) => ({ go: { play: titleGo(c) } });
 
 /** Un título como ítem de tarjeta: sin `backdrop` (una fila mezcla películas sin él y series con él; Kino dibuja una fila en una sola forma). */
 const cardItem = (c) => ({ id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || c.backdrop, ...(c.year ? { year: c.year } : {}) });
@@ -116,16 +115,12 @@ function homeView(ctx, state, deps) {
     { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL },
     { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } },
   ];
-  const play = lead ? { type: "ElevatedButton", key: "tvPlay", icon: "play", ...twin("Ver ahora", "Watch now", "labelText"), onPressed: playGo(lead), ...slot("play") } : null;
-  const buttons = !lead ? [] : fd ? [play]
-    : [play, { type: "TextButton", key: "tvInfo", ...twin("Más info", "More info", "labelText"), onPressed: { go: { title: titleGo(lead) } } }];
   const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
   const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
     { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
     ...(lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
       { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
       { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") },
-      { type: "Row", key: "tvButtons", gap: 8, crossAxisAlignment: "center", children: buttons },
     ] }] : []),
   ] };
 
@@ -146,6 +141,9 @@ function homeView(ctx, state, deps) {
 
 const gridHead = (es, en) => ({ type: "Text", key: "tvSectionTitle", style: "h3", bold: true, padding: { x: 16, y: 8 }, ...twin(es, en) });
 const scroll = (children, side) => ({ type: "SingleChildScrollView", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 24, start: side, end: side }, children });
+
+// Mundos paginados: Column sin scroll para que el titleGrid (flex:1) sea una LazyVerticalGrid y pida más con el D-pad.
+const gridCol = (children, side) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side, end: side }, children });
 
 function menuBody(c) {
   const side = sp(8 + c.insets.left);
@@ -189,8 +187,8 @@ export function tvView(ctx, deps) {
   if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.filterError });
   if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
   else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin("Sin títulos", "No titles") });
-  else body.push({ type: "titleGrid", key: "tv-" + section, items: res, columns: 6, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
-  const tree = frame(scroll(body, side));
+  else body.push({ type: "titleGrid", key: "tv-" + section, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
+  const tree = frame((res && res.length ? gridCol : scroll)(body, side));
   if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
   return tree;
 }

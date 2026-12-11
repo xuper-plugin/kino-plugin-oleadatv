@@ -228,10 +228,18 @@ test("openGenre carga la categoría con browse real y la pinta paginada", async 
   const st = homeState({ catId: "B", catItems: [item(1), item(2)], catNext: "2" });
   const tree = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "category", params: { id: "B" } } })));
   assert.equal(tree.appBar.title, "Drama");
-  const grid = tree.body.children[0].children.find((n) => n.type === "titleGrid");
+  const grid = tree.body.children.find((n) => n.type === "titleGrid");
   assert.equal(grid.items.length, 2);
   assert.deepEqual(grid.onEndReached, { event: "catMore" }); // pagina al llegar al final
   assert.equal(grid.done, false); // hay catNext
+  // sin SingleChildScrollView ancestro (si no, el renderer pinta la grilla plana y nunca pide más) y con flex:1; 3 cols en teléfono, 6 en TV
+  const ancestors = (n, target, path = []) => n === target ? path : Object.values(n || {}).flatMap((v) => (v && typeof v === "object" ? ancestors(v, target, [...path, n]) : []));
+  for (const [device, cols] of [["phone", 3], ["tv", 6]]) {
+    const t = JSON.parse(JSON.stringify(await screen({ state: st, route: { name: "category", params: { id: "B" } }, device })));
+    const g = (function find(n) { if (!n || typeof n !== "object") return null; if (n.type === "titleGrid") return n; for (const v of Object.values(n)) { const r = find(v); if (r) return r; } return null; })(t);
+    assert.equal(g.flex, 1); assert.equal(g.columns, cols); assert.deepEqual(g.onEndReached, { event: "catMore" });
+    assert.ok(!ancestors(t, g).some((a) => a.type === "SingleChildScrollView"), device);
+  }
   assert.equal(await screenEvent({ name: "catMore", state: homeState({ catId: "B", catItems: [item(1)], catNext: null }) }), null); // sin next no pagina
 });
 

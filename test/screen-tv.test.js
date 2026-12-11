@@ -30,10 +30,13 @@ const check = (tree) => checkScreenTree(tree, "es", undefined, { apiVersion: 35 
 test("TV inicio: menú con las claves en orden, Inicio seleccionado, sin onBack", async () => {
   const tree = await tv(homeState());
   const nav = byKey(tree, "tvNav");
-  assert.deepEqual(nav.children.map((n) => n.key), ["tvWordmark", "nav-home", "nav-movies", "nav-series", "nav-anime", "nav-kids", "nav-live", "nav-explore", "nav-search", "nav-menu"]);
-  assert.deepEqual(nav.children.filter((n) => n.selected).map((n) => n.key), ["nav-home"]);
-  assert.equal(nav.children.find((n) => n.key === "nav-series").onPressed, "nav.series");
-  assert.deepEqual(nav.children.find((n) => n.key === "nav-search").onPressed, { go: { search: { q: "" } } });
+  assert.deepEqual(nav.children.map((n) => n.key), ["tvWordmark", "tvTabs", "nav-search"]);
+  const tabs = nav.children[1];
+  assert.deepEqual(tabs.tabs.map((t) => t.value), ["home", "movies", "series", "anime", "kids", "live", "explore", "menu"]);
+  assert.equal(tabs.value, "home"); assert.equal(tabs.onChange, "nav");
+  const sb = nav.children[2];
+  assert.equal(sb.type, "IconButton"); assert.equal(sb.icon, "search"); assert.equal(sb.tooltip, "Buscar");
+  assert.deepEqual(sb.onPressed, { go: { search: { q: "" } } });
   assert.equal(tree.onBack, undefined);
   assert.equal(tree.immersive, true);
 });
@@ -41,7 +44,7 @@ test("TV inicio: menú con las claves en orden, Inicio seleccionado, sin onBack"
 test("TV inicio: cabecera con slots, filas con focusData, Top 10, géneros y partidos en vivo", async () => {
   const tree = await tv(homeState());
   const all = nodes(tree);
-  for (const slot of ["backdrop", "title", "subtitle", "play"]) assert.equal(all.filter((n) => n.focusSlot === slot).length, 1, slot);
+  for (const slot of ["backdrop", "title", "subtitle"]) assert.equal(all.filter((n) => n.focusSlot === slot).length, 1, slot);
   assert.equal(byKey(tree, "tvTitle").text, "Peli 0"); // arranca con el primer destacado
   const cards = all.filter((n) => n.type === "titleCard");
   assert.ok(cards.length > 10);
@@ -76,12 +79,12 @@ test("TV inicio: válido en el SDK sin descartes y dentro de 600 nodos (también
   }
 });
 
-test("TV sin focusDetails: titleRail, cabecera fija con Ver ahora / Más info; sin immersive: el menú va sobre el cuerpo en una Column", async () => {
+test("TV sin focusDetails: titleRail, cabecera fija sin botones; sin immersive: el menú va sobre el cuerpo en una Column", async () => {
   const tree = await tv(homeState(), []);
   const all = nodes(tree);
   assert.ok(all.some((n) => n.type === "titleRail") && !all.some((n) => n.type === "titleCard"));
   assert.ok(!all.some((n) => n.focusSlot || n.focusData));
-  assert.ok(byKey(tree, "tvInfo") && byKey(tree, "tvPlay"));
+  assert.ok(!byKey(tree, "tvInfo") && !byKey(tree, "tvPlay") && !byKey(tree, "tvButtons"));
   assert.equal(tree.immersive, undefined);
   const noImm = await tv(homeState(), ["focusDetails"]);
   assert.equal(noImm.immersive, undefined);
@@ -92,16 +95,18 @@ test("TV sin focusDetails: titleRail, cabecera fija con Ver ahora / Más info; s
 test("TV secciones: menú Más, mundos, En vivo y Explorar bajo el mismo menú, selected y onBack a Inicio", async () => {
   let tree = await tv(homeState({ section: "menu" }));
   assert.equal(tree.onBack, "nav.home");
-  assert.deepEqual(byKey(tree, "nav-menu").selected, true);
+  assert.equal(byKey(tree, "tvTabs").value, "menu");
   assert.equal(byKey(tree, "menu-settings").onTap, "toSettings");
   assert.equal(byKey(tree, "menu-adult").onTap, "toAdult");
   assert.equal(check(tree).dropped.length, 0);
 
   tree = await tv(homeState({ section: "movies", filter: { columnId: 3723 }, filterResults: range(1, 12).map((i) => item(i)) }));
-  assert.deepEqual(nodes(tree).filter((n) => n.selected).map((n) => n.key), ["nav-movies"]);
+  assert.equal(byKey(tree, "tvTabs").value, "movies");
   assert.equal(byKey(tree, "tv-movies").columns, 6);
   assert.deepEqual(byKey(tree, "tv-movies").onEndReached, { event: "secMore" });
   assert.equal(byKey(tree, "tv-movies").done, false);
+  assert.equal(byKey(tree, "tv-movies").flex, 1);
+  assert.equal(byKey(tree, "tvSection").type, "Column"); // sin SingleChildScrollView: LazyVerticalGrid que sí pagina con el D-pad
   assert.equal(tree.onBack, "nav.home");
   assert.deepEqual(check(tree).dropped, []);
   // resultados de otra sección: cargando, no los de otra
@@ -135,6 +140,8 @@ test("eventos nav.*: fijan la sección sin empujar ruta; home/menu no tocan dato
   }
   assert.equal((await screenEvent({ name: "nav.movies", state: homeState() })).state.filter.columnId, 3723);
   assert.equal(await screenEvent({ name: "nav.bogus", state: {} }), null);
+  assert.deepEqual(await screenEvent({ name: "nav", value: "menu", state: {} }), await screenEvent({ name: "nav.menu", state: {} }));
+  assert.deepEqual((await screenEvent({ name: "nav", value: "movies", state: homeState() })).state, (await screenEvent({ name: "nav.movies", state: homeState() })).state);
 });
 
 test("teléfono: el árbol no depende de device ni de state.section", async () => {
