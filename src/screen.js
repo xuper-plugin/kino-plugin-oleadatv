@@ -6,6 +6,7 @@ import { currentBearer, notMemberActive } from "./relay/api.js";
 import { kinoTooOld } from "./relay/kinoGate.js";
 import { home, featured, browse } from "./catalog.js";
 import { makeTmdb } from "./tmdb.js";
+import { cachedArt, rememberArt, saveArt } from "./artCache.js";
 import { PortalError } from "./portal.js";
 import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION } from "./filters.js";
@@ -203,28 +204,62 @@ export function slimHome(rows) {
 
 const MAX_ART = 40, BATCH = 6;
 
-/** Best-effort: swaps portal images for TMDB ones (sized by url) in the screen's own item copies; misses keep the portal image. */
+const paint = (i, a, hero) => {
+  if (a.poster) i.poster = a.poster;
+  if (a.backdrop) i.backdrop = hero ? a.backdropLarge : a.backdrop;
+  if (a.backdropLarge) i.backdropLarge = a.backdropLarge;
+};
+
+/**
+ * Best-effort: TMDB art (poster 2:3, backdrop 16:9) over the portal's, in the item copies given; misses keep the portal image.
+ * Matching (tmdb.artRaw): IMDb id (`ids.imdb`) when the item has one, else cleaned title + year (+ kind movie/tv); with no year
+ * only an exact title counts. Cached in kino.storage (artCache): what is known paints at once and costs no call; the rest is
+ * looked up in batches of 6, at most MAX_ART calls and until `deadline`. A TMDB failure is never remembered as "no match".
+ */
 export async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 9000) {
   const seen = new Set(), todo = [];
-  const add = (i, hero) => { if (i && !seen.has(i.id) && todo.length < MAX_ART) { seen.add(i.id); todo.push({ i, hero }); } };
+  const add = (i, hero) => { if (i && i.id && i.kind !== "live" && !seen.has(i.id)) { seen.add(i.id); todo.push({ i, hero }); } };
   feat.forEach((i) => add(i, true));
   rows.forEach((r) => add(r.items.find((i) => i.backdrop) || r.items.find((i) => i.poster), false));
   rows.forEach((r) => r.items.forEach((i) => add(i, false)));
-  for (let n = 0; n < todo.length && deadline - Date.now() > 2000; n += BATCH) {
-    await Promise.all(todo.slice(n, n + BATCH).map(async ({ i, hero }) => {
-      const a = await tmdb.art({ title: i.title, year: i.year, kind: i.kind }, deadline).catch(() => null);
-      if (!a) return;
-      if (a.poster) i.poster = a.poster;
-      if (a.backdrop) i.backdrop = hero ? a.backdropLarge : a.backdrop;
-      if (a.backdropLarge) i.backdropLarge = a.backdropLarge;
+  const fresh = [];
+  for (const e of todo) {
+    const c = cachedArt(e.i.id);
+    if (c === undefined) fresh.push(e); else if (c) paint(e.i, c, e.hero);
+  }
+  let dirty = false;
+  const cap = fresh.slice(0, MAX_ART);
+  for (let n = 0; n < cap.length && deadline - Date.now() > 2000; n += BATCH) {
+    await Promise.all(cap.slice(n, n + BATCH).map(async ({ i, hero }) => {
+      const a = await (tmdb.artRaw || tmdb.art).call(tmdb, { title: i.title, year: i.year, kind: i.kind, imdb: i.ids && i.ids.imdb }, deadline).catch(() => undefined);
+      if (a === undefined) return; // TMDB no respondió: se reintenta en la próxima carga
+      rememberArt(i.id, a); dirty = true;
+      if (a) paint(i, a, hero);
     }));
   }
+  if (dirty) saveArt();
 }
 
-async function loadHome(deadline = Date.now() + 15000, enrich = true) {
+let rng = Math.random;
+export const setShuffleRng = (f) => { rng = typeof f === "function" ? f : Math.random; }; // inyectable para tests
+
+// Orden de presentación de las filas VOD (no la de en vivo): Fisher–Yates por carga (open/retry); con `prev` (state.home) se
+// conserva el orden ya mostrado, emparejando por id, para que los tics de enriquecido no hagan saltar las tarjetas.
+export function orderRows(rows, prev) {
+  const before = new Map((Array.isArray(prev) ? prev : []).map((r) => [r.id, new Map(r.items.map((i, n) => [i.id, n]))]));
+  return rows.map((r) => {
+    if (isLiveRow(r)) return r;
+    const items = r.items.slice(), pos = before.get(r.id);
+    if (pos) items.sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e9) - (pos.has(b.id) ? pos.get(b.id) : 1e9));
+    else for (let n = items.length - 1; n > 0; n--) { const k = Math.floor(rng() * (n + 1)); [items[n], items[k]] = [items[k], items[n]]; }
+    return { ...r, items };
+  });
+}
+
+async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = null) {
   try {
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
-    const rows = rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) }));
+    const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
     const feat = feat0.map((i) => ({ ...i }));
     // getRecommends no trae nota: se toma de la misma película si está en las filas del home.
     const scores = new Map(rows.flatMap((r) => r.items).filter((i) => i.score).map((i) => [i.id, i.score]));
@@ -314,7 +349,9 @@ function filterPage(state) {
     body.push(t(n, n.replace("títulos", "titles"), { style: "caption", color: "muted" }));
     body.push({ type: "titleGrid", key: "fres", items: res, columns: 3 }); // shortcut: solo la primera página (48), sin "ver más"
   }
-  return page(bar("Filtrar", "Filter", backBtn), body);
+  const fTree = page(bar("Filtrar", "Filter", backBtn), body);
+  if (state.filterEnrichPending && Array.isArray(res) && res.length) fTree.every = { ms: 1200, event: "filterEnrich" }; // enriquecido TMDB de fondo
+  return fTree;
 }
 
 function filterPickPage(state, facetId) {
@@ -333,10 +370,10 @@ function filterPickPage(state, facetId) {
 async function runFilter(filter) {
   try {
     const r = await filterResults({ ...filter, language: "es" });
-    const items = r.items;
-    // Pósters de TMDB encima de los del portal (que suelen venir rotos); los que no matchean quedan con el del portal.
-    await enrichArt([{ items }], [], undefined, Date.now() + 6000).catch(() => {});
-    return { filter, filterResults: items, filterTotal: r.total, filterError: null };
+    // Pósters TMDB: lazy por tic de fondo (filterEnrich); enriquecer inline hace que Kino corte por lento. Lo cacheado se pinta ya.
+    const items = r.items.map((i) => ({ ...i }));
+    await enrichArt([{ items }], [], { artRaw: async () => undefined }).catch(() => {});
+    return { filter, filterResults: items, filterTotal: r.total, filterError: null, filterEnrichPending: items.length > 0 };
   } catch (e) { return { filter, filterResults: [], filterTotal: 0, filterError: errorText(e) }; }
 }
 
@@ -404,7 +441,9 @@ export async function screen({ state, route, caps, insets }) {
       if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
       else if (!state.catItems.length) body.push(t("Sin títulos", "No titles", { color: "muted" }));
       else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: 3, onEndReached: "catMore", loadingMore: !!state.catLoading, done: !state.catNext });
-      return page(bar(head[0], head[1], backBtn), body);
+      const catTree = page(bar(head[0], head[1], backBtn), body);
+      if (state.catEnrichPending && Array.isArray(state.catItems) && state.catItems.length) catTree.every = { ms: 1200, event: "catEnrich" }; // enriquecido TMDB de fondo
+      return catTree;
     }
     if (row) return page(bar(head[0], head[1], backBtn), // fallback: sin ref (fila en vivo) o datos viejos
       [{ type: "titleGrid", key: "cat-" + row.id, items: row.items, columns: 3 }]);
@@ -476,8 +515,8 @@ async function load(hint) {
 }
 
 // Tic de fondo (una vez): re-carga el home CON enriquecido TMDB y reemplaza el estado por imágenes livianas, sin bloquear el primer dibujado.
-async function enrichTick() {
-  const r = await loadHome(Date.now() + 15000, true);
+async function enrichTick(state = {}) {
+  const r = await loadHome(Date.now() + 15000, true, state.home);
   if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: { enrichPending: false } };
   return { state: { ...r, enrichPending: false } };
 }
@@ -503,7 +542,19 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       return { ...out, state: { ...out.state, constsError: out.state.constsError || null } };
     }
     case "enrich":
-      return enrichTick();
+      return enrichTick(state);
+    case "catEnrich": {
+      if (!Array.isArray(state.catItems) || !state.catItems.length) return { state: { catEnrichPending: false } };
+      const items = state.catItems.map((i) => ({ ...i }));
+      await enrichArt([{ items }], [], undefined, Date.now() + 9000).catch(() => {});
+      return { state: { catItems: items, catEnrichPending: false } };
+    }
+    case "filterEnrich": {
+      if (!Array.isArray(state.filterResults) || !state.filterResults.length) return { state: { filterEnrichPending: false } };
+      const items = state.filterResults.map((i) => ({ ...i }));
+      await enrichArt([{ items }], [], undefined, Date.now() + 9000).catch(() => {});
+      return { state: { filterResults: items, filterEnrichPending: false } };
+    }
     case "pwKofi":
       return { go: { url: { href: KOFI, title: "Oleada TV" } } };
     case "pwCafecito":
@@ -516,7 +567,7 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       const row = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
       if (!row || !row.ref) return { route }; // sin ref (p.ej. la fila en vivo): cae a los ítems cacheados
       try { const { items, next } = await browse(row.ref);
-        return { route, state: { catId: id, catItems: items, catNext: next || null, catError: null } }; }
+        return { route, state: { catId: id, catItems: items, catNext: next || null, catError: null, catEnrichPending: Array.isArray(items) && items.length > 0 } }; }
       catch (e) { return { route, state: { catId: id, catItems: null, catNext: null, catError: errorText(e) } }; }
     }
     case "catMore": {
@@ -525,7 +576,7 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       try { const { items, next } = await browse(row.ref, state.catNext);
         const seen = new Set((state.catItems || []).map((i) => i.id));
         const fresh = items.filter((i) => !seen.has(i.id)); // el browse por nombre puede repetir entre páginas
-        return { state: { catItems: [...(state.catItems || []), ...fresh], catNext: next || null } }; }
+        return { state: { catItems: [...(state.catItems || []), ...fresh], catNext: next || null, catEnrichPending: true } }; }
       catch (_) { return { state: { catNext: null } }; } // corta la paginación ante error
     }
     case "openWorld": {

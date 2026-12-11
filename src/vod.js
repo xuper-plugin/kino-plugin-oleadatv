@@ -269,8 +269,8 @@ export async function enrichEpisodes(answer, asset, seriesId, deadline) {
     if (series && series.tmdbId > 0) {
       answer.series = answer.series || {};
       answer.series.ids = { ...(answer.series.ids || {}), tmdb: series.tmdbId };
-      if (!answer.series.poster && series.poster) answer.series.poster = series.poster;
-      if (!answer.series.backdrop && series.backdrop) answer.series.backdrop = series.backdrop;
+      if (series.poster) answer.series.poster = series.poster;
+      if (series.backdrop) answer.series.backdrop = series.backdrop;
     }
   } catch (_) {
     // el enriquecimiento nunca tumba la lista de capítulos

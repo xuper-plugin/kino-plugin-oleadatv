@@ -45,7 +45,7 @@ export function parseSeriesByImdb(body) {
  * would paint another title's information). Exactly one result whose name or original name IS the title (accents, case and
  * punctuation ignored); else, among the results holding every word of the title, exactly one, or the clearly most popular.
  */
-function pickRaw(body, title, nameKey, origKey) {
+function pickRaw(body, title, nameKey, origKey, exactOnly = false) {
   const o = isObj(body) ? body : null;
   const want = plainWords(title);
   if (!o || !Array.isArray(o.results) || want === "") return null;
@@ -54,7 +54,7 @@ function pickRaw(body, title, nameKey, origKey) {
   const exact = hits.filter((r) => forms(r).includes(want));
   let r = null;
   if (exact.length === 1) r = exact[0];
-  else if (exact.length === 0) {
+  else if (exact.length === 0 && !exactOnly) {
     const words = want.split(" ");
     const holding = hits.filter((h) => forms(h).some((f) => { const fw = f.split(" "); return words.every((w) => fw.includes(w)); }));
     if (holding.length === 1) r = holding[0];
@@ -153,18 +153,31 @@ export function makeTmdb({ now = () => Date.now() } = {}) {
     return body === null ? null : parseSeasonEpisodes(body);
   }
 
-  /** `{ poster, backdrop, backdropLarge }` (sized urls) of the movie/series a portal title clearly means, or null. */
-  async function art({ title, year, kind } = {}, deadline) {
-    if (typeof title !== "string" || title.trim() === "") return null;
+  /**
+   * `{ poster, backdrop, backdropLarge }` (sized urls) of the movie/series a portal title clearly means; `null` = no safe match;
+   * `undefined` = TMDB could not answer (the caller must not remember that as "no match"). By IMDb id when given, else by
+   * title (+ year when known). Without a year only an EXACT title counts: the loose "holds every word" pick is too risky.
+   */
+  async function artRaw({ title, year, kind, imdb } = {}, deadline) {
     const tv = kind === "series";
-    const y = /^\d{4}$/.test(String(year || "")) ? { [tv ? "first_air_date_year" : "year"]: String(year) } : {};
+    const pub = (r) => { const a = artOf(r); return a.poster || a.backdrop ? { poster: a.poster, backdrop: a.backdrop, backdropLarge: a.backdropLarge } : null; };
+    if (typeof imdb === "string" && IMDB_ID.test(imdb)) {
+      const body = await read(`/find/${imdb}`, { external_source: "imdb_id", language: TMDB_LANGUAGE }, deadline);
+      if (body === null) return undefined;
+      const list = tv ? body.tv_results : body.movie_results;
+      const r = Array.isArray(list) ? list[0] : null;
+      const a = isObj(r) && optInt(r.id) > 0 ? pub(r) : null;
+      if (a) return a;
+    }
+    if (typeof title !== "string" || title.trim() === "") return null;
+    const hasYear = /^\d{4}$/.test(String(year || ""));
+    const y = hasYear ? { [tv ? "first_air_date_year" : "year"]: String(year) } : {};
     const body = await read(tv ? "/search/tv" : "/search/movie", { query: title.trim(), language: TMDB_LANGUAGE, ...y }, deadline);
-    if (body === null) return null;
-    const r = tv ? pickRaw(body, title, "name", "original_name") : pickRaw(body, title, "title", "original_title");
-    if (r === null) return null;
-    const a = artOf(r);
-    return a.poster || a.backdrop ? { poster: a.poster, backdrop: a.backdrop, backdropLarge: a.backdropLarge } : null;
+    if (body === null) return undefined;
+    const r = tv ? pickRaw(body, title, "name", "original_name", !hasYear) : pickRaw(body, title, "title", "original_title", !hasYear);
+    return r === null ? null : pub(r);
   }
+  const art = async (q, deadline) => (await artRaw(q, deadline)) ?? null;
 
-  return { art, seriesByImdb, seriesByTitle, seriesSeasons, seasonEpisodes };
+  return { art, artRaw, seriesByImdb, seriesByTitle, seriesSeasons, seasonEpisodes };
 }

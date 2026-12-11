@@ -6,6 +6,19 @@ import { itemRef, catRef, shelfRef, decodeRef } from "./refs.js";
 import { VOD_SECTIONS, FEATURED_CODES } from "./constants.js";
 import { collapseSeasons, displaySeriesTitle } from "./titleClean.js";
 import { liveNow } from "./live.js";
+import { cachedArt } from "./artCache.js";
+import { makeTmdb } from "./tmdb.js";
+
+// Imagen TMDB ya conocida (cache, sin llamadas) encima de la del portal; lo no cacheado lo completa enrichArt en segundo plano.
+export function withCachedArt(items) {
+  for (const i of items) {
+    const a = i && i.kind !== "live" && i.id ? cachedArt(i.id) : null;
+    if (!a) continue;
+    if (a.poster) i.poster = a.poster;
+    if (a.backdrop) i.backdrop = a.backdrop;
+  }
+  return items;
+}
 
 const PAGE_SIZE = 25;
 
@@ -67,6 +80,10 @@ export async function details(ref, { fetchImpl } = {}) {
       { fetchImpl },
     );
     const info = detailInfo(ans?.data?.assetData);
+    if (info.ids && info.ids.imdb) { // IMDb exacto: un /find (cacheado por Kino) y el póster/fondo de TMDB mandan; si falla, quedan los del portal
+      const a = await makeTmdb().art({ imdb: info.ids.imdb, kind: "movie" }, Date.now() + 5000).catch(() => null);
+      if (a) { if (a.poster) info.poster = a.poster; if (a.backdropLarge) info.backdrop = a.backdropLarge; }
+    }
     return Object.keys(info).length ? info : null;
   } catch (_) {
     return null;
@@ -93,6 +110,7 @@ export function mapResource(r) {
     year: x.year || x.releaseYear || String(x.releaseTime || "").slice(0, 4),
     overview: x.description || x.intro || "",
     backdrop: backdropFrom(x.posterList),
+    ...(IMDB_ID.test(String(x.keyWords || "").trim()) ? { ids: { imdb: String(x.keyWords).trim() } } : {}),
     ...(Number.isFinite(score) && score > 0 && score <= 10 ? { score } : {}),
   };
 }
@@ -106,9 +124,9 @@ function rawList(ans) {
 function extractList(list) {
   const items = list.map(mapResource).filter((i) => i.id);
   // una entrada por serie (temporada más baja, sin "T1"); las demás son los chips del detalle (como Xuper)
-  return collapseSeasons(items, (it) => ({ title: it.title, series: it.kind === "series" })).map((it) =>
+  return withCachedArt(collapseSeasons(items, (it) => ({ title: it.title, series: it.kind === "series" })).map((it) =>
     it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it,
-  );
+  ));
 }
 
 // -> { items (ya agrupados por serie), full: el portal llenó la página (puede haber siguiente) }
@@ -128,7 +146,7 @@ async function searchPage(value, page, fetchImpl) {
 }
 
 export async function search(query, { fetchImpl } = {}) {
-  if (inRelay()) return relaySearch(query);
+  if (inRelay()) return withCachedArt(await relaySearch(query));
   if (!hasSession()) return []; // Kino busca en todos los plugins aunque este no tenga cuenta
   return (await searchPage(query, 1, fetchImpl)).items;
 }
@@ -151,13 +169,13 @@ async function shelveData(columnId, page, fetchImpl) {
   );
   const d = ans?.data || {};
   const list = Array.isArray(d.assetList) ? d.assetList : [];
-  const items = list.map(mapResource).filter((i) => i.id)
-    .map((it) => (it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it));
+  const items = withCachedArt(list.map(mapResource).filter((i) => i.id)
+    .map((it) => (it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it)));
   return { items, full: list.length === PAGE_SIZE };
 }
 
 export async function browse(ref, cursor, { fetchImpl } = {}) {
-  if (inRelay()) return relayBrowse(ref, cursor);
+  if (inRelay()) { const r = await relayBrowse(ref, cursor); withCachedArt((r && r.items) || []); return r; }
   if (!hasSession()) return { items: [] };
   const d = decodeRef(ref);
   const page = Math.max(1, parseInt(cursor || "1", 10) || 1);
@@ -208,7 +226,7 @@ async function section(columnCode, { fetchImpl } = {}) {
 
 /** Home con las filas curadas del portal (portada/películas/series); cae a géneros si vienen vacías. */
 export async function home({ fetchImpl } = {}) {
-  if (inRelay()) return relayHome();
+  if (inRelay()) { const rows = await relayHome(); rows.forEach((r) => withCachedArt(r.items || [])); return rows; }
   if (!hasSession()) return [];
   const [secs, live] = await Promise.all([
     Promise.all(VOD_SECTIONS.map((c) => section(c, { fetchImpl }).catch(() => []))),
@@ -221,6 +239,7 @@ export async function home({ fetchImpl } = {}) {
     if (!name || seen.has(name) || !Array.isArray(fila.assetList)) continue;
     const items = fila.assetList.map(mapResource).filter((i) => i.id)
       .map((it) => (it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it)).slice(0, 15);
+    withCachedArt(items);
     if (!items.length) continue;
     seen.add(name);
     // Kino descarta la fila si su id no cumple ^[A-Za-z0-9._~-]{1,128}$
@@ -247,6 +266,7 @@ export async function featured({ fetchImpl } = {}) {
     return (Array.isArray(l) ? l : []).flatMap((r) => r?.contentList || []).filter(Boolean).map((x) => {
       const it = mapResource(x);
       const genre = genreEs(String(x.tags || "").split(",")[0].trim()); // tags = "Horror,Sci-Fi,..." en inglés
+      withCachedArt([it]);
       return { ...it, backdrop: it.backdrop || it.poster, ...(genre ? { genre } : {}) }; // backdrop = poster 1920x1080 (horizontal)
     }).filter((i) => i.id).slice(0, 5);
   } catch (_) {

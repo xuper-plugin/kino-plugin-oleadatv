@@ -38,7 +38,9 @@ globalThis.kino = withConsts({
 const { accountMeta, resetSession } = await import("../src/auth.js");
 const { screen, screenEvent } = await import("../src/plugin.js");
 
-beforeEach(() => { resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
+const { setShuffleRng, orderRows } = await import("../src/screen.js");
+const { resetArtCache, cachedArt } = await import("../src/artCache.js");
+beforeEach(() => { _store.clear(); resetArtCache(); setShuffleRng(() => 0.9999999); resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
 
 test("accountMeta: exp del JWT y fin de la membresía activa", () => {
   const data = { jwtToken: JWT, remainingDays: 5, authInfoList: [{ status: "1", invalidTime: "2030-12-13 18:11:20" }, { status: "0", invalidTime: "2027-01-01 00:00:00" }] };
@@ -359,7 +361,7 @@ test("toAdult: bloqueado -> modal; adultUnlock desbloquea (storage) y entra; lue
   assert.equal(flag, "1"); // el desbloqueo queda en storage
   const r3 = await screenEvent({ name: "toAdult", state: { adultCats: [] } }); // con el flag, ya entra directo
   assert.deepEqual(r3, { route: { push: "adultos" } });
-  delete globalThis.kino.config; delete globalThis.kino.storage;
+  delete globalThis.kino.config; globalThis.kino.storage = { get: (k) => _store.get(k) ?? null, set: (k, v) => void _store.set(k, v), remove: (k) => void _store.delete(k) };
 });
 
 test("adultSearch: parcha adultSearchItems; vacio no rompe", async () => {
@@ -391,4 +393,61 @@ test("open sin constantes (vault no disponible) muestra la página de activació
     globalThis.kino = prev;
     _resetConsts();
   }
+});
+
+// ── TMDB por defecto con cache, emparejamiento y shuffle ──
+test("enrichArt: cache persistente; sin match recordado; un fallo de TMDB no se recuerda", async () => {
+  const { enrichArt } = await import("../src/screen.js");
+  let n = 0;
+  const mk = () => [{ id: "R", items: [{ id: "A", title: "A", kind: "movie", poster: "x" }, { id: "B", title: "B", kind: "movie", poster: "x" }, { id: "F", title: "F", kind: "movie", poster: "x" }] }];
+  const tmdb = { artRaw: async ({ title }) => { n++; if (title === "A") return { poster: "https://image.tmdb.org/t/p/w342/a.jpg", backdrop: "https://image.tmdb.org/t/p/w780/a.jpg", backdropLarge: "https://image.tmdb.org/t/p/w1280/a.jpg" }; if (title === "B") return null; return undefined; } };
+  const r1 = mk();
+  await enrichArt(r1, [], tmdb, Date.now() + 9000);
+  assert.equal(r1[0].items[0].poster, "https://image.tmdb.org/t/p/w342/a.jpg");
+  assert.equal(r1[0].items[1].poster, "x");
+  assert.equal(cachedArt("B"), null);
+  assert.equal(cachedArt("F"), undefined);
+  resetArtCache(); // relee de kino.storage
+  n = 0;
+  const r2 = mk();
+  await enrichArt(r2, [], tmdb, Date.now() + 9000);
+  assert.equal(r2[0].items[0].poster, "https://image.tmdb.org/t/p/w342/a.jpg"); // de la cache
+  assert.equal(n, 1); // solo F se reintenta
+});
+
+test("makeTmdb.artRaw: IMDb, título+año, rechazo de dudoso, fallo distinto de sin match", async () => {
+  const { makeTmdb } = await import("../src/tmdb.js");
+  const calls = [];
+  const res = (id, t) => ({ id, title: t, original_title: t, poster_path: `/p${id}.jpg`, backdrop_path: `/b${id}.jpg`, popularity: 1 });
+  globalThis.kino.tmdb = async (path, params) => {
+    calls.push(path);
+    if (path.startsWith("/find/")) return { movie_results: [res(9, "X")], tv_results: [] };
+    if (params.query === "Casa") return { results: [res(1, "Casa roja"), res(2, "Casa azul")] };
+    if (params.query === "Boom") throw new Error("rate_limited");
+    return { results: [res(5, params.query)] };
+  };
+  try {
+    const t = makeTmdb();
+    assert.match((await t.artRaw({ title: "Z", kind: "movie", imdb: "tt1234567" })).poster, /\/w342\/p9\.jpg$/);
+    assert.equal(calls.at(-1), "/find/tt1234567");
+    assert.match((await t.artRaw({ title: "Peli", year: "2020", kind: "movie" })).poster, /p5\.jpg$/);
+    assert.equal(await t.artRaw({ title: "Casa", kind: "movie" }), null); // sin año: parcial ("Casa roja") no vale
+    assert.equal(await t.artRaw({ title: "Boom", kind: "movie" }), undefined); // falló: no es "sin match"
+    assert.equal(await t.art({ title: "Boom", kind: "movie" }), null);
+  } finally { delete globalThis.kino.tmdb; }
+});
+
+test("shuffle: cambia entre cargas, se mantiene en re-render/tic, mismos items; destacados y en vivo no", () => {
+  const items = (p) => Array.from({ length: 12 }, (_, n) => ({ id: p + n, kind: "movie" }));
+  const rows = () => [{ id: "live", items: [{ id: "L1", kind: "live" }, { id: "L2", kind: "live" }] }, { id: "r", items: items("m") }];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  setShuffleRng(rnd);
+  const a = orderRows(rows(), null), b = orderRows(rows(), null);
+  const ids = (r) => r.items.map((i) => i.id);
+  assert.notDeepEqual(ids(a[1]), ids(rows()[1]));
+  assert.notDeepEqual(ids(a[1]), ids(b[1])); // otra carga, otro orden
+  assert.deepEqual([...ids(a[1])].sort(), ids(rows()[1]).sort()); // mismo conjunto
+  assert.deepEqual(ids(a[0]), ["L1", "L2"]); // en vivo intacto
+  const again = orderRows(rows(), a); // tic: mismo orden, emparejado por id
+  assert.deepEqual(ids(again[1]), ids(a[1]));
 });

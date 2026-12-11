@@ -1,0 +1,36 @@
+// Cache persistente (kino.storage, una sola clave) del emparejamiento TMDB de cada título: contentId -> [at, posterPath, backdropPath]
+// ("" = ese tamaño no existe; [at] solo = sin match). Match 30 días, sin match 3. Solo guarda rutas: 600 entradas ~50 KB de los 256 KB.
+const KEY = "oltv:art", HIT_MS = 30 * 864e5, MISS_MS = 3 * 864e5, MAX = 600;
+const IMG = "https://image.tmdb.org/t/p";
+let mem = null; // Map(id -> entrada), compartido por llamadas concurrentes (sin carreras de lectura-escritura)
+
+const store = () => { const s = globalThis.kino && globalThis.kino.storage; return s && typeof s.get === "function" && typeof s.set === "function" ? s : null; };
+const load = () => {
+  if (mem) return mem;
+  mem = new Map();
+  try { const o = JSON.parse(store()?.get(KEY) || "{}"); for (const [k, v] of Object.entries(o)) if (Array.isArray(v)) mem.set(k, v); } catch (_) { /* sin cache */ }
+  return mem;
+};
+export const resetArtCache = () => { mem = null; };
+
+const path = (u, size) => (typeof u === "string" && u.startsWith(`${IMG}/${size}/`) ? u.slice(IMG.length + size.length + 1) : "");
+
+/** Lo cacheado vigente de `id`: `{ poster, backdrop, backdropLarge }` | `null` (sin match recordado) | `undefined` (desconocido o vencido). */
+export function cachedArt(id, now = Date.now()) {
+  const e = load().get(String(id));
+  if (!e || !(now - e[0] < (e.length > 1 ? HIT_MS : MISS_MS))) return undefined;
+  if (e.length < 2) return null;
+  return { poster: e[1] ? `${IMG}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG}/w1280${e[2]}` : "" };
+}
+
+/** Recuerda el resultado (`a` = art de makeTmdb o null). No llamar con "TMDB falló": eso no es un "sin match". */
+export function rememberArt(id, a, now = Date.now()) {
+  const m = load(), k = String(id);
+  m.delete(k);
+  m.set(k, a ? [now, path(a.poster, "w342"), path(a.backdrop, "w780")] : [now]);
+  while (m.size > MAX) m.delete(m.keys().next().value);
+}
+
+export function saveArt() {
+  try { store()?.set(KEY, JSON.stringify(Object.fromEntries(load()))); } catch (_) { /* storage lleno: queda en memoria */ }
+}
