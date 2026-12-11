@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "apiVersion": 30,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -13,7 +13,7 @@
     "highlight": "#38BDF8"
   },
   "description": "Películas, series y TV en vivo de Oleada TV. Entra con un toque y disfruta de una prueba gratis.",
-  "discoverable": false,
+  "discoverable": true,
   "capabilities": [
     "search",
     "home",
@@ -90,6 +90,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "fea0fa417b5b57873c94c9eb198c6545094511a1f72aaafed5f9133b49dc6c8c2c66c85b844e77eaf7045d2dbc11fe9d5e387f5147ec4fb500c046843af01505"
+    "value": "a87001166cca5c7eccef1d130c4b72977b03305f1e1bfa5c6fce871c45496a42ef5823f33306bdabb38163c7654fa76ea46660484dee83f9f7644bfb75fcfd0b"
   }
 }
