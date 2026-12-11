@@ -191,13 +191,13 @@ test("TV: el fondo de TMDB se guarda corto (/<id>.jpg); uno largo que no es de T
   assert.equal(slimHome([{ id: "t2", title: "T", ref: "x", items: [{ id: "A2", ref: "v:A2:1", title: "A", kind: "movie", backdrop: "https://x/" + "y".repeat(200) }] }]).home[0].items[0].bd, undefined);
 });
 
-test("TV mundo: secMoreBtn solo si quedan páginas (secDone falso), mismo evento secMore, sin descartes", async () => {
+test("TV mundo: secMoreHint solo si quedan páginas (secDone falso), sin descartes", async () => {
   const st = (extra) => homeState({ section: "movies", filter: { columnId: 3723 }, filterResults: range(1, 12).map((i) => item(i)), ...extra });
   const tree = await tv(st({ secDone: false }));
-  assert.deepEqual(byKey(tree, "secMoreBtn").onPressed, { event: "secMore" });
+  assert.equal(byKey(tree, "secMoreHint").text, "Cargando más contenido…");
   assert.equal(byKey(tree, "tv-movies").flex, 1);
   const r = check(tree);
   assert.deepEqual(r.dropped, []);
   assert.ok(countNodes(r.tree) <= 600);
-  assert.equal(byKey(await tv(st({ secDone: true })), "secMoreBtn"), undefined);
+  assert.equal(byKey(await tv(st({ secDone: true })), "secMoreHint"), undefined);
 });

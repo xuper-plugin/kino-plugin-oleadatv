@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.5";
+var PLUGIN_VERSION = "0.6.6";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6454,7 +6454,7 @@ function tvView(ctx, deps) {
   if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
   else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin t\xEDtulos", "No titles") });
   else body.push({ type: "titleGrid", key: "tv-" + section3, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
-  if (res && res.length && !state.secDone) body.push({ type: "ElevatedButton", key: "secMoreBtn", icon: "expand_more", labelText: "Cargar m\xE1s", labelTextEn: "Load more", onPressed: { event: "secMore" } });
+  if (res && res.length && !state.secDone) body.push({ type: "Text", key: "secMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
   const tree = frame((res && res.length ? gridCol : scroll)(body, side2));
   if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
   return tree;
@@ -7006,7 +7006,7 @@ async function screenTree({ state, route, caps, insets, device }) {
       if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
       else if (!state.catItems.length) body.push(t2("Sin t\xEDtulos", "No titles", { color: "muted" }));
       else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: device === "tv" ? 6 : 3, flex: 1, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
-      if (state.catNext && state.catItems && state.catItems.length) body.push({ type: "ElevatedButton", key: "catMoreBtn", icon: "expand_more", labelText: "Cargar m\xE1s", labelTextEn: "Load more", onPressed: { event: "catMore" } });
+      if (state.catNext && state.catItems && state.catItems.length) body.push({ type: "Text", key: "catMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
       const catTree = (Array.isArray(state.catItems) && state.catItems.length ? gridPage : page)(bar(head[0], head[1], backBtn), body);
       if (state.catEnrichPending && Array.isArray(state.catItems) && state.catItems.length) catTree.every = { ms: 1200, event: "catEnrich" };
       return catTree;
