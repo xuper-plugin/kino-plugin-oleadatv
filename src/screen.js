@@ -40,7 +40,7 @@ function fmtPortalDay(s) {
 const goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
 // Cabecera de sección: título a la izquierda, "Ver más" (primary) a la derecha si hay ref.
 const sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-  t(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1, maxLines: 1 }),
+  t(r.title, r.titleEn || r.title, { style: "h3", bold: true, flex: 1, maxLines: 1 }),
   ...(r.ref ? [{ type: "TextButton", labelText: "Ver más", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : [])] });
 // titleRail ignora la forma pedida (usa la preferencia de la persona): la fila de pósters 2:3 se dibuja a mano.
 // 120 = escala de tamaños de Kino más cercana a 112; el alto lo da aspect 2:3 (180).
@@ -53,7 +53,7 @@ function posterRow(r) {
 }
 // Sección = Column con gap 12 entre cabecera y contenido (el gap 24 entre secciones lo pone el scroll).
 const section = (key, kids) => (kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : []);
-const heading = (es, en) => t(es, en, { style: "h4", bold: true, padding: { start: 16, end: 16 } });
+const heading = (es, en) => t(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
 // Rol "surface" = azul marino del tema (surfaceVariant es el gris neutro de Kino).
 const SURFACE = "surface";
 const SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
@@ -84,19 +84,20 @@ function liveNow(row) {
   // fallback balón: si el escudo no carga (URL muerta del portal) o no hay, dibuja ⚽ en vez de la imagen rota.
   const ballBox = t("⚽", "⚽", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...(String(u).startsWith("https://") ? { url: u } : {}), aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
-  const teamCol = (crest, name) => ({ type: "Column", flex: 1, crossAxisAlignment: "center", gap: 8, children: [
+  // Stack con hijos positioned (flex no vale dentro de un PageView): liga arriba a la izquierda, badge a la derecha, equipos en mitades.
+  const teamCol = (crest, name, at) => ({ type: "Column", justify: "center", crossAxisAlignment: "center", gap: 8, positioned: { ...at, top: 28, bottom: 0, width: "40%" }, children: [
     logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" }) ] });
-  const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12,
+  const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12, margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
-    children: [{ type: "Column", gap: 8, children: [
-      { type: "Row", crossAxisAlignment: "center", gap: 8, children: [
-        t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, flex: 1 }),
-        { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary" } ] },
-      { type: "Row", crossAxisAlignment: "center", gap: 4, children: [
-        teamCol(m.crestA, m.teamA), t("vs", "vs", { style: "caption", color: "muted" }), teamCol(m.crestB, m.teamB) ] },
+    children: [{ type: "Stack", h: 136, children: [
+      t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
+      { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
+      teamCol(m.crestA, m.teamA, { left: 0 }),
+      { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t("vs", "vs", { style: "caption", color: "muted" })] },
+      teamCol(m.crestB, m.teamB, { right: 0 }),
     ] }] });
   return [{ type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t("En vivo ahora", "Live now", { style: "h4", bold: true, flex: 1 }),
+      t("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }] },
     { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 12).map(card) }];
 }
@@ -108,13 +109,13 @@ function featuredSection(featured) {
   const strip = { left: 0, right: 0, bottom: 0, height: 64 };
   const slides = featured.map((f) => {
     const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
-    const meta = [f.year, f.genre].filter(Boolean).join(" · ") + (f.score ? ` · ★ ${f.score.toFixed(1)}` : "");
-    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, onTap: play, children: [{ type: "Stack", h: 200, children: [
+    const meta = [f.year, f.genre].filter(Boolean).join(" · ") + (Number(f.score) > 0 ? ` · ★ ${Number(f.score).toFixed(1)}` : "");
+    // `flex` (weight) no vale en una Row dentro de un PageView (Kino lo ignora en scroll horizontal): título y botón van posicionados en la franja.
+    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
       ...(f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
-      { type: "Row", crossAxisAlignment: "center", gap: 12, padding: { start: 16, end: 12 }, positioned: strip, children: [
-        { type: "Column", flex: 1, gap: 4, children: [t(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
-        { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play } ] },
+      { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+      { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } },
     ] }] };
   });
   return [heading("Destacados", "Featured"),
@@ -225,6 +226,9 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true) {
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) }));
     const feat = feat0.map((i) => ({ ...i }));
+    // getRecommends no trae nota: se toma de la misma película si está en las filas del home.
+    const scores = new Map(rows.flatMap((r) => r.items).filter((i) => i.score).map((i) => [i.id, i.score]));
+    for (const f of feat) if (!f.score && scores.has(f.id)) f.score = scores.get(f.id);
     if (enrich) await enrichArt(rows, feat, undefined, deadline).catch(() => {});
     const s = slimHome(rows);
     return { ...s, ...(feat.length ? { featured: feat } : {}), homeError: null };

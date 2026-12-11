@@ -5667,7 +5667,8 @@ async function featured({ fetchImpl } = {}) {
     const l = ans?.data?.recommendList;
     return (Array.isArray(l) ? l : []).flatMap((r) => r?.contentList || []).filter(Boolean).map((x2) => {
       const it = mapResource(x2);
-      return { ...it, backdrop: it.backdrop || it.poster };
+      const genre = genreEs(String(x2.tags || "").split(",")[0].trim());
+      return { ...it, backdrop: it.backdrop || it.poster, ...genre ? { genre } : {} };
     }).filter((i2) => i2.id).slice(0, 5);
   } catch (_) {
     return [];
@@ -6031,7 +6032,7 @@ function fmtPortalDay(s) {
 }
 var goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
 var sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-  t2(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1, maxLines: 1 }),
+  t2(r.title, r.titleEn || r.title, { style: "h3", bold: true, flex: 1, maxLines: 1 }),
   ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
 ] });
 function posterRow(r) {
@@ -6043,7 +6044,7 @@ function posterRow(r) {
   return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
 }
 var section2 = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
-var heading = (es, en) => t2(es, en, { style: "h4", bold: true, padding: { start: 16, end: 16 } });
+var heading = (es, en) => t2(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
 var SURFACE = "surface";
 var SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
 var pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
@@ -6079,7 +6080,7 @@ var isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.it
 function liveNow2(row) {
   const ballBox = t2("\u26BD", "\u26BD", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...String(u).startsWith("https://") ? { url: u } : {}, aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
-  const teamCol = (crest, name) => ({ type: "Column", flex: 1, crossAxisAlignment: "center", gap: 8, children: [
+  const teamCol = (crest, name, at) => ({ type: "Column", justify: "center", crossAxisAlignment: "center", gap: 8, positioned: { ...at, top: 28, bottom: 0, width: "40%" }, children: [
     logo(crest, name),
     t2(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" })
   ] });
@@ -6089,22 +6090,19 @@ function liveNow2(row) {
     radius: "large",
     background: SURFACE,
     padding: 12,
+    margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
-    children: [{ type: "Column", gap: 8, children: [
-      { type: "Row", crossAxisAlignment: "center", gap: 8, children: [
-        t2(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, flex: 1 }),
-        { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary" }
-      ] },
-      { type: "Row", crossAxisAlignment: "center", gap: 4, children: [
-        teamCol(m.crestA, m.teamA),
-        t2("vs", "vs", { style: "caption", color: "muted" }),
-        teamCol(m.crestB, m.teamB)
-      ] }
+    children: [{ type: "Stack", h: 136, children: [
+      t2(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
+      { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
+      teamCol(m.crestA, m.teamA, { left: 0 }),
+      { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t2("vs", "vs", { style: "caption", color: "muted" })] },
+      teamCol(m.crestB, m.teamB, { right: 0 })
     ] }]
   });
   return [
     { type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t2("En vivo ahora", "Live now", { style: "h4", bold: true, flex: 1 }),
+      t2("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }
     ] },
     { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 12).map(card) }
@@ -6115,14 +6113,12 @@ function featuredSection(featured2) {
   const strip = { left: 0, right: 0, bottom: 0, height: 64 };
   const slides = featured2.map((f) => {
     const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
-    const meta = [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (f.score ? ` \xB7 \u2605 ${f.score.toFixed(1)}` : "");
-    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, onTap: play, children: [{ type: "Stack", h: 200, children: [
+    const meta = [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (Number(f.score) > 0 ? ` \xB7 \u2605 ${Number(f.score).toFixed(1)}` : "");
+    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
       ...f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
-      { type: "Row", crossAxisAlignment: "center", gap: 12, padding: { start: 16, end: 12 }, positioned: strip, children: [
-        { type: "Column", flex: 1, gap: 4, children: [t2(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t2(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
-        { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play }
-      ] }
+      { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t2(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t2(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+      { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } }
     ] }] };
   });
   return [
@@ -6258,6 +6254,8 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true) {
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = rows0.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) }));
     const feat = feat0.map((i2) => ({ ...i2 }));
+    const scores = new Map(rows.flatMap((r) => r.items).filter((i2) => i2.score).map((i2) => [i2.id, i2.score]));
+    for (const f of feat) if (!f.score && scores.has(f.id)) f.score = scores.get(f.id);
     if (enrich2) await enrichArt(rows, feat, void 0, deadline).catch(() => {
     });
     const s = slimHome(rows);

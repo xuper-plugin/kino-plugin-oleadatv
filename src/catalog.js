@@ -246,7 +246,8 @@ export async function featured({ fetchImpl } = {}) {
     const l = ans?.data?.recommendList;
     return (Array.isArray(l) ? l : []).flatMap((r) => r?.contentList || []).filter(Boolean).map((x) => {
       const it = mapResource(x);
-      return { ...it, backdrop: it.backdrop || it.poster }; // backdrop = poster 1920x1080 (horizontal)
+      const genre = genreEs(String(x.tags || "").split(",")[0].trim()); // tags = "Horror,Sci-Fi,..." en inglés
+      return { ...it, backdrop: it.backdrop || it.poster, ...(genre ? { genre } : {}) }; // backdrop = poster 1920x1080 (horizontal)
     }).filter((i) => i.id).slice(0, 5);
   } catch (_) {
     return [];

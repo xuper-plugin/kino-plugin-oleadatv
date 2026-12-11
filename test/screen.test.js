@@ -90,9 +90,13 @@ test("el estado con 12 filas x 15 ítems cabe en el tope de 64 KB", async () => 
 
 test("featured: usa los destacados reales (poster 1920x1080 horizontal) y, si no hay, deriva del Home", async () => {
   featAns = [{ recommendCode: "magispro_Recommend01", contentList: [asset("F1", { posterList: [
-    { fileUrl: "http://p/pf.jpg", fileType: "poster" }, { fileUrl: "http://p/bf.jpg", fileType: "banner" }, { fileUrl: "http://p/if.jpg", fileType: "icon" }] })] }];
+    { fileUrl: "http://p/pf.jpg", fileType: "poster" }, { fileUrl: "http://p/bf.jpg", fileType: "banner" }, { fileUrl: "http://p/if.jpg", fileType: "icon" }], tags: "Horror,Sci-Fi" }),
+    asset("C1", { tags: "Action" })] }];
   let open = await screenEvent({ name: "open", state: {} });
-  assert.equal(open.state.featured.length, 1);
+  assert.equal(open.state.featured.length, 2);
+  assert.equal(open.state.featured[0].genre, "Terror"); // primer tag, en español
+  assert.equal(open.state.featured[0].score, undefined); // getRecommends no trae nota y F1 no está en el home
+  assert.equal(open.state.featured[1].score, 8.2); // la nota sale de la misma película en las filas del home
   assert.equal(open.state.featured[0].id, "F1");
   assert.equal(open.state.featured[0].backdrop, "https://p/pf.jpg");
   featAns = [];
@@ -157,6 +161,16 @@ test("Home: orden = chips de mundos, en vivo, destacados, filas, géneros (+18 y
   assert.equal(live.type, "PageView"); assert.equal(live.viewportFraction, 0.82);
   assert.equal(feat.viewportFraction, 0.82); assert.equal(feat.children[0].type, "Card"); assert.equal(feat.children[0].h, 200);
   assert.ok(has(feat.children[0], '"Ver"') && has(feat.children[0], "Peli 1"));
+  // "Ver" pegado al borde derecho: posicionado (flex no vale en una Row de un PageView) y sin Row en la franja
+  const hero = JSON.parse(JSON.stringify(feat.children[0])), stack = hero.children[0].children;
+  assert.deepEqual(stack.find((n) => n.type === "ElevatedButton").positioned, { right: 12, bottom: 12 });
+  assert.equal(JSON.stringify(hero).includes('"Row"') || JSON.stringify(hero).includes('"flex"'), false);
+  assert.ok(has(hero, "2022 · Acción · ★ 7.5"));
+  // 8 del PageView + 4 de margen = los 12 del mockup, en destacados y en vivo
+  assert.deepEqual(hero.margin, { end: 4 }); assert.deepEqual(live.children[0].margin, { end: 4 });
+  // cabeceras de sección: h3
+  assert.ok(kids.filter((n) => n.key === "head-A" || n.key === "head-S").every((n) => n.children[0].style === "h3"));
+  assert.equal(kids.find((n) => n.key === "live-head").children[0].style, "h3");
   // sin gris neutro: ninguna tarjeta usa surfaceVariant; las filas de pósters van sin backdrop y en size small
   assert.equal(has(kids, "surfaceVariant"), false);
   assert.equal(has(kids, "titleRail"), false);
