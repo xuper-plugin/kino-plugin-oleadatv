@@ -9,12 +9,14 @@ import { makeTmdb, esTitle } from "./tmdb.js";
 import { cachedArt, rememberArt, saveArt } from "./artCache.js";
 import { PortalError } from "./portal.js";
 import { LOGO } from "./logo.js";
-import { filterSections, filterFacets, filterResults, DEFAULT_SECTION } from "./filters.js";
+import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE } from "./filters.js";
 import { adultCategories, adultTitles, adultSearch } from "./adult.js";
 import { KOFI, CAFECITO, paywallView, isWelcomed, markWelcomed } from "./paywall.js";
 import { refreshConsts } from "./consts.js";
 import { fetchHomeCache, liveRow, writeLiveCache } from "./homeCache.js";
 import { liveNow as fetchLive } from "./live.js";
+import { tvView } from "./tv/view.js";
+import { navSection, SECTIONS } from "./tv/shell.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
 
@@ -86,15 +88,15 @@ function genreChips(rows) {
 
 const isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 
-// "En vivo ahora": PageView de tarjetas de partido (liga, EN VIVO, escudos y "vs"); go.play reproduce el canal al tocar.
-function liveNow(row) {
+// Tarjeta de partido (liga, EN VIVO, escudos y "vs"); go.play reproduce el canal al tocar. La usan el PageView del teléfono y la fila de la TV.
+export function liveCard(m) {
   // fallback balón: si el escudo no carga (URL muerta del portal) o no hay, dibuja ⚽ en vez de la imagen rota.
   const ballBox = t("⚽", "⚽", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...(String(u).startsWith("https://") ? { url: u } : {}), aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
   // Stack con hijos positioned (flex no vale dentro de un PageView): liga arriba a la izquierda, badge a la derecha, equipos en mitades.
   const teamCol = (crest, name, at) => ({ type: "Column", justify: "center", crossAxisAlignment: "center", gap: 8, positioned: { ...at, top: 28, bottom: 0, width: "40%" }, children: [
     logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" }) ] });
-  const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12, margin: { end: 4 },
+  return { type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12, margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
     children: [{ type: "Stack", h: 120, children: [
       t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
@@ -102,11 +104,15 @@ function liveNow(row) {
       teamCol(m.crestA, m.teamA, { left: 0 }),
       { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t("vs", "vs", { style: "caption", color: "muted" })] },
       teamCol(m.crestB, m.teamB, { right: 0 }),
-    ] }] });
+    ] }] };
+}
+
+// "En vivo ahora": PageView de tarjetas de partido.
+function liveNow(row) {
   return [{ type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
       t("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }] },
-    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(card) }];
+    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(liveCard) }];
 }
 
 // "Destacados": PageView de tarjetas 16:9 (~200dp) con franja inferior oscura (título, metadato y "Ver").
@@ -346,7 +352,7 @@ const FACETS = [
 const NO_FILTER = { tags: "", year: "", audio: "", originalCountry: "" };
 const facetLabel = (f, facets, v) => (!v ? "Todos" : f.id === "audio" ? (facets.audios.find((a) => a.key === v) || { value: v }).value : v);
 
-function filterPage(state) {
+function filterBody(state, columns = 3) {
   const filter = { columnId: DEFAULT_SECTION, ...NO_FILTER, ...(state.filter || {}) };
   const facets = state.filterFacets;
   const sections = state.filterSections || [];
@@ -369,8 +375,14 @@ function filterPage(state) {
   else {
     const n = `${state.filterTotal || res.length} títulos`;
     body.push(t(n, n.replace("títulos", "titles"), { style: "caption", color: "muted" }));
-    body.push({ type: "titleGrid", key: "fres", items: res, columns: 3 }); // shortcut: solo la primera página (48), sin "ver más"
+    body.push({ type: "titleGrid", key: "fres", items: res, columns }); // shortcut: solo la primera página (48), sin "ver más"
   }
+  return body;
+}
+
+function filterPage(state) {
+  const res = state.filterResults;
+  const body = filterBody(state);
   const fTree = page(bar("Filtrar", "Filter", backBtn), body);
   if (state.filterEnrichPending && Array.isArray(res) && res.length) fTree.every = { ms: 1200, event: "filterEnrich" }; // enriquecido TMDB de fondo
   return fTree;
@@ -469,7 +481,7 @@ async function screenTree({ state, route, caps, insets, device }) {
       if (state.catError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.catError });
       if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
       else if (!state.catItems.length) body.push(t("Sin títulos", "No titles", { color: "muted" }));
-      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: 3, onEndReached: "catMore", loadingMore: !!state.catLoading, done: !state.catNext });
+      else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: 3, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
       const catTree = page(bar(head[0], head[1], backBtn), body);
       if (state.catEnrichPending && Array.isArray(state.catItems) && state.catItems.length) catTree.every = { ms: 1200, event: "catEnrich" }; // enriquecido TMDB de fondo
       return catTree;
@@ -487,8 +499,12 @@ async function screenTree({ state, route, caps, insets, device }) {
     ]);
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
-  const tree = homePage(state, Array.isArray(caps) ? caps : [], insets || {});
-  if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
+  const capList = Array.isArray(caps) ? caps : [];
+  const phone = () => homePage(state, capList, insets || {});
+  // En la TV (solo ahí): el menú de texto + inicio con foco / secciones (src/tv); el teléfono dibuja lo de siempre.
+  const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone }) : phone();
+  if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
+  else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   return tree;
 }
@@ -575,7 +591,26 @@ async function openFilter(state, columnId) {
   return { route: { push: "filtrar" }, state: { ...res, filterSections: secs, filterFacets: facets || { genres: [], countries: [], years: [], audios: [] } } };
 }
 
+// Menú de la TV: "nav.<sección>" fija state.section; las de datos cargan lo suyo sin empujar ruta (reusan openFilter / openGenre).
+const WORLD_COLUMN = Object.fromEntries(SECTIONS.filter((s) => s.columnId).map((s) => [s.id, s.columnId]));
+async function navEvent(id, state) {
+  const section = (st) => ({ state: { ...st, section: id } });
+  if (WORLD_COLUMN[id]) {
+    const { route, ...r } = await openFilter(state, WORLD_COLUMN[id]);
+    const n = (r.state.filterResults || []).length;
+    return section({ ...r.state, secPage: 1, secDone: n < PAGE_SIZE || n >= (r.state.filterTotal || 0) }); // paginación de los mundos de la TV
+  }
+  if (id === "explore") { const { route, ...r } = await openFilter(state, DEFAULT_SECTION); return section(r.state); }
+  if (id === "live") {
+    const r = await screenEvent({ name: "openGenre", arg: "en-vivo-ahora", state });
+    return section(r && r.state); // sin ref (la fila en vivo): la vista cae a los ítems cacheados
+  }
+  return section({}); // home | menu
+}
+
 export async function screenEvent({ name, value, arg, state = {}, route }) {
+  const nav = navSection(name);
+  if (nav) return navEvent(nav, state);
   switch (name) {
     case "open":
     case "retry": {
@@ -611,6 +646,17 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       const items = state.filterResults.map((i) => ({ ...i }));
       await enrichArt([{ items }], [], undefined, Date.now() + 9000).catch(() => {});
       return { state: { filterResults: items, filterEnrichPending: false } };
+    }
+    case "secMore": { // TV: siguiente página del mismo filtro del mundo; anexa sin repetir ids y corta ante error
+      if (state.secDone || !Array.isArray(state.filterResults) || !state.filter) return null;
+      const page = (state.secPage || 1) + 1;
+      try {
+        const r = await filterResults({ ...state.filter, language: "es", page });
+        const seen = new Set(state.filterResults.map((i) => i.id));
+        const fresh = r.items.filter((i) => !seen.has(i.id));
+        const all = [...state.filterResults, ...fresh];
+        return { state: { filterResults: all, secPage: page, secDone: !fresh.length || r.items.length < PAGE_SIZE || all.length >= (r.total || 0), filterEnrichPending: true } };
+      } catch (_) { return { state: { secDone: true } }; }
     }
     case "pwKofi":
       return { go: { url: { href: KOFI, title: "Oleada TV" } } };

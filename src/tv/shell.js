@@ -1,0 +1,63 @@
+// Marco de la TV (adaptado de MegaVideo src/ui/shell.js, solo la rama TV): menú de texto arriba (logo · secciones · Buscar · Más).
+//   immersive: el menú flota sobre el cuerpo (Stack) y el Close de Kino queda a la derecha; sin immersive: Column [menú, cuerpo]
+//   bajo la barra de Kino. `inset:false` (el inicio) dibuja siempre el Stack para que el fondo y la cabecera corran bajo el menú.
+import { LOGO } from "../logo.js";
+
+const PILL_TOP = 8; // dp bajo el borde superior
+const TV_RIGHT = 96; // el menú se detiene antes del Close de Kino
+const SIZES = [16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640]; // escala de tamaños de Kino
+const SPACES = [0, 4, 8, 12, 16, 24, 32, 48]; // escala de espacios de Kino
+export const snap = (n) => SIZES.find((x) => x >= n) || SIZES[SIZES.length - 1];
+export const sp = (n) => { const v = SPACES.find((x) => x >= n); return v === undefined ? SPACES[SPACES.length - 1] : v; };
+
+const dp = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 400) : 0; };
+/** `{ immersive, focusDetails, searchHere, insets }` del contexto de pantalla; lo que falte = false / 0. */
+export function capsOf(ctx) {
+  const c = ctx && typeof ctx === "object" ? ctx : {};
+  const list = Array.isArray(c.caps) ? c.caps : [];
+  const i = c.insets && typeof c.insets === "object" ? c.insets : {};
+  return { immersive: list.includes("immersive"), focusDetails: list.includes("focusDetails"), searchHere: list.includes("searchHere"),
+    insets: { top: dp(i.top), bottom: dp(i.bottom), left: dp(i.left), right: dp(i.right) } };
+}
+
+/** Destinos del menú; `id` es la sección (state.section) y el evento es "nav." + id. */
+export const SECTIONS = [
+  { id: "home", label: "Inicio", labelEn: "Home" },
+  { id: "movies", label: "Películas", labelEn: "Movies", columnId: 3723 },
+  { id: "series", label: "Series", labelEn: "Series", columnId: 3724 },
+  { id: "anime", label: "Anime", labelEn: "Anime", columnId: 71841 },
+  { id: "kids", label: "Kids", labelEn: "Kids", columnId: 3725 },
+  { id: "live", label: "En vivo", labelEn: "Live" },
+  { id: "explore", label: "Explorar", labelEn: "Explore" },
+];
+const NAV_RE = /^nav\.(home|movies|series|anime|kids|live|explore|menu)$/;
+/** La sección que nombra un evento "nav.<sección>", o null para cualquier otro evento. */
+export const navSection = (name) => { const m = typeof name === "string" ? NAV_RE.exec(name) : null; return m ? m[1] : null; };
+
+const twin = (es, en, k = "labelText") => ({ [k]: es, [k + "En"]: en });
+
+function tvNav(section, c) {
+  const item = (id, label, labelEn, onPressed) => ({ type: "TextButton", key: "nav-" + id, ...twin(label, labelEn), onPressed, ...(id === section ? { selected: true } : {}) });
+  const search = c.searchHere ? { go: { search: { q: "" } } } : { go: { searchScreen: true } };
+  return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
+    { type: "Image", key: "tvWordmark", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "Oleada TV", altEn: "Oleada TV" },
+    ...SECTIONS.map((s) => item(s.id, s.label, s.labelEn, "nav." + s.id)),
+    item("search", "Buscar", "Search", search),
+    item("menu", "Más", "More", "nav.menu"),
+  ] };
+}
+
+/** El marco alrededor de `body` (nodo o lista) para [section]. `root` agrega campos al Scaffold (onBack, every). */
+export function tvShell(ctx, { section = "home", body, root = {}, inset = true, back = [] } = {}) {
+  const c = capsOf(ctx);
+  const nodes = Array.isArray(body) ? body : [body];
+  const { insets } = c;
+  if (c.immersive || !inset) {
+    const content = inset ? [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [
+      { type: "Spacer", key: "cineTop", h: snap(PILL_TOP + 56) },
+      { type: "Column", key: "cineContent", flex: 1, padding: { start: sp(insets.left), end: sp(insets.right), bottom: sp(insets.bottom) }, children: nodes }] }] : nodes;
+    const nav = { ...tvNav(section, c), positioned: { top: PILL_TOP + insets.top, left: 48 + insets.left, right: TV_RIGHT + insets.right } };
+    return { type: "Scaffold", ...(c.immersive ? { immersive: true } : {}), ...root, body: { type: "Stack", key: "cine", children: [...back, ...content, nav] } };
+  }
+  return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section, c), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
+}
