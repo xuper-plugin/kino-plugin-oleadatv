@@ -110,10 +110,15 @@ function homeView(ctx, state, deps) {
 
   const live = rows.find(isLive);
   const vod = rows.filter((r) => !isLive(r) && r.items.some((i) => i.poster || i.backdrop));
-  // Top 10: de la primera fila con al menos 5 títulos con póster; esa fila no se repite abajo.
-  const src = vod.find((r) => r.items.filter((i) => i.poster || i.backdrop).length >= 5);
-  const topItems = src ? src.items.filter((i) => i.poster || i.backdrop).slice(0, TOP_N) : [];
-  const restRows = vod.filter((r) => r !== src);
+  // Top 10 variado: el primer título de cada fila, luego el segundo de cada una… (sin repetir) hasta TOP_N.
+  const topItems = [], topSeen = new Set();
+  for (let k = 0; topItems.length < TOP_N && vod.some((r) => k < r.items.length); k++) {
+    for (const r of vod) {
+      const i = r.items[k];
+      if (i && (i.poster || i.backdrop) && !topSeen.has(i.id)) { topSeen.add(i.id); topItems.push(i); if (topItems.length >= TOP_N) break; }
+    }
+  }
+  const restRows = vod;
 
   const lead = featured[0] || (src && src.items[0]) || (vod[0] && vod[0].items[0]) || null;
   const firstBackdrop = (lead && lead.backdrop) || (featured.find((f) => f.backdrop) || {}).backdrop || "";

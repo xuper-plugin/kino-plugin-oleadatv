@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.20";
+var PLUGIN_VERSION = "0.6.21";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5505,8 +5505,8 @@ async function resolve2(ref, { fetchImpl } = {}) {
       { fetchImpl }
     )).data || {};
     const addrs = Array.isArray(play.liveAddressList) ? play.liveAddressList : [];
-    const src = addrs.find((e) => e && e.playCode && e.license);
-    if (!src) throw new Error("startPlayLive sin se\xF1al (playCode + license)");
+    const src2 = addrs.find((e) => e && e.playCode && e.license);
+    if (!src2) throw new Error("startPlayLive sin se\xF1al (playCode + license)");
     const slb = (await call(
       sess,
       "v14/getSlbInfo",
@@ -5533,12 +5533,12 @@ async function resolve2(ref, { fetchImpl } = {}) {
         const auth = parseQuery(authBase);
         if (!auth.token || auth.sign_type !== "cfl" && !(auth.link || "").includes("/cf")) continue;
         return {
-          url: "http://" + host + "/live/" + src.playCode + ".m3u8",
+          url: "http://" + host + "/live/" + src2.playCode + ".m3u8",
           mime: "application/vnd.apple.mpegurl",
           signing: "request",
           signContext: JSON.stringify({ token: auth.token, authBase, o3: needConsts().o3 }),
           headers: {
-            "Content-License": src.license,
+            "Content-License": src2.license,
             App: "com.android.msandroid",
             "App-Version": "49902",
             "User-Agent": "Ranger/4.9.4-17294ac0",
@@ -6459,9 +6459,18 @@ function tvNav(section3, c) {
     { type: "IconButton", key: "nav-search", icon: "search", ...twin("Buscar", "Search"), ...twin("Buscar", "Search", "tooltip"), onPressed: search3 }
   ] };
 }
+function rowWrap(n) {
+  if (!n || typeof n !== "object" || Array.isArray(n)) return n;
+  let out = Array.isArray(n.children) ? { ...n, children: n.children.map(rowWrap) } : n;
+  if (out.type === "SingleChildScrollView" && out.direction === "horizontal" && out.children.length > 1) {
+    const { gap, children, ...rest } = out;
+    out = { ...rest, children: [{ type: "Row", key: out.key + "-in", ...gap != null ? { gap } : {}, children }] };
+  }
+  return out;
+}
 function tvShell(ctx, { section: section3 = "home", body, root = {}, inset = true, back = [] } = {}) {
   const c = capsOf(ctx);
-  const nodes = Array.isArray(body) ? body : [body];
+  const nodes = (Array.isArray(body) ? body : [body]).map(rowWrap);
   const { insets } = c;
   if (c.immersive || !inset) {
     const content = inset ? [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [
@@ -6589,9 +6598,18 @@ function homeView(ctx, state, deps) {
   } : null;
   const live = rows.find(isLive);
   const vod = rows.filter((r) => !isLive(r) && r.items.some((i2) => i2.poster || i2.backdrop));
-  const src = vod.find((r) => r.items.filter((i2) => i2.poster || i2.backdrop).length >= 5);
-  const topItems = src ? src.items.filter((i2) => i2.poster || i2.backdrop).slice(0, TOP_N) : [];
-  const restRows = vod.filter((r) => r !== src);
+  const topItems = [], topSeen = /* @__PURE__ */ new Set();
+  for (let k = 0; topItems.length < TOP_N && vod.some((r) => k < r.items.length); k++) {
+    for (const r of vod) {
+      const i2 = r.items[k];
+      if (i2 && (i2.poster || i2.backdrop) && !topSeen.has(i2.id)) {
+        topSeen.add(i2.id);
+        topItems.push(i2);
+        if (topItems.length >= TOP_N) break;
+      }
+    }
+  }
+  const restRows = vod;
   const lead = featured2[0] || src && src.items[0] || vod[0] && vod[0].items[0] || null;
   const firstBackdrop = lead && lead.backdrop || (featured2.find((f) => f.backdrop) || {}).backdrop || "";
   const slot = (name) => fd2 ? { focusSlot: name } : {};

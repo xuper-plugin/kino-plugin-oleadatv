@@ -48,9 +48,22 @@ function tvNav(section, c) {
 }
 
 /** El marco alrededor de `body` (nodo o lista) para [section]. `root` agrega campos al Scaffold (onBack, every). */
+// Kino (TvScreenFocusRules.tvMultiAcross) trata un scroll horizontal como una columna: al subir a una fila entra por su última
+// tarjeta («Ver todo») y no por la más cercana. Con las tarjetas dentro de un Row, Kino ve "varias lado a lado" y deja que
+// Android elija por geometría. shortcut: quitar cuando Kino trate el scroll horizontal como fila.
+function rowWrap(n) {
+  if (!n || typeof n !== "object" || Array.isArray(n)) return n;
+  let out = Array.isArray(n.children) ? { ...n, children: n.children.map(rowWrap) } : n;
+  if (out.type === "SingleChildScrollView" && out.direction === "horizontal" && out.children.length > 1) {
+    const { gap, children, ...rest } = out;
+    out = { ...rest, children: [{ type: "Row", key: out.key + "-in", ...(gap != null ? { gap } : {}), children }] };
+  }
+  return out;
+}
+
 export function tvShell(ctx, { section = "home", body, root = {}, inset = true, back = [] } = {}) {
   const c = capsOf(ctx);
-  const nodes = Array.isArray(body) ? body : [body];
+  const nodes = (Array.isArray(body) ? body : [body]).map(rowWrap);
   const { insets } = c;
   if (c.immersive || !inset) {
     const content = inset ? [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [

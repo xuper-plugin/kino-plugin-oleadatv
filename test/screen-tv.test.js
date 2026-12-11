@@ -51,15 +51,15 @@ test("TV inicio: cabecera con slots, filas con focusData, Top 10, géneros y par
   for (const c of cards) assert.ok(c.focusData && c.focusData.ref === c.item.ref && c.focusData.title === c.item.title);
   assert.ok(cards.some((c) => c.focusData.backdrop)); // las series traen backdrop
   const top = byKey(tree, "top10");
-  const cells = byKey(top, "top10Row").children;
+  const cells = byKey(top, "top10Row-in").children; // las tarjetas van en un Row dentro del scroll (foco de Kino)
   assert.equal(cells.length, 10);
   assert.ok(cells.every((c) => c.focusData && nodes(c).some((n) => n.key.startsWith("topN-"))));
-  assert.ok(!byKey(tree, "rail-R0")); // la fila del Top 10 no se repite
+  assert.equal(new Set(cells.map((c) => c.key)).size, 10); // Top 10 variado: el primero de cada fila, sin repetir
   assert.ok(byKey(tree, "rail-R1"));
-  const moods = byKey(tree, "moodsRow").children;
+  const moods = byKey(tree, "moodsRow-in").children;
   assert.equal(moods.length, 6);
   assert.deepEqual(moods[2].onTap, { event: "openGenre", arg: "R2" });
-  const live = byKey(tree, "tvLive-row").children;
+  const live = (byKey(tree, "tvLive-row-in") || byKey(tree, "tvLive-row")).children;
   assert.deepEqual(live[0].onTap, { go: { play: { ref: "live:ch1", kind: "live", id: "ch1", title: "Alfa vs Beta" } } });
   // orden: partidos, Top 10, géneros, filas
   const order = byKey(tree, "tvRows").children.map((n) => n.key);
@@ -261,7 +261,8 @@ test("tmdb.logo: es > en > sin idioma, prefiere .png; null sin logos; undefined 
 
 test("Ver todo es la última tarjeta de cada fila con ref (abre el género), no un botón en la cabecera", async () => {
   const tree = await tv(homeState());
-  const rows = nodes(tree).filter((n) => n.type === "SingleChildScrollView" && /^rail-.*-row$/.test(n.key));
+  const rows = nodes(tree).filter((n) => n.type === "Row" && /^rail-.*-row-in$/.test(n.key));
+  assert.ok(nodes(tree).filter((n) => n.type === "SingleChildScrollView" && /^rail-.*-row$/.test(n.key)).every((sc) => sc.children.length === 1 && sc.children[0].type === "Row"));
   const withMore = rows.filter((r) => r.children[r.children.length - 1].key.endsWith("-more"));
   assert.ok(withMore.length > 0, "alguna fila con Ver todo");
   const more = withMore[0].children[withMore[0].children.length - 1];
