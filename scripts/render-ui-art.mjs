@@ -117,8 +117,10 @@ function moreArt(w, h) {
   const segs = [[[cx - u, cy], [cx + u, cy]], [[cx + u, cy], [cx + u * 0.25, cy - u * 0.75]], [[cx + u, cy], [cx + u * 0.25, cy + u * 0.75]]];
   const lv = (x, y) => { let d = Infinity; for (const [p, q] of segs) d = Math.min(d, dist(x + 0.5, y + 0.5, p, q)); return Math.round(Math.max(0, Math.min(1, r - d + 0.5)) * 4); };
   const palette = [0, 1, 2, 3, 4].map((k) => [0, 1, 2].map((c) => Math.round(MORE_BG[c] + ((MORE_FG[c] - MORE_BG[c]) * k) / 4)).concat(255));
-  return dataUrl(png(w, h, palette, lv));
+  return png(w, h, palette, lv);
 }
+/** «Ver todo» PNGs (Kino only shows https posters, never data:): served from this repo's assets/ through raw.githubusercontent.com. */
+export const moreArtFiles = () => ({ "more-poster.png": moreArt(200, 300), "more-backdrop.png": moreArt(320, 180) });
 
 /** What src/tv/art.js holds. */
 export function art() {
@@ -132,8 +134,6 @@ export function art() {
     `export const SCRIM_DOWN = ${JSON.stringify(scrimDown)};`,
     `export const SCRIM_TOP = ${JSON.stringify(scrimTop)};`,
     `export const SCRIM_RIGHT = ${JSON.stringify(scrimRight)};`,
-    `export const MORE_POSTER = ${JSON.stringify(moreArt(200, 300))};`,
-    `export const MORE_BACKDROP = ${JSON.stringify(moreArt(320, 180))};`,
     "export const NUMBERS = [",
     ...numbers.map((n) => `  [${JSON.stringify(n.url)}, ${JSON.stringify(n.aspect)}],`),
     "];",
@@ -143,4 +143,5 @@ export function art() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "tv", "art.js"), art());
+  for (const [name, buf] of Object.entries(moreArtFiles())) writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "assets", name), buf);
 }

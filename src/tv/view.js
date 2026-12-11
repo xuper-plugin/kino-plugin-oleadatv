@@ -4,7 +4,10 @@
 // enfocada (sin llamar al plugin); sin él, la cabecera es fija (el primer destacado) y las filas son `titleRail`.
 // Es una vista pura del estado; las dependencias de screen.js llegan en `deps` (evita un import circular).
 import { tvShell, capsOf, sp, snap, SECTIONS } from "./shell.js";
-import { SCRIM_DOWN, SCRIM_RIGHT, NUMBERS, MORE_POSTER, MORE_BACKDROP } from "./art.js";
+import { SCRIM_DOWN, SCRIM_RIGHT, NUMBERS } from "./art.js";
+// «Ver todo»: Kino solo muestra pósters https (nunca data:); los PNG viven en assets/ de este repo (scripts/render-ui-art.mjs).
+const ART = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/main/assets/";
+const MORE_POSTER = ART + "more-poster.png", MORE_BACKDROP = ART + "more-backdrop.png";
 
 export const INFO_H = 240; // dp: bloque de arriba a la izquierda (hueco del menú, título, línea, botón)
 const NAV_CLEAR = 64; // dp bajo el borde superior: la fila del menú

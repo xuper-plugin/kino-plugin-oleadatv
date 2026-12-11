@@ -3142,33 +3142,44 @@ var _toCustom = null;
 function maps() {
   const A = needConsts().b64;
   if (_mapFor !== A) {
-    _toStd = {};
-    _toCustom = {};
+    _toStd = new Int16Array(128).fill(-1);
+    _toCustom = new Int16Array(128).fill(-1);
     for (let i2 = 0; i2 < 64; i2++) {
-      _toStd[A[i2]] = STD_B64[i2];
-      _toCustom[STD_B64[i2]] = A[i2];
+      _toStd[A.charCodeAt(i2)] = STD_B64.charCodeAt(i2);
+      _toCustom[STD_B64.charCodeAt(i2)] = A.charCodeAt(i2);
     }
     _mapFor = A;
   }
 }
-function customToStd(str4) {
-  let s = str4;
-  while (s.length > 0 && s[s.length - 1] === "=") s = s.slice(0, -1);
-  if (s.length % 4 === 1) throw new Error("custom_b64: longitud inv\xE1lida");
-  maps();
+function codesToString(u83) {
   let out = "";
-  for (let i2 = 0; i2 < s.length; i2++) {
-    const c = _toStd[s[i2]];
-    if (c === void 0) throw new Error("custom_b64: car\xE1cter fuera de alfabeto");
-    out += c;
+  for (let i2 = 0; i2 < u83.length; i2 += 8192) out += String.fromCharCode.apply(null, u83.subarray(i2, i2 + 8192));
+  return out;
+}
+function translate(str4, n, table, padTo4) {
+  const pad = padTo4 ? (4 - n % 4) % 4 : 0;
+  const out = new Uint8Array(n + pad);
+  for (let i2 = 0; i2 < n; i2++) {
+    const c = str4.charCodeAt(i2);
+    const v = c < 128 ? table[c] : -1;
+    if (v < 0) throw new Error("custom_b64: car\xE1cter fuera de alfabeto");
+    out[i2] = v;
   }
-  return out + "===".slice(0, (4 - s.length % 4) % 4);
+  out.fill(61, n);
+  return codesToString(out);
+}
+function customToStd(str4) {
+  let n = str4.length;
+  while (n > 0 && str4.charCodeAt(n - 1) === 61) n--;
+  if (n % 4 === 1) throw new Error("custom_b64: longitud inv\xE1lida");
+  maps();
+  return translate(str4, n, _toStd, true);
 }
 function stdToCustom(b64) {
+  let n = b64.length;
+  while (n > 0 && b64.charCodeAt(n - 1) === 61) n--;
   maps();
-  let out = "";
-  for (let i2 = 0; i2 < b64.length && b64[i2] !== "="; i2++) out += _toCustom[b64[i2]];
-  return out;
+  return translate(b64, n, _toCustom, false);
 }
 function nativeFn(name) {
   const c = globalThis.kino && globalThis.kino.crypto;
@@ -3749,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.19";
+var PLUGIN_VERSION = "0.6.20";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6385,8 +6396,6 @@ function paywallView(ctx) {
 var SCRIM_DOWN = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAABACAMAAACz1PXOAAAAilBMVEUHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSSLiGveAAAALnRSTlMABgwRFx0jKC40OkBFS1FXXWJobnR5f4WLkZacoqits7m/xcrQ1tzi5+3z+f7/wVStEAAAAN5JREFUeNrt1As2QgEABcDbo4SE/EL+Esr+t9c2nHNnFjEJ0GsE1MoA1MoBUCuHQK2MgVqZALVyBNTKFKiVY6BWToBaOQVqZQbUyhlQK3OgVs6BWrkAauUSqJUFUCtXQK1cA7VyA9TKLVArd0CtLIFauQdq5QGolUegVlZArTwBtfIM1MoLUCuvQK28AbXyDtTKB1Arn0CtrIFa+QJqZQPUyjdQKz9ArfwCtbIFamUH1MofUGsIUEsAIABAAIAAAAEAAgAEAAgAEAAgAEAAgAAAAQACAAQACAAQAPCP7AGUwi0VwR7qHwAAAABJRU5ErkJggg==";
 var SCRIM_TOP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAABACAMAAACz1PXOAAAAwFBMVEUHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSR0plPEAAAAQHRSTlMABQsQFhsgJisxNjtBRkxRVlxhZ2xxd3yCh4ySl5qcnqGjpaepq62vsbO1t7m7vb/BxMbIyszO0NLU1tja3N7g3FmP2QAAAOpJREFUeNrtwYNhAAAAA7DOtm3b3v7/aoc0Sf6AWvkFauUHqJVvoFa+gFr5BGrlA6iVd6BW3oBaeQVq5QWolWegVp6AWnkEauUBqJV7oFbugFq5BWrlBqiVa6BWroBauQRq5QKolXOgVs6AWjkFauUEqJVjoFaOgFo5BGrlAKiVfaBW9oBa2QVqZQeolW2gVraAWtkEamUDqJV1oFbWgFpZBWplBaiVZaBWloBaWQRqZQGolXmgVuaAWpkFamUGqJVpoFamgFqZBGplAqiVcaBWxoBaGQVqZQSolWGgVoaAWhkEamUAqBWg1z/c3oHSGYPitgAAAABJRU5ErkJggg==";
 var SCRIM_RIGHT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAEACAMAAAA0mIA0AAAAilBMVEUHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSSLiGveAAAALnRSTlMAAQwXISw3QkxXYm13go2Yoq24w83Y2tzd3+Hi5OXn6ers7e/x8vT19/n6/P3/IHZCjAAAAIZJREFUeNrtzFkCgVAAAMCnSLZQ2Sn77v7XcwCfPps5wITP+/V83G/Xy/l0POzrarfdrFfLxXxWFvl0Ms5Gw0G/l3aTTjuOWuFXFP4kEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBoOnBF57SBgp9IujEAAAAAElFTkSuQmCC";
-var MORE_POSTER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAEsBAMAAAB01OGNAAAAD1BMVEUqLTZfYmiVlpvKy83////XrFxkAAAABXRSTlP//////9a04d4AAAD2SURBVHja7djbCcJQEEXRGNOBFiCSArQDCdN/TUL8jg+49wRhTQPLnZjXDENgRggEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgkI5zqnt341BVl97IVFVLb+RcgZS5AilrSe+UqQIpYyVSZilSpEiRsj7SrxvTMuX1izdnaXjst6dFyvETcmv2sH0zj395TY0crsiJj/yFMxfjnnfIUYgQIUKE7PKJfY69n0bWHr0XOJFVVGSpFlkP/n5hQSAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBfDdPejqJCRULJdEAAAAASUVORK5CYII=";
-var MORE_BACKDROP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0BAMAAAAXyugiAAAAD1BMVEUqLTZfYmiVlpvKy83////XrFxkAAAABXRSTlP//////9a04d4AAADxSURBVHja7dnbDYIAEEVBRAvwwwZMKEATGlBv/zURC8AvoxedrWByeLPDUD4jICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg4B/M7lzum3OtBh6SHJuBU5JbM3BOecJnweqEp5QnHNOecJJQQgkllFBCCT/8ir8+DQn3L3y51JxtK3NvecVfm4cP9x84xPUXSf1tZqPPuklAAQUUUEABBfzS1P8Crv+Jvok1RPUip34VVr9MrF/Hvvu2CggICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICNg2C4yWbaDv1BB7AAAAAElFTkSuQmCC";
 var NUMBERS = [
   ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAACc0lEQVR42u3aa1LCMBAH8D48AIM9AKMcwAcHEFnAA1ThADh6AHwcQCXHdpoWaNMm2X+q44yz+cxvNs1uOg3ZKOozkug3x3BCNLsaBNl4THrMRiG6wkQ06oNpBk8+odq4RfWkUPP7xzxk7qeFeVBKqdccDh4XeKX0+MrR4BkRLVQ1vohoii7Z+16rDRGB2VoesA4+gkLPj6F18CmUrXUNq09g1dMidB2rHf/B4yL0c0OrnGgQkK1qbLnLpgvFCK0+iC5CsnVYtpuAQjlmfMoNvVKBup0tRLcKBdGnHdli685ssXVmCc3S3dni6s5C4erWtoa0JVs8bSkUnu7a1nxtzRZHWwuFpe3ZYmh7oXB097Zm6sSRLb8e2wvFrxNXtrw6c2XLqyee0E4d+0I7depecI/OXGXm1WPfxJ3aWaQ+HXsf26MX4TrxLppLp0R3AbrfyeIv9Y+sWpfe9cr3CqpU8wtrydcTc5fs8iW0x9bGhyWgT4wH3xGiE2OLbiAdtQ8SiB43Pjk2oE7rv38hUOtPltVx3qDODme/V8J1XB5aH6pDK6j1kx8PzKhuHNaHsC7nXv7PkMC6/idFgK79QRKkHS+b//VGFi1atGjRokWLFi1atGjRokWLFi1atGjRokX/J20b7QvST+C+pH0Zz+1A06N1vbrldr9F5VVds41ggzQstq5Xid31V16vLo1rohmQSmPZtlCPaWw0y+TIoukHXzTyRUhrbtoInkOPXU79cLe7JaRWqqnvub7ZxXqKdXfU/Empt0cCG2uj5v0oHLrqCtuPS3zz92iF3jc0axzUQz4sL3evQt8xw/Prs8GvvL56vhW/AZveFvYaNvu/AAAAAElFTkSuQmCC", "122:198"],
   ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAAEc0lEQVR42u1aa3LiMAwmYQ+QQg6QbnMASnOALjHQA4S2B0gLB6AdDkAex97Jw8QPyZFDO9PZjf4m31j6JEuWrcnkGnEn3yPO7wfGGIuXt541dlZDW1na4Z2QyWKDn0VMlfiWCr5jkNzTwJ3Wu91ul9jB+crP+7KW4vONDm/Bz6eykyIlwuf1b+t9KctnY0DQE3r1T5tTqUpRw2Oz42pXbUpAGvjKBPZRMDf+vkdvBMxX94x6r0tUcqPu0+rrAUeXmYF3p1r6pTRJii8+NxktmB6gS5/M6Fr3GPPWtuyTSvcFQvipF53Dlk9JSzeLB9CuXp8I6GrxP1CYvZQlcXGIsxMJnQO8RTSrK0k03qY9Mar63NM4I4LLQlOdMfZKRZdHRXWXzBnnzZMZ35R0UVSPbBRXVXesFG9Yl/y1tgDXrAeiv7Y26CpaH0WzD1boTDC8MtsKXPksFsyGy8f7ju32mM+4x38x9gQt0FQ+cNenncdD0Ns5r/prgJNzlyIiyNt5d+YAVu9oc0Bvp8KRZQN63EBa1pyU2lPbAUoRHk5awk9ZM3jxlEebD5CWdQcFF1z8yEkPgY9ivQLrW8ZjNdQpl5N2yMA/VtxhgF5C9nCBvFXwWAXQiVwvQkB17jIdnSu1asrABTwYfVbzPcB6iqKlzd+q/qRTE8CcJ2qRBcLx3Dpc83ehVUlX3wocrcVarh8PdI/zcJmqOfGs13c9HvP2J02tVC/Q+l7gaLUWFMBpVN+HhRCqT7JFMXAmwtC+rHoKH2u2CFreBdC5pPplg6Ar1bvMl0CHcMeA9oX9n0LnMQBdilm1bWWa9iGwQjf9CHt+f8NaFxAdC3WwE88S3TQVhobR0Su8GBXzC3iFdEuYvyX4Emt4jOimZceadD3Oc9Wxzo1naBJfe9Dmjv4wHB2huYVyB6LnNQu0IacSxMfzOc3sV6z8UxTXSnBiasVVf6E1tP8WzVS/KZzhZ4degTrUjBpqYK92pgYL2KulxGBxwV6N6jCwvy2oDgO7eirlcH97JlIO97dHGmkwZ/q5yIIzMmnwTUhGIw25E0hpkYbcCTCS2QhnOc1s5B7lSDMbuT1KSN5GOMsZaYsgnKWkrIRwVjBSkCOcZSR/OThnq6s4W4yc/T+ceSNn/x5nm5/F2fnHcxaNnI2cjZyNnOmcwW9KI2cjZyNnBs4AUQeMDJyBckvljPUOGBk4wyQgcYZJ3MvZOyw7WXeX2T1/y0M2vu07cA1fmDnreQCP7WcduHxcaA/tRgYuiz8OGRmQLy5cy5EB+dJkOkDx7p7Kh9/OCYMDC+QhlyDtpWY0xOzL3X1kO3AgvVlYzll8Dbp9qxnmsAZ97YzotZpfw9pAj7X+DodFS3v97g/ZoPUWfWwer7bDdkkAv20Tk4s3YKBIeSyOhqh+eSz2iVNzcGF37fN5Xdi9blrQLr18CC+fU2R4B5VPsQY377h7qu3Fm/zoOmf2EigDtVay0oZ5LUQe73WvAU8mro3yK/3wObt7oMny5ovm46/LqX8B2uy51b0NBmsAAAAASUVORK5CYII=", "122:198"],
@@ -6467,6 +6476,9 @@ function tvShell(ctx, { section: section3 = "home", body, root = {}, inset = tru
 }
 
 // src/tv/view.js
+var ART = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/main/assets/";
+var MORE_POSTER = ART + "more-poster.png";
+var MORE_BACKDROP = ART + "more-backdrop.png";
 var INFO_H = 240;
 var NAV_CLEAR = 64;
 var POSTER_H = 160;
