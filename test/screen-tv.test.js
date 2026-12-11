@@ -258,3 +258,14 @@ test("tmdb.logo: es > en > sin idioma, prefiere .png; null sin logos; undefined 
     assert.equal(await t.logo({ tmdbId: 5, kind: "movie" }), undefined);
   } finally { globalThis.kino = prev; }
 });
+
+test("Ver todo es la última tarjeta de cada fila con ref (abre el género), no un botón en la cabecera", async () => {
+  const tree = await tv(homeState());
+  const rows = nodes(tree).filter((n) => n.type === "SingleChildScrollView" && /^rail-.*-row$/.test(n.key));
+  const withMore = rows.filter((r) => r.children[r.children.length - 1].key.endsWith("-more"));
+  assert.ok(withMore.length > 0, "alguna fila con Ver todo");
+  const more = withMore[0].children[withMore[0].children.length - 1];
+  assert.equal(more.onTap.event, "openGenre");
+  assert.ok(!nodes(tree).some((n) => n.type === "TextButton" && n.labelText === "Ver todo"));
+  check(tree);
+});

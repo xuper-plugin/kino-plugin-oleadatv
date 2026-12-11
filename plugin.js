@@ -3624,7 +3624,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.13";
+var PLUGIN_VERSION = "0.6.14";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5563,10 +5563,10 @@ function writeLiveCache(items) {
   } catch (_) {
   }
 }
-function readLiveCache() {
+function readLiveCache(maxAge = LIVE_MAX_AGE_MS) {
   try {
     const c = JSON.parse(globalThis.kino.storage.get(LIVE_KEY));
-    return Date.now() - c.at <= LIVE_MAX_AGE_MS && Array.isArray(c.items) ? c.items : [];
+    return Date.now() - c.at <= maxAge && Array.isArray(c.items) ? c.items : [];
   } catch (_) {
     return [];
   }
@@ -6349,23 +6349,36 @@ var lineOf = (c) => {
   const [es, en] = KIND[c.kind] || KIND.movie;
   return [[es, c.year, c.genre].filter(Boolean).join(" \xB7 "), [en, c.year, c.genre].filter(Boolean).join(" \xB7 ")];
 };
+var moreCard = (key, onTap, h = 210) => ({
+  type: "Column",
+  key: key + "-more",
+  w: snap(h * 2 / 3),
+  h: snap(h),
+  radius: "medium",
+  background: "surfaceVariant",
+  align: "center",
+  justify: "center",
+  gap: 8,
+  onTap,
+  children: [{ type: "Icon", key: key + "-moreIcon", name: "arrow_forward" }, { type: "Text", key: key + "-moreText", style: "label", bold: true, textAlign: "center", ...twin2("Ver todo", "See all") }]
+});
 function railNode(row, items, focus) {
   const key = "rail-" + slug(row.id);
   const titleEn = row.titleEn || row.title;
   const cards2 = items.map(cardItem);
   if (!focus) return { type: "titleRail", key, title: row.title, titleEn, ...row.ref ? { ref: row.ref } : {}, items: cards2 };
   return { type: "Column", key, gap: 8, children: [
-    { type: "Row", key: key + "-head", gap: 8, crossAxisAlignment: "center", children: [
-      { type: "Text", key: key + "-title", style: "h5", bold: true, flex: 1, ...twin2(row.title, titleEn) },
-      ...row.ref ? [{ type: "TextButton", key: key + "-more", ...twin2("Ver todo", "See all", "labelText"), onPressed: { event: "openGenre", arg: row.id } }] : []
-    ] },
-    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: cards2.map((it, i2) => ({
-      type: "titleCard",
-      key: `${key}-${it.id}`,
-      item: it,
-      size: "medium",
-      focusData: focus(items[i2])
-    })) }
+    { type: "Text", key: key + "-title", style: "h5", bold: true, ...twin2(row.title, titleEn) },
+    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
+      ...cards2.map((it, i2) => ({
+        type: "titleCard",
+        key: `${key}-${it.id}`,
+        item: it,
+        size: "medium",
+        focusData: focus(items[i2])
+      })),
+      ...row.ref ? [moreCard(key, { event: "openGenre", arg: row.id })] : []
+    ] }
   ] };
 }
 function top10Node(items, focus) {
@@ -7245,7 +7258,14 @@ async function enrichTick(state = {}) {
 async function liveTick(state = {}) {
   const done = { livePending: false };
   try {
+    const t0 = Date.now();
+    await getSession().catch(() => null);
+    const t1 = Date.now();
     const live = (await liveNow()).map((i2) => ({ ...i2, kind: "live" })).slice(0, 15);
+    try {
+      kino.log(`info: live: sesion ${t1 - t0} ms, programacion ${Date.now() - t1} ms, ${live.length} partidos`);
+    } catch (_) {
+    }
     writeLiveCache(live);
     const row = liveRow(live);
     if (!row || !Array.isArray(state.home)) return { state: done };
@@ -7253,6 +7273,12 @@ async function liveTick(state = {}) {
   } catch (_) {
     return { state: done };
   }
+}
+var LIVE_SHOW_MS = 15 * 60 * 1e3;
+function withCachedLive(st) {
+  if (!st || !st.livePending || !Array.isArray(st.home) || st.home.some((r) => r.id === "en-vivo-ahora")) return st;
+  const row = liveRow(readLiveCache(LIVE_SHOW_MS));
+  return row ? { ...st, home: [slimHome([row]).home[0], ...st.home] } : st;
 }
 async function homeRefreshTick(state = {}) {
   const off = { homeRefreshPending: false };
@@ -7308,7 +7334,7 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
           return null;
         }
       };
-      const done = (out) => ({ ...out, state: { ...out.state, welcomed, constsError: out.state.constsError || null, bgLoad: false }, ...welcomed ? {} : { focus: "pwEnter" } });
+      const done = (out) => ({ ...out, state: { ...withCachedLive(out.state), welcomed, constsError: out.state.constsError || null, bgLoad: false }, ...welcomed ? {} : { focus: "pwEnter" } });
       const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
       if (hasConsts()) {
         const before = rawBlob();

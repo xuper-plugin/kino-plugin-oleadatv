@@ -13,7 +13,7 @@ import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE
 import { adultCategories, adultTitles, adultSearch } from "./adult.js";
 import { KOFI, CAFECITO, paywallView, isWelcomed, markWelcomed } from "./paywall.js";
 import { refreshConsts, hasConsts, constsFresh } from "./consts.js";
-import { fetchHomeCache, liveRow, writeLiveCache } from "./homeCache.js";
+import { fetchHomeCache, liveRow, writeLiveCache, readLiveCache } from "./homeCache.js";
 import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
 import { fitList } from "./fitState.js";
@@ -686,12 +686,25 @@ async function enrichTick(state = {}) {
 async function liveTick(state = {}) {
   const done = { livePending: false };
   try {
+    const t0 = Date.now();
+    await getSession().catch(() => null); // medido aparte: la sesión (heartbeat/cookies) vs. la programación
+    const t1 = Date.now();
     const live = (await fetchLive()).map((i) => ({ ...i, kind: "live" })).slice(0, 15);
+    try { kino.log(`info: live: sesion ${t1 - t0} ms, programacion ${Date.now() - t1} ms, ${live.length} partidos`); } catch (_) { /* sin log */ }
     writeLiveCache(live);
     const row = liveRow(live);
     if (!row || !Array.isArray(state.home)) return { state: done };
     return { state: { ...done, home: [slimHome([row]).home[0], ...state.home.filter((r) => r.id !== row.id)] } };
   } catch (_) { return { state: done }; }
+}
+
+// Al abrir: la última fila "En vivo" guardada, si tiene < 15 min (más vieja podría mostrar partidos ya terminados), se pinta
+// ya con el home; el tic liveLoad la reemplaza con la fresca.
+const LIVE_SHOW_MS = 15 * 60 * 1000;
+function withCachedLive(st) {
+  if (!st || !st.livePending || !Array.isArray(st.home) || st.home.some((r) => r.id === "en-vivo-ahora")) return st;
+  const row = liveRow(readLiveCache(LIVE_SHOW_MS));
+  return row ? { ...st, home: [slimHome([row]).home[0], ...st.home] } : st;
 }
 
 // Tic de fondo (una vez): el snapshot que se pintó tenía >= 2 h; baja el home fresco y lo reemplaza (conserva la fila en vivo y no toca navegación).
@@ -743,7 +756,7 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
       const welcomed = isWelcomed(), retry = name === "retry";
       const rawBlob = () => { try { return JSON.stringify(globalThis.kino.storage.get("oltv:consts")); } catch (_) { return null; } };
-      const done = (out) => ({ ...out, state: { ...out.state, welcomed, constsError: out.state.constsError || null, bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) }); // la TV abre con el foco en Ingresar, no en la X
+      const done = (out) => ({ ...out, state: { ...withCachedLive(out.state), welcomed, constsError: out.state.constsError || null, bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) }); // la TV abre con el foco en Ingresar, no en la X
       const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
       if (hasConsts()) {
         // Con constantes guardadas el home carga con ellas mientras el vault trae las nuevas (~2,6 s en el TV). El Bearer (mint) va

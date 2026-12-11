@@ -185,3 +185,15 @@ test("home() de Kino (al instalar) baja el catálogo de GitHub y lo deja como sn
   assert.ok(Array.isArray(ans.state.home) && ans.state.home.length);
   assert.ok(!log.includes("homeJson"), "la apertura usa el snapshot");
 });
+
+test("open pinta la fila En vivo guardada si tiene < 15 min; más vieja no", async () => {
+  const live = [{ id: "L1", ref: "L1", title: "Partido", kind: "live", poster: "https://x/p.jpg" }];
+  store.set("oltv:liveCache", JSON.stringify({ at: Date.now() - 5 * 60000, items: live }));
+  let ans = await screenEvent({ name: "open", state: {} });
+  assert.equal(ans.state.home[0].id, "en-vivo-ahora");
+  assert.equal(ans.state.livePending, true, "el tic la refresca igual");
+  resetSession(); _resetConsts();
+  store.set("oltv:liveCache", JSON.stringify({ at: Date.now() - 20 * 60000, items: live }));
+  ans = await screenEvent({ name: "open", state: {} });
+  assert.ok(!ans.state.home.some((r) => r.id === "en-vivo-ahora"));
+});
