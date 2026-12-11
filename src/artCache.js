@@ -1,6 +1,6 @@
 // Cache persistente (kino.storage, una sola clave) del emparejamiento TMDB de cada título: contentId -> [at, posterPath, backdropPath]
 // ("" = ese tamaño no existe; [at] solo = sin match). Match 30 días, sin match 3. Solo guarda rutas: 600 entradas ~50 KB de los 256 KB.
-const KEY = "oltv:art", HIT_MS = 30 * 864e5, MISS_MS = 3 * 864e5, MAX = 600;
+const KEY = "oltv:art2", HIT_MS = 30 * 864e5, MISS_MS = 3 * 864e5, MAX = 600;
 const IMG = "https://image.tmdb.org/t/p";
 let mem = null; // Map(id -> entrada), compartido por llamadas concurrentes (sin carreras de lectura-escritura)
 
@@ -13,13 +13,15 @@ const load = () => {
 };
 export const resetArtCache = () => { mem = null; };
 
-const path = (u, size) => (typeof u === "string" && u.startsWith(`${IMG}/${size}/`) ? u.slice(IMG.length + size.length + 1) : "");
+// Ruta TMDB de cualquier tamaño (/t/p/w500/xx.jpg -> /xx.jpg); lo que no es TMDB queda "".
+const path = (u) => { const m = typeof u === "string" && u.startsWith(IMG + "/") ? /^\/(?:w\d+|original)(\/[^/?#]+)$/.exec(u.slice(IMG.length)) : null; return m ? m[1] : ""; };
 
 /** Lo cacheado vigente de `id`: `{ poster, backdrop, backdropLarge }` | `null` (sin match recordado) | `undefined` (desconocido o vencido). */
 export function cachedArt(id, now = Date.now()) {
   const e = load().get(String(id));
   if (!e || !(now - e[0] < (e.length > 1 ? HIT_MS : MISS_MS))) return undefined;
   if (e.length < 2) return null;
+  if (!e[1] && !e[2]) return undefined; // entrada sin ninguna ruta: dato dañado, se vuelve a buscar
   return { poster: e[1] ? `${IMG}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG}/w1280${e[2]}` : "" };
 }
 
@@ -27,7 +29,7 @@ export function cachedArt(id, now = Date.now()) {
 export function rememberArt(id, a, now = Date.now()) {
   const m = load(), k = String(id);
   m.delete(k);
-  m.set(k, a ? [now, path(a.poster, "w342"), path(a.backdrop, "w780")] : [now]);
+  m.set(k, a ? [now, path(a.poster), path(a.backdrop || a.backdropLarge)] : [now]);
   while (m.size > MAX) m.delete(m.keys().next().value);
 }
 

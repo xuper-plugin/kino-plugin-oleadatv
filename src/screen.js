@@ -46,11 +46,12 @@ const sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignme
 // titleRail ignora la forma pedida (usa la preferencia de la persona): la fila de pósters 2:3 se dibuja a mano.
 // 120 = escala de tamaños de Kino más cercana a 112; el alto lo da aspect 2:3 (180).
 function posterRow(r) {
+  const rowId = r.id;
   const items = r.items.filter((c) => c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: "poster-" + c.id, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
+  const card = (c) => ({ type: "Card", key: `poster-${rowId}-${c.id}`, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
     { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", alt: c.title, altEn: c.title }] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
 // Sección = Column con gap 12 entre cabecera y contenido (el gap 24 entre secciones lo pone el scroll).
 const section = (key, kids) => (kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : []);
@@ -90,7 +91,7 @@ function liveNow(row) {
     logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" }) ] });
   const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12, margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
-    children: [{ type: "Stack", h: 136, children: [
+    children: [{ type: "Stack", h: 120, children: [
       t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
       { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
       teamCol(m.crestA, m.teamA, { left: 0 }),
@@ -100,7 +101,7 @@ function liveNow(row) {
   return [{ type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
       t("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }] },
-    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 12).map(card) }];
+    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(card) }];
 }
 
 // "Destacados": PageView de tarjetas 16:9 (~200dp) con franja inferior oscura (título, metadato y "Ver").
@@ -113,7 +114,7 @@ function featuredSection(featured) {
     const meta = [f.year, f.genre].filter(Boolean).join(" · ") + (Number(f.score) > 0 ? ` · ★ ${Number(f.score).toFixed(1)}` : "");
     // `flex` (weight) no vale en una Row dentro de un PageView (Kino lo ignora en scroll horizontal): título y botón van posicionados en la franja.
     return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
-      ...(f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
+      ...(f.backdrop || f.poster ? [{ type: "Image", url: f.backdrop || f.poster, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
       { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
       { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } },
@@ -127,13 +128,17 @@ function featuredSection(featured) {
 function wideRow(r) {
   const items = r.items.filter((c) => c.backdrop || c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Column", key: "wide-" + c.id, w: 240, gap: 8, children: [
+  const card = (c) => ({ type: "Column", key: `wide-${r.id}-${c.id}`, w: 240, gap: 8, children: [
     { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
       { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }] },
     t(c.title, c.title, { bold: true, maxLines: 1 }),
     ...(c.year ? [t(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : [])] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
+
+const NODE_BUDGET = 560;
+export const countNodes = (n) => (Array.isArray(n) ? n.reduce((a, x) => a + countNodes(x), 0)
+  : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x) => a + countNodes(x), 0) : 0);
 
 function homePage(state, caps = [], insets = {}) {
   const rows = Array.isArray(state.home) ? state.home : null;
@@ -162,8 +167,14 @@ function homePage(state, caps = [], insets = {}) {
     if (live) children.push(...section("live", liveNow(live)));
     children.push(...section("featured", featuredSection(featured)));
     const wideIdx = vod.findIndex((r) => r.items.some((i) => i.kind === "series") && r.items.some((i) => i.backdrop || i.poster));
-    vod.forEach((r, i) => children.push(...section("r-" + r.id, i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r))));
-    children.push(...section("genres", genreChips(rows)));
+    const rowSecs = vod.map((r, i) => section("r-" + r.id, i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r)));
+    const tail = section("genres", genreChips(rows));
+    // Kino corta el árbol a 600 nodos: se quitan filas del final (siguen en sus chips de género) para que los géneros siempre quepan.
+    let used = countNodes([...children, ...tail]) + 8; // +8: cabecera inmersiva y Scaffold
+    for (const rs of rowSecs) { used += countNodes(rs); }
+    while (used > NODE_BUDGET && rowSecs.length) used -= countNodes(rowSecs.pop());
+    rowSecs.forEach((rs) => children.push(...rs));
+    children.push(...tail);
   }
   // Con "immersive" Kino no dibuja barra (ni fondo ni divisor): cabecera propia con el mismo fondo que la página; Kino pone su Close flotante arriba a la derecha (hueco ~56dp).
   // Sin "immersive" queda la barra fusionada (leading obligatorio), sin divisor.

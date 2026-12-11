@@ -451,3 +451,33 @@ test("shuffle: cambia entre cargas, se mantiene en re-render/tic, mismos items; 
   const again = orderRows(rows(), a); // tic: mismo orden, emparejado por id
   assert.deepEqual(ids(again[1]), ids(a[1]));
 });
+
+test("artCache: rutas de cualquier tamaño (w500/w1280) se cachean; entrada dañada = desconocida; art vacío no pisa el portal", async () => {
+  const { rememberArt, cachedArt: ca, resetArtCache: reset } = await import("../src/artCache.js");
+  reset();
+  rememberArt("W1", { poster: "https://image.tmdb.org/t/p/w500/p.jpg", backdrop: "https://image.tmdb.org/t/p/w1280/b.jpg" });
+  assert.equal(ca("W1").poster, "https://image.tmdb.org/t/p/w342/p.jpg");
+  assert.equal(ca("W1").backdropLarge, "https://image.tmdb.org/t/p/w1280/b.jpg");
+  rememberArt("W2", { poster: "", backdrop: "" });
+  assert.equal(ca("W2"), undefined);
+  const { withCachedArt } = await import("../src/catalog.js");
+  rememberArt("W3", { poster: "", backdrop: "https://image.tmdb.org/t/p/w780/b.jpg" });
+  const [i] = withCachedArt([{ id: "W3", kind: "movie", poster: "https://portal/p.jpg" }]);
+  assert.equal(i.poster, "https://portal/p.jpg");
+});
+
+test("En vivo: tarjeta sin tamaños fuera de la escala (h 120) y keys de póster únicas por fila", async () => {
+  const st = homeState({ home: [liveRow, { id: "A", title: "A", ref: "g:A", items: [item(1)] }, { id: "B", title: "B", ref: "g:B", items: [item(1)] }] });
+  const s = JSON.stringify(await screen({ state: st, route: { name: "main" }, caps: [] }));
+  assert.ok(!s.includes('"h":136'));
+  assert.ok(s.includes('"poster-A-C1"') && s.includes('"poster-B-C1"'));
+});
+
+test("Home con 30 filas x 10 títulos: el árbol cabe en 600 nodos y conserva los chips de género", async () => {
+  const { countNodes: cn } = await import("../src/screen.js");
+  const home = [liveRow, ...Array.from({ length: 30 }, (_, j) => ({ id: "R" + j, title: "Fila " + j, ref: "g:R" + j, items: Array.from({ length: 10 }, (_, k) => item(j * 10 + k)) }))];
+  const tree = await screen({ state: homeState({ home }), route: { name: "main" }, caps: ["immersive"] });
+  assert.ok(cn(tree) <= 600, "nodos " + cn(tree));
+  const s = JSON.stringify(tree);
+  assert.ok(s.includes('"sec-genres"') && s.includes('"genre-R29"') && s.includes('"genre-adult"') && s.includes('"live-grid"') && s.includes('"featured"'));
+});

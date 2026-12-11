@@ -5466,7 +5466,7 @@ function liveNow({ fetchImpl } = {}) {
 }
 
 // src/artCache.js
-var KEY3 = "oltv:art";
+var KEY3 = "oltv:art2";
 var HIT_MS = 30 * 864e5;
 var MISS_MS = 3 * 864e5;
 var MAX = 600;
@@ -5486,17 +5486,21 @@ var load = () => {
   }
   return mem;
 };
-var path = (u, size) => typeof u === "string" && u.startsWith(`${IMG2}/${size}/`) ? u.slice(IMG2.length + size.length + 1) : "";
+var path = (u) => {
+  const m = typeof u === "string" && u.startsWith(IMG2 + "/") ? /^\/(?:w\d+|original)(\/[^/?#]+)$/.exec(u.slice(IMG2.length)) : null;
+  return m ? m[1] : "";
+};
 function cachedArt(id, now = Date.now()) {
   const e = load().get(String(id));
   if (!e || !(now - e[0] < (e.length > 1 ? HIT_MS : MISS_MS))) return void 0;
   if (e.length < 2) return null;
+  if (!e[1] && !e[2]) return void 0;
   return { poster: e[1] ? `${IMG2}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG2}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG2}/w1280${e[2]}` : "" };
 }
 function rememberArt(id, a, now = Date.now()) {
   const m = load(), k = String(id);
   m.delete(k);
-  m.set(k, a ? [now, path(a.poster, "w342"), path(a.backdrop, "w780")] : [now]);
+  m.set(k, a ? [now, path(a.poster), path(a.backdrop || a.backdropLarge)] : [now]);
   while (m.size > MAX) m.delete(m.keys().next().value);
 }
 function saveArt() {
@@ -6116,12 +6120,13 @@ var sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment
   ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
 ] });
 function posterRow(r) {
+  const rowId = r.id;
   const items = r.items.filter((c) => c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: "poster-" + c.id, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
+  const card = (c) => ({ type: "Card", key: `poster-${rowId}-${c.id}`, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
     { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", alt: c.title, altEn: c.title }
   ] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
 var section2 = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
 var heading = (es, en) => t2(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
@@ -6172,7 +6177,7 @@ function liveNow2(row) {
     padding: 12,
     margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
-    children: [{ type: "Stack", h: 136, children: [
+    children: [{ type: "Stack", h: 120, children: [
       t2(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
       { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
       teamCol(m.crestA, m.teamA, { left: 0 }),
@@ -6185,7 +6190,7 @@ function liveNow2(row) {
       t2("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }
     ] },
-    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 12).map(card) }
+    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(card) }
   ];
 }
 function featuredSection(featured2) {
@@ -6195,7 +6200,7 @@ function featuredSection(featured2) {
     const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
     const meta = [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (Number(f.score) > 0 ? ` \xB7 \u2605 ${Number(f.score).toFixed(1)}` : "");
     return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
-      ...f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
+      ...f.backdrop || f.poster ? [{ type: "Image", url: f.backdrop || f.poster, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
       { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t2(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t2(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
       { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } }
@@ -6209,15 +6214,17 @@ function featuredSection(featured2) {
 function wideRow(r) {
   const items = r.items.filter((c) => c.backdrop || c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Column", key: "wide-" + c.id, w: 240, gap: 8, children: [
+  const card = (c) => ({ type: "Column", key: `wide-${r.id}-${c.id}`, w: 240, gap: 8, children: [
     { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
       { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }
     ] },
     t2(c.title, c.title, { bold: true, maxLines: 1 }),
     ...c.year ? [t2(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : []
   ] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
+var NODE_BUDGET = 560;
+var countNodes = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + countNodes(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + countNodes(x2), 0) : 0;
 function homePage(state, caps = [], insets = {}) {
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured2 = Array.isArray(state.featured) ? state.featured : [];
@@ -6248,8 +6255,15 @@ function homePage(state, caps = [], insets = {}) {
     if (live) children.push(...section2("live", liveNow2(live)));
     children.push(...section2("featured", featuredSection(featured2)));
     const wideIdx = vod.findIndex((r) => r.items.some((i2) => i2.kind === "series") && r.items.some((i2) => i2.backdrop || i2.poster));
-    vod.forEach((r, i2) => children.push(...section2("r-" + r.id, i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r))));
-    children.push(...section2("genres", genreChips(rows)));
+    const rowSecs = vod.map((r, i2) => section2("r-" + r.id, i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r)));
+    const tail = section2("genres", genreChips(rows));
+    let used = countNodes([...children, ...tail]) + 8;
+    for (const rs of rowSecs) {
+      used += countNodes(rs);
+    }
+    while (used > NODE_BUDGET && rowSecs.length) used -= countNodes(rowSecs.pop());
+    rowSecs.forEach((rs) => children.push(...rs));
+    children.push(...tail);
   }
   const body = { type: "SingleChildScrollView", gap: 24, padding: { bottom: 24 }, children };
   if (immersive) {
