@@ -34,14 +34,17 @@ function fmtPortalDay(s) {
 
 // ── Home helpers ──
 
-const fit = (n) => [64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640].find((v) => v >= n) || 640;
 const goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-const titleRail = (r, size) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: r.items, ref: r.ref, size });
+// Kino pinta la carátula horizontal si el ítem trae backdrop: la fila de pósters lo quita para que salga el vertical 2:3.
+const posterItems = (items) => items.map(({ backdrop, ...i }) => i);
+const titleRail = (r) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: posterItems(r.items), ref: r.ref, size: "small" });
 const heading = (es, en) => t(es, en, { style: "h4", bold: true, padding: { start: 16, end: 16 } });
+// Rol "surface" = azul marino del tema (surfaceVariant es el gris neutro de Kino).
+const SURFACE = "surface";
 
-// Píldora enfocable con forma de chip: una acción distinta por píldora (Chips es una sola elección con un único onChanged).
-const pill = (key, label, labelEn, onTap, background = "surfaceVariant") => ({ type: "Card", key, radius: "full", background, onTap,
-  children: [{ type: "Row", padding: { top: 8, bottom: 8, start: 16, end: 16 }, children: [t(label, labelEn, { bold: true, maxLines: 1 })] }] });
+// Píldora compacta enfocable (~36dp): una acción distinta por píldora (Chips es una sola elección con un único onChanged).
+const pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({ type: "Card", key, radius: "full", background, ...(variant ? { variant } : {}), onTap,
+  padding: { top: 8, bottom: 8, start: 16, end: 16 }, children: [t(label, labelEn, { style: "label", maxLines: 1 })] });
 
 // Mundos: 3723 Películas, 3724 Series, 3725 Kids, 71841 Anime (secciones de filters.js). "En vivo" solo si hay partidos (abre la fila en vivo).
 const WORLDS = [["3723", "Películas", "Movies"], ["3724", "Series", "Series"], ["3725", "Kids", "Kids"], ["71841", "Anime", "Anime"]];
@@ -52,61 +55,70 @@ function worldChips(hasLive) {
 }
 
 function genreChips(rows) {
-  const chips = [...rows.filter((r) => !isLiveRow(r)).map((r) => pill("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
-    pill("genre-adult", "+18", "+18", "toAdult"), pill("genre-filter", "Filtrar…", "Filter…", "toFilter")];
+  const chips = [...rows.filter((r) => !isLiveRow(r)).map((r) => pill("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id }, SURFACE, "outlined")),
+    pill("genre-adult", "+18", "+18", "toAdult", SURFACE, "outlined"), pill("genre-filter", "Filtrar…", "Filter…", "toFilter", SURFACE, "outlined")];
   return [heading("Explorar por género", "Browse by genre"),
     { type: "Row", key: "genres", wrap: true, gap: 8, padding: { start: 16, end: 16 }, children: chips }];
 }
 
 const isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 
-// "En vivo ahora": PageView de tarjetas de partido (liga, EN VIVO, escudos y marcador); go.play reproduce el canal al tocar.
+// "En vivo ahora": PageView de tarjetas de partido (liga, EN VIVO, escudos y "vs"); go.play reproduce el canal al tocar.
 function liveNow(row) {
   // fallback balón: si el escudo no carga (URL muerta del portal) o no hay, dibuja ⚽ en vez de la imagen rota.
   const ballBox = { type: "Column", w: 48, h: 48, mainAxisAlignment: "center", crossAxisAlignment: "center", children: [t("⚽", "⚽", { style: "h3" })] };
   const logo = (u, alt) => ({ type: "Image", ...(String(u).startsWith("https://") ? { url: u } : {}), aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
   const teamCol = (crest, name) => ({ type: "Column", flex: 1, crossAxisAlignment: "center", gap: 8, children: [
     logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "caption" }) ] });
-  const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: "surfaceVariant",
+  const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12,
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
-    children: [{ type: "Column", padding: 12, gap: 8, children: [
+    children: [{ type: "Column", gap: 8, children: [
       { type: "Row", crossAxisAlignment: "center", gap: 8, children: [
         t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, flex: 1 }),
         { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary" } ] },
       { type: "Row", crossAxisAlignment: "center", gap: 4, children: [
-        teamCol(m.crestA, m.teamA), t(m.score || "vs", m.score || "vs", { style: m.score ? "h2" : "h4", bold: true, color: "primary" }), teamCol(m.crestB, m.teamB) ] },
+        teamCol(m.crestA, m.teamA), t("vs", "vs", { style: "caption", color: "muted" }), teamCol(m.crestB, m.teamB) ] },
     ] }] });
   return [heading("En vivo ahora", "Live now"),
-    { type: "PageView", key: "live-grid", viewportFraction: 0.85, padEnds: false, h: 200, children: row.items.slice(0, 12).map(card) }];
+    { type: "PageView", key: "live-grid", viewportFraction: 0.85, padEnds: false, h: 160, children: row.items.slice(0, 12).map(card) }];
 }
 
-// "Destacados": PageView de heroCard compactos (16:9 = poster 1920x1080), sin autoplay agresivo.
+// "Destacados": PageView de tarjetas 16:9 (~200dp) con franja inferior oscura (título, metadato y "Ver").
+// Card > Stack > Row > Column > Text = 5 niveles bajo PageView: lejos del tope de 10 de Kino.
 function featuredSection(featured) {
   if (!featured.length) return [];
-  const slides = featured.map((f) => ({
-    type: "heroCard", key: "hero-" + f.id, title: f.title, h: 200, image: f.backdrop,
-    text: [f.year, f.genre].filter(Boolean).join(" · ") + (f.score ? ` · ★ ${f.score.toFixed(1)}` : ""),
-    buttons: [{ type: "ElevatedButton", icon: "play", labelText: "Ver", labelTextEn: "Watch", onPressed: { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } } }],
-  }));
+  const strip = { left: 0, right: 0, bottom: 0, height: 64 };
+  const slides = featured.map((f) => {
+    const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
+    const meta = [f.year, f.genre].filter(Boolean).join(" · ") + (f.score ? ` · ★ ${f.score.toFixed(1)}` : "");
+    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, onTap: play, children: [{ type: "Stack", h: 200, children: [
+      ...(f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
+      { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
+      { type: "Row", crossAxisAlignment: "center", gap: 12, padding: { start: 16, end: 12 }, positioned: strip, children: [
+        { type: "Column", flex: 1, gap: 4, children: [t(f.title, f.title, { bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+        { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play } ] },
+    ] }] };
+  });
   return [heading("Destacados", "Featured"),
-    { type: "PageView", key: "featured", autoPlayMs: 8000, viewportFraction: 0.88, padEnds: false, h: 240, children: slides }];
+    { type: "PageView", key: "featured", autoPlayMs: 8000, viewportFraction: 0.88, padEnds: false, h: 200, children: slides }];
 }
 
-// Fila de tarjetas horizontales 16:9 (backdrop = poster del portal), como "Para ver hoy".
+// Primera fila de series: tarjetas 16:9 (backdrop = poster 1920x1080 del portal) con título + año, y "Ver más".
 function wideRow(r) {
   const items = r.items.filter((c) => c.backdrop || c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: "wide-" + c.id, flush: true, radius: "large", w: 240, onTap: goTitle(c), children: [
+  const card = (c) => ({ type: "Card", key: "wide-" + c.id, flush: true, radius: "large", background: SURFACE, w: 240, onTap: goTitle(c), children: [
     { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title },
     { type: "Column", padding: 8, gap: 4, children: [t(c.title, c.title, { bold: true, maxLines: 1 }),
-      t([c.year].filter(Boolean).join(""), [c.year].filter(Boolean).join(""), { style: "caption", color: "muted" })] },
+      ...(c.year ? [t(String(c.year), String(c.year), { style: "caption", color: "muted" })] : [])] },
   ] });
-  return [heading(r.title, r.titleEn || r.title),
+  return [{ type: "Row", key: "wide-head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
+      t(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1 }),
+      ...(r.ref ? [{ type: "TextButton", labelText: "Ver más", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : [])] },
     { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
 }
 
 function homePage(state, caps = []) {
-  const immersive = caps.includes("immersive");
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured = Array.isArray(state.featured) ? state.featured : [];
   const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
@@ -130,12 +142,12 @@ function homePage(state, caps = []) {
     if (live) children.push(...liveNow(live));
     children.push(...featuredSection(featured));
     const wideIdx = vod.findIndex((r) => r.items.some((i) => i.kind === "series") && r.items.some((i) => i.backdrop || i.poster));
-    vod.forEach((r, i) => children.push(...(i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : [titleRail(r, i === 0 ? "large" : "medium")])));
+    vod.forEach((r, i) => children.push(...(i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : [titleRail(r)])));
     children.push(...genreChips(rows));
   }
-  // sin Column intermedio: la tarjeta de partido (PageView>Card>Column>Row>Column>Image>fallback) ya roza los 10 niveles del tope de Kino
-  const body = { type: "SingleChildScrollView", gap: 16, padding: { bottom: 32 }, children };
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, title: brand, leading: immersive ? undefined : closeBtn, actions: [search, settings] }, body };
+  // sin Column intermedio (profundidad). UNA sola barra: mergeWithKinoBar exige `leading`, así que va siempre (con "immersive" en caps el leading se omitía y salían dos barras).
+  const body = { type: "SingleChildScrollView", gap: 12, padding: { bottom: 24 }, children };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, title: brand, leading: closeBtn, actions: [search, settings] }, body };
 }
 
 export function slimHome(rows) {
@@ -157,7 +169,7 @@ export function slimHome(rows) {
       img: (pick(r, "backdrop") || pick(r, "poster") || {})[pick(r, "backdrop") ? "backdrop" : "poster"] || "",
       items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
         ...(i.kind === "series" && i.backdrop ? { backdrop: i.backdrop } : {}),
-        ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league, score: i.score } : {}) })),
+        ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league } : {}) })),
     })),
   };
 }

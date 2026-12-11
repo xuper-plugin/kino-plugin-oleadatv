@@ -4404,7 +4404,6 @@ async function epgItems(sess, { fetchImpl } = {}) {
     if (crestA) teams.crestA = crestA;
     if (crestB) teams.crestB = crestB;
     if (g.matchName) teams.league = String(g.matchName);
-    if (g.score) teams.score = String(g.score);
     items.push({ id: code, title, ref: liveRef(code), ...art, ...teams });
   }
   return items;
@@ -4882,15 +4881,19 @@ function fmtPortalDay(s) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 var goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-var titleRail = (r, size) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: r.items, ref: r.ref, size });
+var posterItems = (items) => items.map(({ backdrop, ...i2 }) => i2);
+var titleRail = (r) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: posterItems(r.items), ref: r.ref, size: "small" });
 var heading = (es, en) => t(es, en, { style: "h4", bold: true, padding: { start: 16, end: 16 } });
-var pill = (key, label, labelEn, onTap, background = "surfaceVariant") => ({
+var SURFACE = "surface";
+var pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
   type: "Card",
   key,
   radius: "full",
   background,
+  ...variant ? { variant } : {},
   onTap,
-  children: [{ type: "Row", padding: { top: 8, bottom: 8, start: 16, end: 16 }, children: [t(label, labelEn, { bold: true, maxLines: 1 })] }]
+  padding: { top: 8, bottom: 8, start: 16, end: 16 },
+  children: [t(label, labelEn, { style: "label", maxLines: 1 })]
 });
 var WORLDS = [["3723", "Pel\xEDculas", "Movies"], ["3724", "Series", "Series"], ["3725", "Kids", "Kids"], ["71841", "Anime", "Anime"]];
 function worldChips(hasLive) {
@@ -4902,9 +4905,9 @@ function worldChips(hasLive) {
 }
 function genreChips(rows) {
   const chips = [
-    ...rows.filter((r) => !isLiveRow(r)).map((r) => pill("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
-    pill("genre-adult", "+18", "+18", "toAdult"),
-    pill("genre-filter", "Filtrar\u2026", "Filter\u2026", "toFilter")
+    ...rows.filter((r) => !isLiveRow(r)).map((r) => pill("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id }, SURFACE, "outlined")),
+    pill("genre-adult", "+18", "+18", "toAdult", SURFACE, "outlined"),
+    pill("genre-filter", "Filtrar\u2026", "Filter\u2026", "toFilter", SURFACE, "outlined")
   ];
   return [
     heading("Explorar por g\xE9nero", "Browse by genre"),
@@ -4923,58 +4926,65 @@ function liveNow2(row) {
     type: "Card",
     key: "live-" + m.id,
     radius: "large",
-    background: "surfaceVariant",
+    background: SURFACE,
+    padding: 12,
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
-    children: [{ type: "Column", padding: 12, gap: 8, children: [
+    children: [{ type: "Column", gap: 8, children: [
       { type: "Row", crossAxisAlignment: "center", gap: 8, children: [
         t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, flex: 1 }),
         { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary" }
       ] },
       { type: "Row", crossAxisAlignment: "center", gap: 4, children: [
         teamCol(m.crestA, m.teamA),
-        t(m.score || "vs", m.score || "vs", { style: m.score ? "h2" : "h4", bold: true, color: "primary" }),
+        t("vs", "vs", { style: "caption", color: "muted" }),
         teamCol(m.crestB, m.teamB)
       ] }
     ] }]
   });
   return [
     heading("En vivo ahora", "Live now"),
-    { type: "PageView", key: "live-grid", viewportFraction: 0.85, padEnds: false, h: 200, children: row.items.slice(0, 12).map(card) }
+    { type: "PageView", key: "live-grid", viewportFraction: 0.85, padEnds: false, h: 160, children: row.items.slice(0, 12).map(card) }
   ];
 }
 function featuredSection(featured2) {
   if (!featured2.length) return [];
-  const slides = featured2.map((f) => ({
-    type: "heroCard",
-    key: "hero-" + f.id,
-    title: f.title,
-    h: 200,
-    image: f.backdrop,
-    text: [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (f.score ? ` \xB7 \u2605 ${f.score.toFixed(1)}` : ""),
-    buttons: [{ type: "ElevatedButton", icon: "play", labelText: "Ver", labelTextEn: "Watch", onPressed: { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } } }]
-  }));
+  const strip = { left: 0, right: 0, bottom: 0, height: 64 };
+  const slides = featured2.map((f) => {
+    const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
+    const meta = [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (f.score ? ` \xB7 \u2605 ${f.score.toFixed(1)}` : "");
+    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, onTap: play, children: [{ type: "Stack", h: 200, children: [
+      ...f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
+      { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
+      { type: "Row", crossAxisAlignment: "center", gap: 12, padding: { start: 16, end: 12 }, positioned: strip, children: [
+        { type: "Column", flex: 1, gap: 4, children: [t(f.title, f.title, { bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+        { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play }
+      ] }
+    ] }] };
+  });
   return [
     heading("Destacados", "Featured"),
-    { type: "PageView", key: "featured", autoPlayMs: 8e3, viewportFraction: 0.88, padEnds: false, h: 240, children: slides }
+    { type: "PageView", key: "featured", autoPlayMs: 8e3, viewportFraction: 0.88, padEnds: false, h: 200, children: slides }
   ];
 }
 function wideRow(r) {
   const items = r.items.filter((c) => c.backdrop || c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: "wide-" + c.id, flush: true, radius: "large", w: 240, onTap: goTitle(c), children: [
+  const card = (c) => ({ type: "Card", key: "wide-" + c.id, flush: true, radius: "large", background: SURFACE, w: 240, onTap: goTitle(c), children: [
     { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title },
     { type: "Column", padding: 8, gap: 4, children: [
       t(c.title, c.title, { bold: true, maxLines: 1 }),
-      t([c.year].filter(Boolean).join(""), [c.year].filter(Boolean).join(""), { style: "caption", color: "muted" })
+      ...c.year ? [t(String(c.year), String(c.year), { style: "caption", color: "muted" })] : []
     ] }
   ] });
   return [
-    heading(r.title, r.titleEn || r.title),
+    { type: "Row", key: "wide-head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
+      t(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1 }),
+      ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
+    ] },
     { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }
   ];
 }
 function homePage(state, caps = []) {
-  const immersive = caps.includes("immersive");
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured2 = Array.isArray(state.featured) ? state.featured : [];
   const search3 = {
@@ -5004,11 +5014,11 @@ function homePage(state, caps = []) {
     if (live) children.push(...liveNow2(live));
     children.push(...featuredSection(featured2));
     const wideIdx = vod.findIndex((r) => r.items.some((i2) => i2.kind === "series") && r.items.some((i2) => i2.backdrop || i2.poster));
-    vod.forEach((r, i2) => children.push(...i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : [titleRail(r, i2 === 0 ? "large" : "medium")]));
+    vod.forEach((r, i2) => children.push(...i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : [titleRail(r)]));
     children.push(...genreChips(rows));
   }
-  const body = { type: "SingleChildScrollView", gap: 16, padding: { bottom: 32 }, children };
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, title: brand, leading: immersive ? void 0 : closeBtn, actions: [search3, settings] }, body };
+  const body = { type: "SingleChildScrollView", gap: 12, padding: { bottom: 24 }, children };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, title: brand, leading: closeBtn, actions: [search3, settings] }, body };
 }
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
@@ -5046,7 +5056,7 @@ function slimHome(rows) {
         poster: i2.poster,
         year: i2.year,
         ...i2.kind === "series" && i2.backdrop ? { backdrop: i2.backdrop } : {},
-        ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league, score: i2.score } : {}
+        ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league } : {}
       }))
     }))
   };

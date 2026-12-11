@@ -113,13 +113,14 @@ const has = (tree, t) => JSON.stringify(tree).includes(t);
 
 const fl = (tree) => JSON.parse(JSON.stringify(tree)).body.children;
 const liveRow = { id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", ref: "", items: [
-  { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png", league: "Liga X", score: "2-1" }] };
+  { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png", league: "Liga X" }] };
 const serie = (n) => ({ ...item(n), kind: "series", backdrop: "http://p/h" + n + ".jpg" });
 
 test("Home: cabecera compacta (logo + marca, buscar, ajustes), sin pastilla de días ni tarjeta de prueba", async () => {
   for (const caps of [[], ["immersive", "searchHere"]]) {
     const tree = await screen({ state: homeState(), route: { name: "main" }, caps, insets: { top: 37 } });
     assert.equal(tree.appBar.mergeWithKinoBar, true);
+    assert.ok(tree.appBar.leading, "mergeWithKinoBar exige leading (con immersive en caps también)");
     assert.ok(has(tree.appBar.title, "Oleada TV") && has(tree.appBar.title, "brandLogo"));
     assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search", "settings"]);
     assert.equal(has(tree, '"badge"'), false);
@@ -145,7 +146,11 @@ test("Home: orden = chips de mundos, en vivo, destacados, filas, géneros (+18 y
   // PageView de en vivo (0.85) y destacados (0.88), heroCard compacto
   const live = kids.find((n) => n.key === "live-grid"), feat = kids.find((n) => n.key === "featured");
   assert.equal(live.type, "PageView"); assert.equal(live.viewportFraction, 0.85);
-  assert.equal(feat.viewportFraction, 0.88); assert.equal(feat.children[0].type, "heroCard"); assert.equal(feat.children[0].h, 200);
+  assert.equal(feat.viewportFraction, 0.88); assert.equal(feat.children[0].type, "Card"); assert.equal(feat.children[0].h, 200);
+  assert.ok(has(feat.children[0], '"Ver"') && has(feat.children[0], "Peli 1"));
+  // sin gris neutro: ninguna tarjeta usa surfaceVariant; las filas de pósters van sin backdrop y en size small
+  assert.equal(has(kids, "surfaceVariant"), false);
+  assert.ok(kids.filter((n) => n.type === "titleRail").every((n) => n.size === "small" && n.items.every((i) => !("backdrop" in i))));
   assert.ok(feat.autoPlayMs >= 8000);
   // la primera fila de series va en tarjetas 16:9; las demás, titleRail
   assert.ok(order.includes("wide-S") && !order.includes("row-S"));
@@ -202,12 +207,12 @@ test("openGenre carga la categoría con browse real y la pinta paginada", async 
   assert.equal(await screenEvent({ name: "catMore", state: homeState({ catId: "B", catItems: [item(1)], catNext: null }) }), null); // sin next no pagina
 });
 
-test("fila en vivo: tarjetas con liga, EN VIVO, escudos, marcador y go.play (no titleRail)", async () => {
+test("fila en vivo: tarjetas con liga, EN VIVO, escudos, vs sin marcador y go.play (no titleRail)", async () => {
   const st = homeState({ home: [liveRow, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
   const kids = fl(await screen({ state: st, route: { name: "main" } }));
   const card = JSON.stringify(kids.find((n) => n.key === "live-grid").children[0]);
   assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/);
-  for (const x of ["Alfa", "Beta", "c/a.png", "c/b.png", "Liga X", "EN VIVO", "2-1"]) assert.ok(card.includes(x), x);
+  for (const x of ["Alfa", "Beta", "c/a.png", "c/b.png", "Liga X", "EN VIVO", "vs"]) assert.ok(card.includes(x), x);
   assert.equal(kids.some((n) => n.type === "titleRail" && n.key === "row-en-vivo-ahora"), false);
 });
 
@@ -217,7 +222,7 @@ test("slimHome: sin top10/picks; serie conserva backdrop y el partido, liga y ma
   assert.equal(r.top10, undefined); assert.equal(r.picks, undefined);
   assert.equal(r.home[0].items[0].backdrop, "http://p/h1.jpg");
   assert.equal(r.home[1].items[0].league, "Liga X");
-  assert.equal(r.home[1].items[0].score, "2-1");
+  assert.equal(r.home[1].items[0].score, undefined);
 });
 
 test("pwKofi y pwCafecito abren la URL", async () => {
