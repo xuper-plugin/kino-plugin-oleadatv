@@ -28,14 +28,11 @@ const T = {
 /** Pantalla de bienvenida (vista pura): celular y TV, todo con botones para el D-pad. */
 export function paywallView(ctx) {
   const tv = ctx && ctx.device === "tv";
-  const children = [
-    { type: "Image", key: "pwLogo", url: LOGO, aspect: "1:1", fit: "contain", h: 96, alt: "Oleada TV", altEn: "Oleada TV" },
-    { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
+  // TV: sin logo ni botones de Ko-fi/Cafecito (en la TV no se abren); el texto, "Ingresar" arriba (enfocado) y los QR para el celular
+  const tvKids = [
       { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", text: T.es.support, textEn: T.en.support },
       { type: "Text", key: "pwPitch", style: "p", textAlign: "center", text: T.es.pitch, textEn: T.en.pitch },
-      { type: "ElevatedButton", key: "pwKofi", labelText: T.es.kofi, labelTextEn: T.en.kofi, onPressed: "pwKofi" },
-      { type: "ElevatedButton", key: "pwCafecito", labelText: T.es.cafecito, labelTextEn: T.en.cafecito, onPressed: "pwCafecito" },
-      ...(tv ? [
+      { type: "ElevatedButton", key: "pwEnter", autofocus: true, labelText: T.es.enter, labelTextEn: T.en.enter, onPressed: "pwEnter" },
         { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", text: T.es.scan, textEn: T.en.scan },
         { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [
           { type: "Column", key: "pwQrK", crossAxisAlignment: "center", gap: 4, children: [
@@ -43,7 +40,15 @@ export function paywallView(ctx) {
             { type: "Text", key: "pwUrl", style: "caption", color: "muted", text: "Ko-fi" }] },
           { type: "Column", key: "pwQrC", crossAxisAlignment: "center", gap: 4, children: [
             { type: "QrImage", key: "pwQr2", value: CAFECITO, size: "medium" },
-            { type: "Text", key: "pwUrl2", style: "caption", color: "muted", text: "Cafecito" }] }] }] : []),
+            { type: "Text", key: "pwUrl2", style: "caption", color: "muted", text: "Cafecito" }] }] }
+  ];
+  const children = [
+    { type: "Image", key: "pwLogo", url: LOGO, aspect: "1:1", fit: "contain", h: 96, alt: "Oleada TV", altEn: "Oleada TV" },
+    { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
+      { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", text: T.es.support, textEn: T.en.support },
+      { type: "Text", key: "pwPitch", style: "p", textAlign: "center", text: T.es.pitch, textEn: T.en.pitch },
+      { type: "ElevatedButton", key: "pwKofi", labelText: T.es.kofi, labelTextEn: T.en.kofi, onPressed: "pwKofi" },
+      { type: "ElevatedButton", key: "pwCafecito", labelText: T.es.cafecito, labelTextEn: T.en.cafecito, onPressed: "pwCafecito" },
     ] }] },
     { type: "ElevatedButton", key: "pwEnter", autofocus: true, labelText: T.es.enter, labelTextEn: T.en.enter, onPressed: "pwEnter" },
     { type: "Text", key: "pwEnterHint", style: "caption", color: "muted", textAlign: "center", text: T.es.enterHint, textEn: T.en.enterHint },
@@ -51,5 +56,5 @@ export function paywallView(ctx) {
   return { type: "Scaffold",
     appBar: { type: "AppBar", title: "Oleada TV", titleEn: "Oleada TV", mergeWithKinoBar: true, dense: true,
       leading: { type: "IconButton", icon: "close", labelText: "Cerrar", labelTextEn: "Close", onPressed: { close: true } } },
-    body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children }] } };
+    body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children: tv ? tvKids : children }] } };
 }

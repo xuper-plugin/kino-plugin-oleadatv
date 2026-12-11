@@ -204,6 +204,10 @@ function homePage(state, caps = [], insets = {}) {
   return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search] }, body };
 }
 
+// el fondo de un título para la cabecera de TV (focusData), corto porque el estado de Kino tope 64 KB: de TMDB solo "/<id>.jpg"
+export const TMDB_BD = "https://image.tmdb.org/t/p/w780";
+const bdOf = (u) => (typeof u !== "string" ? undefined : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : undefined); // shortcut: un fondo que no es de TMDB y es largo no se guarda
+
 export function slimHome(rows) {
   const pick = (r, key) => r.items.find((i) => i[key]);
   const anyBackdrop = rows.some((r) => pick(r, "backdrop"));
@@ -223,6 +227,7 @@ export function slimHome(rows) {
       img: (pick(r, "backdrop") || pick(r, "poster") || {})[pick(r, "backdrop") ? "backdrop" : "poster"] || "",
       items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
         ...(i.kind === "series" && i.backdrop ? { backdrop: i.backdrop } : {}),
+        ...(bdOf(i.backdrop) ? { bd: bdOf(i.backdrop) } : {}), // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league } : {}) })),
     })),
   };

@@ -500,7 +500,7 @@ test("bienvenida: solo la primera vez; el tic carga el home mientras se ve; Ingr
   assert.equal(open.state.home, undefined); // el open no cargó el home
   let st = open.state;
   let tree = await screen({ state: st, device: "tv" });
-  assert.ok(has(tree, "pwEnter") && has(tree, "pwKofi"));
+  assert.ok(has(tree, "pwEnter") && !has(tree, "pwKofi") && !has(tree, "pwLogo") && has(tree, "pwQr")); // TV: Ingresar y QR, sin logo ni botones de pago
   assert.deepEqual(tree.every, { ms: 1200, event: "bgLoad" });
   // Ingresar ANTES de que termine: carga normal, el tic sigue
   st = { ...st, ...(await screenEvent({ name: "pwEnter", state: st })).state };

@@ -159,3 +159,22 @@ test("secMore: anexa la página siguiente sin repetir ids; corta en error o al a
   assert.deepEqual(err.state, { secDone: true });
   assert.equal(await screenEvent({ name: "secMore", state: { ...st, secDone: true } }), null);
 });
+
+test("TV: una película del inicio lleva su propio fondo en el focusData (slimHome guarda bd)", async () => {
+  const { slimHome } = await import("../src/screen.js");
+  const raw = [{ id: "R9", title: "Fila 9", ref: "g:R9", items: [{ ...item(900), backdrop: "https://img.test/bd900.jpg" }, ...range(901, 911).map((k) => item(k))] }];
+  const s = slimHome(raw);
+  assert.equal(s.home[0].items[0].bd, "https://img.test/bd900.jpg");
+  const tree = await tv(homeState({ home: [...rows(), ...s.home] }));
+  const card = nodes(tree).find((n) => n.type === "titleCard" && n.item.id === "C900");
+  assert.equal(card.focusData.backdrop, "https://img.test/bd900.jpg");
+  assert.equal(card.item.bd, undefined);
+});
+
+test("TV: el fondo de TMDB se guarda corto (/<id>.jpg); uno largo que no es de TMDB no se guarda", async () => {
+  const { slimHome } = await import("../src/screen.js");
+  const url = "https://image.tmdb.org/t/p/w780/abc123.jpg";
+  const s = slimHome([{ id: "t1", title: "T", ref: "x", items: [{ id: "A1", ref: "v:A1:1", title: "A", kind: "movie", poster: "https://p/a.jpg", backdrop: url }] }]);
+  assert.equal(s.home[0].items[0].bd, "/abc123.jpg");
+  assert.equal(slimHome([{ id: "t2", title: "T", ref: "x", items: [{ id: "A2", ref: "v:A2:1", title: "A", kind: "movie", backdrop: "https://x/" + "y".repeat(200) }] }]).home[0].items[0].bd, undefined);
+});

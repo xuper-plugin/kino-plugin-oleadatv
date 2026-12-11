@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.1";
+var PLUGIN_VERSION = "0.6.2";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6152,26 +6152,29 @@ var T = {
 };
 function paywallView(ctx) {
   const tv = ctx && ctx.device === "tv";
+  const tvKids = [
+    { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", text: T.es.support, textEn: T.en.support },
+    { type: "Text", key: "pwPitch", style: "p", textAlign: "center", text: T.es.pitch, textEn: T.en.pitch },
+    { type: "ElevatedButton", key: "pwEnter", autofocus: true, labelText: T.es.enter, labelTextEn: T.en.enter, onPressed: "pwEnter" },
+    { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", text: T.es.scan, textEn: T.en.scan },
+    { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [
+      { type: "Column", key: "pwQrK", crossAxisAlignment: "center", gap: 4, children: [
+        { type: "QrImage", key: "pwQr", value: KOFI, size: "medium" },
+        { type: "Text", key: "pwUrl", style: "caption", color: "muted", text: "Ko-fi" }
+      ] },
+      { type: "Column", key: "pwQrC", crossAxisAlignment: "center", gap: 4, children: [
+        { type: "QrImage", key: "pwQr2", value: CAFECITO, size: "medium" },
+        { type: "Text", key: "pwUrl2", style: "caption", color: "muted", text: "Cafecito" }
+      ] }
+    ] }
+  ];
   const children = [
     { type: "Image", key: "pwLogo", url: LOGO, aspect: "1:1", fit: "contain", h: 96, alt: "Oleada TV", altEn: "Oleada TV" },
     { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
       { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", text: T.es.support, textEn: T.en.support },
       { type: "Text", key: "pwPitch", style: "p", textAlign: "center", text: T.es.pitch, textEn: T.en.pitch },
       { type: "ElevatedButton", key: "pwKofi", labelText: T.es.kofi, labelTextEn: T.en.kofi, onPressed: "pwKofi" },
-      { type: "ElevatedButton", key: "pwCafecito", labelText: T.es.cafecito, labelTextEn: T.en.cafecito, onPressed: "pwCafecito" },
-      ...tv ? [
-        { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", text: T.es.scan, textEn: T.en.scan },
-        { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [
-          { type: "Column", key: "pwQrK", crossAxisAlignment: "center", gap: 4, children: [
-            { type: "QrImage", key: "pwQr", value: KOFI, size: "medium" },
-            { type: "Text", key: "pwUrl", style: "caption", color: "muted", text: "Ko-fi" }
-          ] },
-          { type: "Column", key: "pwQrC", crossAxisAlignment: "center", gap: 4, children: [
-            { type: "QrImage", key: "pwQr2", value: CAFECITO, size: "medium" },
-            { type: "Text", key: "pwUrl2", style: "caption", color: "muted", text: "Cafecito" }
-          ] }
-        ] }
-      ] : []
+      { type: "ElevatedButton", key: "pwCafecito", labelText: T.es.cafecito, labelTextEn: T.en.cafecito, onPressed: "pwCafecito" }
     ] }] },
     { type: "ElevatedButton", key: "pwEnter", autofocus: true, labelText: T.es.enter, labelTextEn: T.en.enter, onPressed: "pwEnter" },
     { type: "Text", key: "pwEnterHint", style: "caption", color: "muted", textAlign: "center", text: T.es.enterHint, textEn: T.en.enterHint }
@@ -6186,7 +6189,7 @@ function paywallView(ctx) {
       dense: true,
       leading: { type: "IconButton", icon: "close", labelText: "Cerrar", labelTextEn: "Close", onPressed: { close: true } }
     },
-    body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children }] }
+    body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children: tv ? tvKids : children }] }
   };
 }
 
@@ -6367,7 +6370,7 @@ function homeView(ctx, state, deps) {
   const backdropOf = new Map(featured2.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
   const focus = fd2 ? (card) => {
     const [es, en] = lineOf(card);
-    const bd = card.backdrop || backdropOf.get(card.id);
+    const bd = card.backdrop || (card.bd ? card.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card.bd : card.bd : "") || backdropOf.get(card.id);
     return { ...bd ? { backdrop: bd } : {}, title: card.title, titleEn: card.title, subtitle: es, subtitleEn: en, ref: card.ref, kind: card.kind, id: card.id };
   } : null;
   const live = rows.find(isLive);
@@ -6641,6 +6644,8 @@ function homePage(state, caps = [], insets = {}) {
   }
   return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search3] }, body };
 }
+var TMDB_BD = "https://image.tmdb.org/t/p/w780";
+var bdOf = (u) => typeof u !== "string" ? void 0 : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : void 0;
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
   const anyBackdrop = rows.some((r) => pick(r, "backdrop"));
@@ -6677,6 +6682,8 @@ function slimHome(rows) {
         poster: i2.poster,
         year: i2.year,
         ...i2.kind === "series" && i2.backdrop ? { backdrop: i2.backdrop } : {},
+        ...bdOf(i2.backdrop) ? { bd: bdOf(i2.backdrop) } : {},
+        // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league } : {}
       }))
     }))

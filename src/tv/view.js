@@ -96,7 +96,7 @@ function homeView(ctx, state, deps) {
   const backdropOf = new Map(featured.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
   const focus = fd ? (card) => {
     const [es, en] = lineOf(card);
-    const bd = card.backdrop || backdropOf.get(card.id);
+    const bd = card.backdrop || (card.bd ? (card.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card.bd : card.bd) : "") || backdropOf.get(card.id);
     return { ...(bd ? { backdrop: bd } : {}), title: card.title, titleEn: card.title, subtitle: es, subtitleEn: en, ref: card.ref, kind: card.kind, id: card.id };
   } : null;
 
