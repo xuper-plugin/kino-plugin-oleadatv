@@ -4,7 +4,8 @@
 // "live", sign_type "cfl") -> manifiesto HLS firmado. El Content-Auth lo refresca sign() en cada segmento (sign-o3.js).
 import { hasSession, withAuth } from "./auth.js";
 import { posterFrom, https } from "./catalog.js";
-import { call, callGet, PortalError } from "./portal.js";
+import { call, callGet, PortalError, lastDecode } from "./portal.js";
+import { nativeErr } from "./crypto.js";
 import { needConsts } from "./consts.js";
 import { decodeRef, liveRef } from "./refs.js";
 import { badgesFor } from "./teamLogos.js";
@@ -110,7 +111,9 @@ export async function resolve(ref, { fetchImpl } = {}) {
 // Partidos en juego (EPG): GET epg/v4/getNearestMatch; un canal por partido ("in", o "pre" si no hay ninguno en juego).
 async function epgItems(sess, { fetchImpl } = {}) {
   const q = "epg/v4/getNearestMatch?appId=" + needConsts().apk + "&pageSize=30&appLanguage=en";
+  const tc = Date.now();
   const list = (await callGet(sess, q, { fetchImpl })).data?.teamList;
+  const tcEnd = Date.now();
   const games = Array.isArray(list) ? list : [];
   const live = games.filter((g) => g && g.gameState === "in");
   const seen = new Set();
@@ -118,7 +121,9 @@ async function epgItems(sess, { fetchImpl } = {}) {
   const shown = live.length ? live : games.filter((g) => g && g.gameState === "pre");
   const names = shown.flatMap((g) => [g.team_a?.teamName, g.team_b?.teamName]).filter(Boolean);
   let bg = {};
+  const tb = Date.now();
   try { bg = badgesFor(names); } catch (_) {} // mapa+caché, sin red
+  const tbEnd = Date.now();
   for (const g of shown) {
     const ch = Array.isArray(g.channelInfoList) ? g.channelInfoList[0] : null;
     const code = String((ch && ch.channelCode) || "");
@@ -141,6 +146,8 @@ async function epgItems(sess, { fetchImpl } = {}) {
     if (g.matchName) teams.league = String(g.matchName);
     items.push({ id: code, title, ref: liveRef(code), ...art, ...teams });
   }
+  const d = lastDecode;
+  try { globalThis.kino.log(`epg: callGet ${tcEnd - tc} ms (fetch ${d.fetchMs} text ${d.textMs} descifrar[${d.path}] ${d.decMs} parse ${d.parseMs}; ${d.len}→${d.textLen} chars)${nativeErr.last ? " nativo falló: " + nativeErr.last : ""}; escudos ${tbEnd - tb} ms; tarjetas ${Date.now() - tbEnd} ms`); } catch (_) { /* sin log */ }
   return items;
 }
 

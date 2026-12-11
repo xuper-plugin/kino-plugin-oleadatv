@@ -3182,10 +3182,12 @@ function contentDecryptNative(blob, keyD, outputEncoding) {
     const k = bytesToHex3(keyD);
     const r = c.decrypt(AES, { key: k, keyEncoding: "hex", iv: k, ivEncoding: "hex", data: customToStd(blob), inputEncoding: "base64", outputEncoding });
     return typeof r === "string" ? r : null;
-  } catch (_) {
+  } catch (e) {
+    nativeErr.last = String(e && e.code || "") + " " + String(e && e.message || e).slice(0, 120);
     return null;
   }
 }
+var nativeErr = { last: "" };
 function contentEncrypt(plain, keyD) {
   const c = nativeFn("encrypt");
   if (c) {
@@ -3325,8 +3327,13 @@ function nativeText(txt, keyD) {
   }
   return contentDecryptNative(txt, keyD, "utf8");
 }
+var lastDecode = {};
 function decodeResponse(rawText, keyD, status = 0) {
   const txt = String(rawText == null ? "" : rawText).trim();
+  lastDecode.len = txt.length;
+  lastDecode.path = "plain";
+  lastDecode.decMs = 0;
+  lastDecode.parseMs = 0;
   try {
     const obj2 = JSON.parse(txt);
     if (obj2 && typeof obj2 === "object" && !Array.isArray(obj2)) return obj2;
@@ -3341,13 +3348,19 @@ function decodeResponse(rawText, keyD, status = 0) {
   }
   let obj;
   try {
+    const t0 = Date.now();
     let text2 = nativeText(txt, keyD);
+    lastDecode.path = text2 === null ? "js" : "native";
     if (text2 === null) {
       let pt = contentDecrypt(txt, keyD);
       if (pt[0] === 31 && pt[1] === 139) pt = gunzipSync(pt);
       text2 = utf8Decode(pt);
     }
+    const t1 = Date.now();
     obj = JSON.parse(text2);
+    lastDecode.decMs = t1 - t0;
+    lastDecode.parseMs = Date.now() - t1;
+    lastDecode.textLen = text2.length;
   } catch (e) {
     throw new PortalError("decode", "respuesta no descifrable: " + (e && e.name), "portal");
   }
@@ -3393,9 +3406,13 @@ async function callGet(sess, pathWithQuery, { fetchImpl } = {}) {
   for (const h of hostOrder()) {
     let ans;
     try {
+      const tf = Date.now();
       const res = await f("https://" + h + "/api/portalCore/" + pathWithQuery, { method: "GET", headers, cookies: false });
       const status = Number(res?.status) || 0;
+      const tt = Date.now();
       const text2 = typeof res?.text === "function" ? await res.text() : typeof res?.body === "string" ? res.body : "";
+      lastDecode.fetchMs = tt - tf;
+      lastDecode.textMs = Date.now() - tt;
       ans = decodeResponse(text2, sess.keyD, status);
     } catch (e) {
       if (!isTransport(e)) throw e;
@@ -3732,7 +3749,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.17";
+var PLUGIN_VERSION = "0.6.18";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5524,7 +5541,9 @@ async function resolve2(ref, { fetchImpl } = {}) {
 }
 async function epgItems(sess, { fetchImpl } = {}) {
   const q = "epg/v4/getNearestMatch?appId=" + needConsts().apk + "&pageSize=30&appLanguage=en";
+  const tc = Date.now();
   const list = (await callGet(sess, q, { fetchImpl })).data?.teamList;
+  const tcEnd = Date.now();
   const games = Array.isArray(list) ? list : [];
   const live = games.filter((g) => g && g.gameState === "in");
   const seen = /* @__PURE__ */ new Set();
@@ -5532,10 +5551,12 @@ async function epgItems(sess, { fetchImpl } = {}) {
   const shown = live.length ? live : games.filter((g) => g && g.gameState === "pre");
   const names = shown.flatMap((g) => [g.team_a?.teamName, g.team_b?.teamName]).filter(Boolean);
   let bg = {};
+  const tb = Date.now();
   try {
     bg = badgesFor(names);
   } catch (_) {
   }
+  const tbEnd = Date.now();
   for (const g of shown) {
     const ch = Array.isArray(g.channelInfoList) ? g.channelInfoList[0] : null;
     const code = String(ch && ch.channelCode || "");
@@ -5554,6 +5575,11 @@ async function epgItems(sess, { fetchImpl } = {}) {
     if (crestB) teams.crestB = crestB;
     if (g.matchName) teams.league = String(g.matchName);
     items.push({ id: code, title, ref: liveRef(code), ...art, ...teams });
+  }
+  const d = lastDecode;
+  try {
+    globalThis.kino.log(`epg: callGet ${tcEnd - tc} ms (fetch ${d.fetchMs} text ${d.textMs} descifrar[${d.path}] ${d.decMs} parse ${d.parseMs}; ${d.len}\u2192${d.textLen} chars)${nativeErr.last ? " nativo fall\xF3: " + nativeErr.last : ""}; escudos ${tbEnd - tb} ms; tarjetas ${Date.now() - tbEnd} ms`);
+  } catch (_) {
   }
   return items;
 }

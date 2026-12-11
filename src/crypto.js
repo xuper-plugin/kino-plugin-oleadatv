@@ -221,10 +221,12 @@ export function contentDecryptNative(blob, keyD, outputEncoding) {
     const k = bytesToHex(keyD);
     const r = c.decrypt(AES, { key: k, keyEncoding: "hex", iv: k, ivEncoding: "hex", data: customToStd(blob), inputEncoding: "base64", outputEncoding });
     return typeof r === "string" ? r : null;
-  } catch (_) {
+  } catch (e) {
+    nativeErr.last = String((e && e.code) || "") + " " + String((e && e.message) || e).slice(0, 120); // medición: por qué cayó a JS
     return null;
   }
 }
+export const nativeErr = { last: "" };
 
 export function contentEncrypt(plain, keyD) {
   const c = nativeFn("encrypt");

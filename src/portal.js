@@ -70,8 +70,11 @@ function nativeText(txt, keyD) {
   return contentDecryptNative(txt, keyD, "utf8");
 }
 
+// medición (temporal): cuánto tarda cada paso de la última respuesta del portal y por qué ruta se descifró
+export const lastDecode = {};
 export function decodeResponse(rawText, keyD, status = 0) {
   const txt = String(rawText == null ? "" : rawText).trim();
+  lastDecode.len = txt.length; lastDecode.path = "plain"; lastDecode.decMs = 0; lastDecode.parseMs = 0;
   try {
     const obj = JSON.parse(txt);
     if (obj && typeof obj === "object" && !Array.isArray(obj)) return obj;
@@ -87,13 +90,17 @@ export function decodeResponse(rawText, keyD, status = 0) {
   }
   let obj;
   try {
+    const t0 = Date.now();
     let text = nativeText(txt, keyD);
+    lastDecode.path = text === null ? "js" : "native";
     if (text === null) {
       let pt = contentDecrypt(txt, keyD);
       if (pt[0] === 0x1f && pt[1] === 0x8b) pt = gunzipSync(pt);
       text = utf8Decode(pt);
     }
+    const t1 = Date.now();
     obj = JSON.parse(text);
+    lastDecode.decMs = t1 - t0; lastDecode.parseMs = Date.now() - t1; lastDecode.textLen = text.length;
   } catch (e) {
     throw new PortalError("decode", "respuesta no descifrable: " + (e && e.name), "portal");
   }
@@ -142,9 +149,12 @@ export async function callGet(sess, pathWithQuery, { fetchImpl } = {}) {
   for (const h of hostOrder()) {
     let ans;
     try {
+      const tf = Date.now();
       const res = await f("https://" + h + "/api/portalCore/" + pathWithQuery, { method: "GET", headers, cookies: false });
       const status = Number(res?.status) || 0;
+      const tt = Date.now();
       const text = typeof res?.text === "function" ? await res.text() : typeof res?.body === "string" ? res.body : "";
+      lastDecode.fetchMs = tt - tf; lastDecode.textMs = Date.now() - tt;
       ans = decodeResponse(text, sess.keyD, status);
     } catch (e) {
       if (!isTransport(e)) throw e;
