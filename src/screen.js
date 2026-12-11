@@ -72,9 +72,12 @@ function worldChips(hasLive) {
   return { type: "SingleChildScrollView", key: "worlds", direction: "horizontal", gap: 8, padding: { start: 16, end: 16 }, children: chips };
 }
 
+// Un Row con wrap es una cuadrícula de 12 columnas en Kino: solo botones/badges/íconos conservan su ancho natural y saltan
+// de línea (ScreenTableViews.kt keepsNaturalWidth); una Card se reparte la línea y su texto desaparece. Por eso son botones.
+const genreBtn = (key, label, labelEn, onPressed) => ({ type: "Button", variant: "secondary", key, labelText: label, labelTextEn: labelEn, onPressed });
 function genreChips(rows) {
-  const chips = [...rows.filter((r) => !isLiveRow(r)).map((r) => pill("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id }, SURFACE, "outlined")),
-    pill("genre-adult", "+18", "+18", "toAdult", SURFACE, "outlined"), pill("genre-filter", "Filtrar…", "Filter…", "toFilter", SURFACE, "outlined")];
+  const chips = [...rows.filter((r) => !isLiveRow(r)).map((r) => genreBtn("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
+    genreBtn("genre-adult", "+18", "+18", "toAdult"), genreBtn("genre-filter", "Filtrar…", "Filter…", "toFilter")];
   return [heading("Explorar por género", "Browse by genre"),
     { type: "Row", key: "genres", wrap: true, gap: 8, padding: { start: 16, end: 16 }, children: chips }];
 }

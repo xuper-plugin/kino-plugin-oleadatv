@@ -186,9 +186,10 @@ test("Home: orden = chips de mundos, en vivo, destacados, filas, géneros (+18 y
   // géneros: sin la fila en vivo; +18 con el mismo flujo que antes (toAdult) y Filtrar…
   const g = kids.find((n) => n.key === "genres");
   assert.deepEqual(g.children.map((c) => c.key), ["genre-A", "genre-S", "genre-B", "genre-adult", "genre-filter"]);
-  assert.deepEqual(g.children[1].onTap, { event: "openGenre", arg: "S" });
-  assert.equal(g.children[3].onTap, "toAdult");
-  assert.equal(g.children[4].onTap, "toFilter");
+  assert.deepEqual(g.children[1].onPressed, { event: "openGenre", arg: "S" });
+  assert.ok(g.children.every((c) => c.type === "Button")); // botones: conservan su ancho en el wrap de Kino
+  assert.equal(g.children[3].onPressed, "toAdult");
+  assert.equal(g.children[4].onPressed, "toFilter");
   assert.equal(has(kids, "PINK"), false);
 });
 

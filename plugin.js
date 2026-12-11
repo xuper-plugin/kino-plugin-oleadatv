@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.4.4";
+var PLUGIN_VERSION = "0.4.5";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6236,11 +6236,12 @@ function worldChips(hasLive) {
   ];
   return { type: "SingleChildScrollView", key: "worlds", direction: "horizontal", gap: 8, padding: { start: 16, end: 16 }, children: chips };
 }
+var genreBtn = (key, label, labelEn, onPressed) => ({ type: "Button", variant: "secondary", key, labelText: label, labelTextEn: labelEn, onPressed });
 function genreChips(rows) {
   const chips = [
-    ...rows.filter((r) => !isLiveRow(r)).map((r) => pill("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id }, SURFACE, "outlined")),
-    pill("genre-adult", "+18", "+18", "toAdult", SURFACE, "outlined"),
-    pill("genre-filter", "Filtrar\u2026", "Filter\u2026", "toFilter", SURFACE, "outlined")
+    ...rows.filter((r) => !isLiveRow(r)).map((r) => genreBtn("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
+    genreBtn("genre-adult", "+18", "+18", "toAdult"),
+    genreBtn("genre-filter", "Filtrar\u2026", "Filter\u2026", "toFilter")
   ];
   return [
     heading("Explorar por g\xE9nero", "Browse by genre"),
