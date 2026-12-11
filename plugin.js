@@ -3624,7 +3624,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.14";
+var PLUGIN_VERSION = "0.6.15";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -7352,9 +7352,8 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
         }
         return done(out);
       }
-      const r = await refreshConsts();
+      const [r, m] = await Promise.all([refreshConsts(), mintOnOpen({ force: retry })]);
       if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...welcomed ? {} : { focus: "pwEnter" } };
-      const m = await mintOnOpen({ force: retry });
       return done(await load2(m.block, { snap: !retry }));
     }
     case "bgLoad": {

@@ -197,3 +197,15 @@ test("open pinta la fila En vivo guardada si tiene < 15 min; más vieja no", asy
   ans = await screenEvent({ name: "open", state: {} });
   assert.ok(!ans.state.home.some((r) => r.id === "en-vivo-ahora"));
 });
+
+test("primera vez, sin blob: la credencial (mint) arranca sin esperar al vault", async () => {
+  store.delete("oltv:consts");
+  vault = async () => { await sleep(60); return JSON.parse(BLOB); };
+  const f0 = globalThis.kino.fetch;
+  globalThis.kino.fetch = async (url, o) => { if (/xkplugins/.test(String(url))) { log.push("mint"); throw new Error("network"); } return f0(url, o); };
+  try {
+    const ans = await screenEvent({ name: "open", state: {} });
+    assert.ok(Array.isArray(ans.state.home) && ans.state.home.length > 0);
+    assert.ok(log.indexOf("mint") > -1 && log.indexOf("mint") < log.indexOf("vault:end"), log.join());
+  } finally { globalThis.kino.fetch = f0; }
+});

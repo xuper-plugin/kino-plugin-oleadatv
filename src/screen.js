@@ -770,9 +770,9 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
         if (failed(out) && rawBlob() !== before) { resetSession(); return done(await load(blk, { snap: !retry })); } // la carga usó constantes viejas: una vez con las nuevas
         return done(out);
       }
-      const r = await refreshConsts();
+      // primera vez: la clave del vault y el Bearer del backend a la vez (el mint no usa las constantes; ~2,3 s menos en el TV)
+      const [r, m] = await Promise.all([refreshConsts(), mintOnOpen({ force: retry })]);
       if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) };
-      const m = await mintOnOpen({ force: retry }); // Bearer del backend, listo aunque el modo sea directo
       // sin bienvenida aún: la bienvenida ya se ve (screenTree) mientras esto carga el home detrás, sin esperar un tic
       return done(await load(m.block, { snap: !retry }));
     }
