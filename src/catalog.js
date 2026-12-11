@@ -8,6 +8,7 @@ import { collapseSeasons, displaySeriesTitle } from "./titleClean.js";
 import { liveNow } from "./live.js";
 import { cachedArt } from "./artCache.js";
 import { makeTmdb, esTitle } from "./tmdb.js";
+import { fetchHomeCache, liveRow, readLiveCache } from "./homeCache.js";
 
 // Imagen TMDB ya conocida (cache, sin llamadas) encima de la del portal; lo no cacheado lo completa enrichArt en segundo plano.
 export function withCachedArt(items) {
@@ -230,6 +231,10 @@ async function section(columnCode, { fetchImpl } = {}) {
 
 /** Home con las filas curadas del portal (portada/películas/series); cae a géneros si vienen vacías. */
 export async function home({ fetchImpl } = {}) {
+  if (inRelay() || hasSession()) { // home pre-generado: cero portal; el live sale del cache de storage, sin red
+    const cached = await fetchHomeCache({ fetchImpl });
+    if (cached) { const lr = liveRow(readLiveCache()); return lr ? [lr, ...cached.rows] : cached.rows; }
+  }
   if (inRelay()) { const rows = await relayHome(); rows.forEach((r) => withCachedArt(r.items || [])); return rows; }
   if (!hasSession()) return [];
   const [secs, live] = await Promise.all([
@@ -253,9 +258,8 @@ export async function home({ fetchImpl } = {}) {
   }
   const vodRows = rows.length ? rows : await homeByGenres({ fetchImpl });
   // Fila "En vivo ahora" arriba: ítems kind:"live" que Kino reproduce por resolve(live:<code>) al tocar (sin ref: no hay "ver más").
-  const liveItems = (Array.isArray(live) ? live : []).map((i) => ({ ...i, kind: "live" })).slice(0, 15);
-  if (!liveItems.length) return vodRows;
-  return [{ id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", items: liveItems }, ...vodRows];
+  const lr = liveRow(live);
+  return lr ? [lr, ...vodRows] : vodRows;
 }
 
 /** Carrusel destacado real (máx 5) con fondo horizontal. [] sin sesión o ante falla. */

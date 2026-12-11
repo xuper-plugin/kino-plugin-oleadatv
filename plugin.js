@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.4.6";
+var PLUGIN_VERSION = "0.5.0";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5476,6 +5476,48 @@ function saveArt() {
   }
 }
 
+// src/homeCache.js
+var HOME_URL = "https://github.com/xuper-plugin/kino-plugin-telelatino/releases/download/home/home.json";
+var MAX_AGE_MS = 12 * 3600 * 1e3;
+var LIVE_KEY = "oltv:liveCache";
+var LIVE_MAX_AGE_MS = 3 * 3600 * 1e3;
+var okItem = (i2) => i2 && typeof i2.id === "string" && /^[0-9A-Fa-f]{32}$/.test(i2.id) && typeof i2.ref === "string" && i2.ref && typeof i2.title === "string" && i2.title;
+async function fetchHomeCache({ fetchImpl } = {}) {
+  try {
+    const f = fetchImpl || globalThis.kino?.fetch;
+    if (typeof f !== "function") return null;
+    const res = await f(HOME_URL, { method: "GET", cookies: false });
+    const st = Number(res?.status) || 0;
+    if (st && (st < 200 || st >= 300)) return null;
+    const j = JSON.parse(typeof res?.text === "function" ? await res.text() : String(res?.body || ""));
+    const at = Date.parse(j?.generatedAt);
+    if (j?.v !== 1 || !Array.isArray(j.rows) || !Number.isFinite(at) || Date.now() - at > MAX_AGE_MS) return null;
+    const rows = j.rows.filter((r) => r && typeof r.id === "string" && r.id && typeof r.title === "string" && Array.isArray(r.items)).map((r) => ({ ...r, title: rowNameEs(r.title), titleEn: r.titleEn || r.title, items: r.items.filter(okItem) })).filter((r) => r.items.length);
+    if (!rows.length) return null;
+    return { featured: (Array.isArray(j.featured) ? j.featured : []).filter(okItem).slice(0, 5), rows };
+  } catch (_) {
+    return null;
+  }
+}
+function liveRow(live) {
+  const items = (Array.isArray(live) ? live : []).map((i2) => ({ ...i2, kind: "live" })).slice(0, 15);
+  return items.length ? { id: "en-vivo-ahora", title: "\u26BD En vivo ahora", titleEn: "\u26BD Live now", items } : null;
+}
+function writeLiveCache(items) {
+  try {
+    globalThis.kino?.storage?.set?.(LIVE_KEY, JSON.stringify({ at: Date.now(), items }));
+  } catch (_) {
+  }
+}
+function readLiveCache() {
+  try {
+    const c = JSON.parse(globalThis.kino.storage.get(LIVE_KEY));
+    return Date.now() - c.at <= LIVE_MAX_AGE_MS && Array.isArray(c.items) ? c.items : [];
+  } catch (_) {
+    return [];
+  }
+}
+
 // src/catalog.js
 function withCachedArt(items) {
   for (const i2 of items) {
@@ -5682,6 +5724,13 @@ async function section(columnCode, { fetchImpl } = {}) {
   return Array.isArray(l) ? l : [];
 }
 async function home({ fetchImpl } = {}) {
+  if (inRelay() || hasSession()) {
+    const cached = await fetchHomeCache({ fetchImpl });
+    if (cached) {
+      const lr2 = liveRow(readLiveCache());
+      return lr2 ? [lr2, ...cached.rows] : cached.rows;
+    }
+  }
   if (inRelay()) {
     const rows2 = await relayHome();
     rows2.forEach((r) => withCachedArt(r.items || []));
@@ -5706,9 +5755,8 @@ async function home({ fetchImpl } = {}) {
     if (rows.length >= 12) break;
   }
   const vodRows = rows.length ? rows : await homeByGenres({ fetchImpl });
-  const liveItems = (Array.isArray(live) ? live : []).map((i2) => ({ ...i2, kind: "live" })).slice(0, 15);
-  if (!liveItems.length) return vodRows;
-  return [{ id: "en-vivo-ahora", title: "\u26BD En vivo ahora", titleEn: "\u26BD Live now", items: liveItems }, ...vodRows];
+  const lr = liveRow(live);
+  return lr ? [lr, ...vodRows] : vodRows;
 }
 async function featured({ fetchImpl } = {}) {
   if (!hasSession()) return [];
@@ -6417,8 +6465,13 @@ function orderRows(rows, prev) {
     return { ...r, items };
   });
 }
-async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = null) {
+async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = null, hc = null) {
   try {
+    if (hc) {
+      const rows2 = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
+      const s2 = slimHome(rows2);
+      return { ...s2, ...hc.featured.length ? { featured: hc.featured } : {}, homeError: null, fromCache: true };
+    }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
     const feat = feat0.map((i2) => ({ ...i2 }));
@@ -6427,9 +6480,9 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     if (enrich2) await enrichArt(rows, feat, void 0, deadline).catch(() => {
     });
     const s = slimHome(rows);
-    return { ...s, ...feat.length ? { featured: feat } : {}, homeError: null };
+    return { ...s, ...feat.length ? { featured: feat } : {}, homeError: null, fromCache: false };
   } catch (e) {
-    return { home: null, featured: null, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 };
+    return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 };
   }
 }
 function settingsPage(a) {
@@ -6666,7 +6719,8 @@ async function screenTree({ state, route, caps, insets, device }) {
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   const tree = homePage(state, Array.isArray(caps) ? caps : [], insets || {});
-  if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
+  if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
+  else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
   return tree;
 }
 var CONSTS_MSG = {
@@ -6699,18 +6753,19 @@ async function relayBlock(hint, homeStatus = 0) {
 async function load2(hint) {
   const deadline = Date.now() + 15e3;
   try {
-    const c = await connect();
+    const [c, hc] = await Promise.all([connect(), fetchHomeCache()]);
     if (c.relay) {
       const pre = await relayBlock(hint);
       if (pre) return { state: { ready: true, account: null, constsError: pre } };
-      const home4 = await loadHome(deadline, false);
+      const home4 = await loadHome(deadline, false, null, hc);
       const post = await relayBlock(hint, home4.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
-      return { state: { ready: true, account: { relay: true }, ...home4, enrichPending: Array.isArray(home4.home) && home4.home.length > 0 } };
+      return { state: { ready: true, account: { relay: true }, ...home4, enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
     }
     const sess = c.sess;
-    const home3 = await loadHome(deadline, false);
-    return { state: { ready: true, account: sess.meta, ...home3, enrichPending: Array.isArray(home3.home) && home3.home.length > 0 } };
+    const home3 = await loadHome(deadline, false, null, hc);
+    const ok = Array.isArray(home3.home) && home3.home.length > 0;
+    return { state: { ready: true, account: sess.meta, ...home3, enrichPending: ok && !home3.fromCache, livePending: ok && !!home3.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -6719,6 +6774,18 @@ async function enrichTick(state = {}) {
   const r = await loadHome(Date.now() + 15e3, true, state.home);
   if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: { enrichPending: false } };
   return { state: { ...r, enrichPending: false } };
+}
+async function liveTick(state = {}) {
+  const done = { livePending: false };
+  try {
+    const live = (await liveNow()).map((i2) => ({ ...i2, kind: "live" })).slice(0, 15);
+    writeLiveCache(live);
+    const row = liveRow(live);
+    if (!row || !Array.isArray(state.home)) return { state: done };
+    return { state: { ...done, home: [slimHome([row]).home[0], ...state.home.filter((r) => r.id !== row.id)] } };
+  } catch (_) {
+    return { state: done };
+  }
 }
 async function openFilter(state, columnId) {
   const filter = { ...NO_FILTER, columnId };
@@ -6751,6 +6818,8 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
       return { state: { welcomed: true } };
     case "enrich":
       return enrichTick(state);
+    case "liveLoad":
+      return liveTick(state);
     case "catEnrich": {
       if (!Array.isArray(state.catItems) || !state.catItems.length) return { state: { catEnrichPending: false } };
       const items = state.catItems.map((i2) => ({ ...i2 }));

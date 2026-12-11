@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.4.6",
+  "version": "0.5.0",
   "apiVersion": 30,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -38,7 +38,9 @@
     "r2.thesportsdb.com",
     "jcnmb.xvleszotu.com",
     "cnjvn.rtqoswgaf.com",
-    "x.xkplugins.site"
+    "x.xkplugins.site",
+    "github.com",
+    "*.githubusercontent.com"
   ],
   "streamHosts": "any",
   "settings": [
@@ -90,6 +92,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "725f1b47e22ad66765b6fe608fb015379247b2d1fa151b0dea9fe7e36a2b90f696110586dfc3c75587df855f330eb9487f7aaf14510e93ef67aadcf021b57a0b"
+    "value": "fe1df62b97559b70c8990c0a7479ef4bcf4c2a4ac77835afc54afec58079de6a2d01770d2318e4098e2ec8bf6ac2753f957ecc0895886c7fb2f24402ac488204"
   }
 }

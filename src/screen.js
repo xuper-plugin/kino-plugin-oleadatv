@@ -13,6 +13,8 @@ import { filterSections, filterFacets, filterResults, DEFAULT_SECTION } from "./
 import { adultCategories, adultTitles, adultSearch } from "./adult.js";
 import { KOFI, CAFECITO, paywallView, isWelcomed, markWelcomed } from "./paywall.js";
 import { refreshConsts } from "./consts.js";
+import { fetchHomeCache, liveRow, writeLiveCache } from "./homeCache.js";
+import { liveNow as fetchLive } from "./live.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
 
@@ -270,8 +272,14 @@ export function orderRows(rows, prev) {
   });
 }
 
-async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = null) {
+// `hc` = home pre-generado ya validado (fetchHomeCache): se pinta sin tocar el portal; sin él, el flujo de siempre.
+async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = null, hc = null) {
   try {
+    if (hc) {
+      const rows = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
+      const s = slimHome(rows);
+      return { ...s, ...(hc.featured.length ? { featured: hc.featured } : {}), homeError: null, fromCache: true };
+    }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
     const feat = feat0.map((i) => ({ ...i }));
@@ -280,9 +288,9 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = nul
     for (const f of feat) if (!f.score && scores.has(f.id)) f.score = scores.get(f.id);
     if (enrich) await enrichArt(rows, feat, undefined, deadline).catch(() => {});
     const s = slimHome(rows);
-    return { ...s, ...(feat.length ? { featured: feat } : {}), homeError: null };
+    return { ...s, ...(feat.length ? { featured: feat } : {}), homeError: null, fromCache: false };
   }
-  catch (e) { return { home: null, featured: null, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 }; }
+  catch (e) { return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 }; }
 }
 
 function settingsPage(a) {
@@ -480,7 +488,8 @@ async function screenTree({ state, route, caps, insets, device }) {
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   const tree = homePage(state, Array.isArray(caps) ? caps : [], insets || {});
-  if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
+  if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
+  else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   return tree;
 }
 
@@ -518,19 +527,20 @@ async function relayBlock(hint, homeStatus = 0) {
 async function load(hint) {
   const deadline = Date.now() + 15000; // reloj único desde el arranque: activación + carga + enriquecido, con margen bajo los 20s de Kino
   try {
-    const c = await connect();
+    const [c, hc] = await Promise.all([connect(), fetchHomeCache()]); // el JSON baja en paralelo a la activación; el home no espera al portal
     if (c.relay) { // modo alterno: catálogo por el backend (src/relay)
       const pre = await relayBlock(hint);
       if (pre) return { state: { ready: true, account: null, constsError: pre } };
-      const home = await loadHome(deadline, false);
+      const home = await loadHome(deadline, false, null, hc);
       const post = await relayBlock(hint, home.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
-      return { state: { ready: true, account: { relay: true }, ...home, enrichPending: Array.isArray(home.home) && home.home.length > 0 } };
+      return { state: { ready: true, account: { relay: true }, ...home, enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
     }
     const sess = c.sess;
     // Dibujo rápido: imágenes del portal, sin TMDB. El enriquecido TMDB corre después en el tic de fondo "enrich".
-    const home = await loadHome(deadline, false);
-    return { state: { ready: true, account: sess.meta, ...home, enrichPending: Array.isArray(home.home) && home.home.length > 0 } };
+    const home = await loadHome(deadline, false, null, hc);
+    const ok = Array.isArray(home.home) && home.home.length > 0;
+    return { state: { ready: true, account: sess.meta, ...home, enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -541,6 +551,18 @@ async function enrichTick(state = {}) {
   const r = await loadHome(Date.now() + 15000, true, state.home);
   if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: { enrichPending: false } };
   return { state: { ...r, enrichPending: false } };
+}
+
+// Tic de fondo (una vez): trae el live DESPUÉS del home, antepone la fila y la cachea en storage para el home() nativo.
+async function liveTick(state = {}) {
+  const done = { livePending: false };
+  try {
+    const live = (await fetchLive()).map((i) => ({ ...i, kind: "live" })).slice(0, 15);
+    writeLiveCache(live);
+    const row = liveRow(live);
+    if (!row || !Array.isArray(state.home)) return { state: done };
+    return { state: { ...done, home: [slimHome([row]).home[0], ...state.home.filter((r) => r.id !== row.id)] } };
+  } catch (_) { return { state: done }; }
 }
 
 // Abre "Filtrar" con la sección `columnId` preseleccionada (reusa secciones/facetas ya cargadas).
@@ -576,6 +598,8 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       return { state: { welcomed: true } };
     case "enrich":
       return enrichTick(state);
+    case "liveLoad":
+      return liveTick(state);
     case "catEnrich": {
       if (!Array.isArray(state.catItems) || !state.catItems.length) return { state: { catEnrichPending: false } };
       const items = state.catItems.map((i) => ({ ...i }));
