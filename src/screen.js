@@ -6,7 +6,7 @@ import { currentBearer, notMemberActive } from "./relay/api.js";
 import { kinoTooOld } from "./relay/kinoGate.js";
 import { home, featured, browse } from "./catalog.js";
 import { makeTmdb, esTitle } from "./tmdb.js";
-import { cachedArt, rememberArt, saveArt } from "./artCache.js";
+import { cachedArt, rememberArt, saveArt, cachedLogo, rememberLogo, saveLogos } from "./artCache.js";
 import { PortalError } from "./portal.js";
 import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE } from "./filters.js";
@@ -209,6 +209,9 @@ function homePage(state, caps = [], insets = {}) {
 export const TMDB_BD = "https://image.tmdb.org/t/p/w780";
 const bdOf = (u) => (typeof u !== "string" ? undefined : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : undefined); // shortcut: un fondo que no es de TMDB y es largo no se guarda
 
+// el logo del título para la cabecera de TV: solo la ruta TMDB ("/x.png"), de la cache de logos
+const lgOf = (i) => { const p = i.lg || cachedLogo(i.id); return i.kind !== "live" && typeof p === "string" && p ? { lg: p } : {}; };
+
 export function slimHome(rows) {
   const pick = (r, key) => r.items.find((i) => i[key]);
   const anyBackdrop = rows.some((r) => pick(r, "backdrop"));
@@ -218,7 +221,7 @@ export function slimHome(rows) {
     const i = r.items.find((x) => x[key] && !featured.some((f) => f.id === x.id));
     if (i && featured.length < 5) {
       featured.push({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, year: i.year, ...(i.score ? { score: i.score } : {}),
-        backdrop: anyBackdrop ? i.backdropLarge || i.backdrop : i.poster, genre: r.title });
+        backdrop: anyBackdrop ? i.backdropLarge || i.backdrop : i.poster, genre: r.title, ...lgOf(i) });
     }
   }
   return {
@@ -228,6 +231,7 @@ export function slimHome(rows) {
       img: (pick(r, "backdrop") || pick(r, "poster") || {})[pick(r, "backdrop") ? "backdrop" : "poster"] || "",
       items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
         ...(i.kind === "series" && i.backdrop ? { backdrop: i.backdrop } : {}),
+        ...lgOf(i),
         ...(bdOf(i.backdrop) ? { bd: bdOf(i.backdrop) } : {}), // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league } : {}) })),
     })),
@@ -286,6 +290,41 @@ async function enrichRound(state, key, p) {
   const round = (state[p + "Round"] || 0) + 1, more = left > 0 && round < ENRICH_ROUNDS;
   return { state: { [key]: fitList(state, key, items), [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
 }
+// Logos del título (TV con caps focusLogo): tic de fondo "logoEnrich", mismas rondas que enrichRound. Solo el home de la TV: los
+// destacados y las filas. El id de TMDB sale de la cache de arte (se busca si falta); lo ya cacheado se pinta sin consultas.
+export async function logoRound(state, tmdb = makeTmdb()) {
+  const p = "logoEnrich", home = state.home;
+  if (!Array.isArray(home) || !home.length) return { state: { [p + "Pending"]: false } };
+  if (state[p + "At"] && Date.now() - state[p + "At"] < TMDB_WINDOW_MS) return null;
+  const seen = new Set(), todo = [];
+  const add = (i) => { if (i && i.id && i.kind !== "live" && !seen.has(i.id)) { seen.add(i.id); if (cachedLogo(i.id) === undefined) todo.push(i); } };
+  (Array.isArray(state.featured) ? state.featured : []).forEach(add);
+  home.forEach((r) => add(r.items && r.items[0]));
+  home.forEach((r) => (r.items || []).forEach(add));
+  const deadline = Date.now() + 9000, cap = todo.slice(0, TMDB_PER_ROUND);
+  let answered = 0;
+  await Promise.all(cap.map(async (i) => {
+    try {
+      let id = (cachedArt(i.id) || {}).tmdbId;
+      if (!id) {
+        const a = await tmdb.artRaw({ title: i.title, year: i.year, kind: i.kind, imdb: i.ids && i.ids.imdb }, deadline);
+        if (a === undefined) return;
+        rememberArt(i.id, a);
+        id = a && a.tmdbId;
+      }
+      const l = id ? await tmdb.logo({ tmdbId: id, kind: i.kind }, deadline) : null;
+      if (l === undefined) return;
+      answered++; rememberLogo(i.id, l);
+    } catch (_) { /* se reintenta en la próxima ronda */ }
+  }));
+  if (answered) { saveLogos(); saveArt(); }
+  const paint = (i) => ({ ...i, ...lgOf(i) });
+  const round = (state[p + "Round"] || 0) + 1, left = cap.length - answered + (todo.length - cap.length), more = left > 0 && round < ENRICH_ROUNDS;
+  return { state: {
+    home: home.map((r) => ({ ...r, items: (r.items || []).map(paint) })),
+    ...(Array.isArray(state.featured) ? { featured: state.featured.map(paint) } : {}),
+    [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
+}
 const ENRICH_RESET = (p) => ({ [p + "Round"]: 0, [p + "At"]: 0 });
 
 
@@ -311,7 +350,7 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = nul
     if (hc) {
       const rows = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
       const s = slimHome(rows);
-      return { ...s, ...(hc.featured.length ? { featured: hc.featured } : {}), homeError: null, fromCache: true };
+      return { ...s, ...(hc.featured.length ? { featured: hc.featured.map((f) => ({ ...f, ...lgOf(f) })) } : {}), homeError: null, fromCache: true };
     }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
@@ -321,6 +360,7 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = nul
     for (const f of feat) if (!f.score && scores.has(f.id)) f.score = scores.get(f.id);
     if (enrich) await enrichArt(rows, feat, undefined, deadline).catch(() => {});
     const s = slimHome(rows);
+    feat.forEach((f) => Object.assign(f, lgOf(f)));
     return { ...s, ...(feat.length ? { featured: feat } : {}), homeError: null, fromCache: false };
   }
   catch (e) { return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 }; }
@@ -534,6 +574,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
   else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
+  else if (device === "tv" && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" }; // logos del título de fondo
   return tree;
 }
 
@@ -662,6 +703,8 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       return { state: { welcomed: true } };
     case "enrich":
       return enrichTick(state);
+    case "logoEnrich":
+      return logoRound(state);
     case "liveLoad":
       return liveTick(state);
     case "catEnrich":

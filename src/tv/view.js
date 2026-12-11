@@ -94,10 +94,12 @@ function homeView(ctx, state, deps) {
   const rows = state.home;
   const featured = Array.isArray(state.featured) ? state.featured : [];
   const backdropOf = new Map(featured.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
+  const fl = fd && c.focusLogo; // el logo del título (caps focusLogo): Kino lo pinta en el slot "logo" y oculta el texto del título mientras haya uno
+  const logoOf = (card) => (fl && card && typeof card.lg === "string" && card.lg.startsWith("/") ? "https://image.tmdb.org/t/p/w500" + card.lg : "");
   const focus = fd ? (card) => {
     const [es, en] = lineOf(card);
     const bd = card.backdrop || (card.bd ? (card.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card.bd : card.bd) : "") || backdropOf.get(card.id);
-    return { ...(bd ? { backdrop: bd } : {}), title: card.title, titleEn: card.title, subtitle: es, subtitleEn: en, ref: card.ref, kind: card.kind, id: card.id };
+    return { ...(bd ? { backdrop: bd } : {}), title: card.title, titleEn: card.title, subtitle: es, subtitleEn: en, ref: card.ref, kind: card.kind, id: card.id, ...(logoOf(card) ? { logo: logoOf(card) } : {}) };
   } : null;
 
   const live = rows.find(isLive);
@@ -115,10 +117,12 @@ function homeView(ctx, state, deps) {
     { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL },
     { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } },
   ];
+  const leadLogo = logoOf(lead) || (fl ? [...topItems, ...restRows.flatMap((r) => r.items)].map(logoOf).find(Boolean) || "" : "");
   const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
   const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
     { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
     ...(lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
+      ...(leadLogo ? [{ type: "Image", key: "tvLogoSlot", url: leadLogo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: lead.title, altEn: lead.title, focusSlot: "logo" }] : []),
       { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
       { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") },
     ] }] : []),

@@ -201,3 +201,60 @@ test("TV mundo: secMoreHint solo si quedan páginas (secDone falso), sin descart
   assert.ok(countNodes(r.tree) <= 600);
   assert.equal(byKey(await tv(st({ secDone: true })), "secMoreHint"), undefined);
 });
+
+const LOGO = ["immersive", "focusDetails", "searchHere", "focusLogo"];
+const withLg = () => { const s = homeState(); s.home = s.home.map((r) => (r.id === "R1" ? { ...r, items: r.items.map((i, n) => (n === 2 ? { ...i, lg: "/abc.png" } : i)) } : r)); return s; };
+
+test("TV focusLogo: el focusData trae el logo expandido y existe tvLogoSlot; sin la capacidad no hay nada", async () => {
+  const on = await tv(withLg(), LOGO);
+  const card = nodes(on).find((n) => n.type === "titleCard" && n.item.id === "C14");
+  assert.equal(card.focusData.logo, "https://image.tmdb.org/t/p/w500/abc.png");
+  assert.equal(card.item.lg, undefined);
+  const slot = byKey(on, "tvLogoSlot");
+  assert.equal(slot.focusSlot, "logo"); assert.equal(slot.url, "https://image.tmdb.org/t/p/w500/abc.png");
+  assert.deepEqual(check(on).dropped, []);
+  assert.deepEqual(on.every, { ms: 1200, event: "logoEnrich" });
+  const off = await tv(withLg());
+  assert.equal(byKey(off, "tvLogoSlot"), undefined);
+  assert.equal(nodes(off).filter((n) => n.focusData && n.focusData.logo).length, 0);
+  assert.equal(off.every, undefined);
+});
+
+test("logoEnrich: pinta lg, respeta la ventana de 10 s y se detiene al terminar las rondas", async () => {
+  const { logoRound } = await import("../src/screen.js");
+  const { resetArtCache, resetLogoCache } = await import("../src/artCache.js");
+  resetArtCache(); resetLogoCache();
+  const calls = [];
+  const tmdb = { artRaw: async ({ title }) => { calls.push(title); return { tmdbId: 7, poster: "p" }; }, logo: async () => "/zz.png" };
+  const st = homeState({ featured: [], home: rows(2) });
+  const r = (await logoRound(st, tmdb)).state;
+  assert.equal(calls.length, 8); // a lo sumo 8 títulos por ronda
+  assert.equal(r.logoEnrichPending, true); assert.equal(r.logoEnrichRound, 1);
+  assert.equal(r.home.flatMap((x) => x.items).filter((i) => i.lg === "/zz.png").length, 8);
+  assert.equal(await logoRound({ ...st, logoEnrichAt: Date.now() - 2000 }, tmdb), null); // dentro de la ventana
+  assert.ok(await logoRound({ ...st, logoEnrichAt: Date.now() - 11000 }, tmdb));
+  const last = (await logoRound({ ...st, logoEnrichRound: 5 }, tmdb)).state;
+  assert.equal(last.logoEnrichPending, false);
+  assert.ok(JSON.stringify(r).length < 60000);
+  resetArtCache(); resetLogoCache();
+});
+
+test("tmdb.logo: es > en > sin idioma, prefiere .png; null sin logos; undefined si TMDB no contesta", async () => {
+  const { makeTmdb } = await import("../src/tmdb.js");
+  const prev = globalThis.kino;
+  let body, path;
+  globalThis.kino = { ...prev, tmdb: async (p) => { path = p; if (body === "fail") throw new Error("x"); return body; } };
+  try {
+    const t = makeTmdb();
+    body = { logos: [{ file_path: "/n.png", iso_639_1: null }, { file_path: "/en.png", iso_639_1: "en" }, { file_path: "/es.svg", iso_639_1: "es" }, { file_path: "/es.png", iso_639_1: "es" }] };
+    assert.equal(await t.logo({ tmdbId: 5, kind: "series" }), "/es.png"); assert.equal(path, "/tv/5/images");
+    body = { logos: [{ file_path: "/n.png", iso_639_1: null }, { file_path: "/en.jpg", iso_639_1: "en" }] };
+    assert.equal(await t.logo({ tmdbId: 5, kind: "movie" }), "/en.jpg"); assert.equal(path, "/movie/5/images");
+    body = { logos: [{ file_path: "/n.png", iso_639_1: null }, { file_path: "/fr.png", iso_639_1: "fr" }] };
+    assert.equal(await t.logo({ tmdbId: 5, kind: "movie" }), "/n.png");
+    body = { logos: [{ file_path: "/fr.png", iso_639_1: "fr" }] };
+    assert.equal(await t.logo({ tmdbId: 5, kind: "movie" }), null);
+    body = "fail";
+    assert.equal(await t.logo({ tmdbId: 5, kind: "movie" }), undefined);
+  } finally { globalThis.kino = prev; }
+});

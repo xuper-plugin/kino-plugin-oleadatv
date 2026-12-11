@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.6";
+var PLUGIN_VERSION = "0.6.7";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -4805,7 +4805,7 @@ function makeTmdb({ now = () => Date.now() } = {}) {
     const tv = kind === "series";
     const pub = (r2) => {
       const a = artOf(r2);
-      return a.poster || a.backdrop ? { poster: a.poster, backdrop: a.backdrop, backdropLarge: a.backdropLarge, title: text(tv ? r2.name : r2.title).trim() } : null;
+      return a.poster || a.backdrop ? { tmdbId: a.tmdbId, poster: a.poster, backdrop: a.backdrop, backdropLarge: a.backdropLarge, title: text(tv ? r2.name : r2.title).trim() } : null;
     };
     if (typeof imdb === "string" && IMDB_ID.test(imdb)) {
       const body2 = await read(`/find/${imdb}`, { external_source: "imdb_id", language: TMDB_LANGUAGE }, deadline);
@@ -4823,8 +4823,20 @@ function makeTmdb({ now = () => Date.now() } = {}) {
     const r = tv ? pickRaw(body, title, "name", "original_name", !hasYear) : pickRaw(body, title, "title", "original_title", !hasYear);
     return r === null ? null : pub(r);
   }
+  async function logo({ tmdbId, kind } = {}, deadline) {
+    if (!Number.isInteger(tmdbId) || tmdbId <= 0) return null;
+    const body = await read(`/${kind === "series" ? "tv" : "movie"}/${tmdbId}/images`, { include_image_language: "es,en,null" }, deadline);
+    if (body === null) return void 0;
+    const list = (Array.isArray(body.logos) ? body.logos : []).filter((l) => isObj2(l) && typeof l.file_path === "string" && !blank(l.file_path));
+    for (const lang2 of ["es", "en", null]) {
+      const of = list.filter((l) => lang2 === null ? !l.iso_639_1 : l.iso_639_1 === lang2);
+      const pick = of.find((l) => /\.png$/i.test(l.file_path)) || of[0];
+      if (pick) return pick.file_path;
+    }
+    return null;
+  }
   const art = async (q, deadline) => await artRaw(q, deadline) ?? null;
-  return { art, artRaw, seriesByImdb, seriesByTitle, seriesSeasons, seasonEpisodes };
+  return { art, artRaw, logo, seriesByImdb, seriesByTitle, seriesSeasons, seasonEpisodes };
 }
 
 // src/vod.js
@@ -5461,17 +5473,46 @@ function cachedArt(id, now = Date.now()) {
   if (!e || !(now - e[0] < (e.length > 1 ? HIT_MS : MISS_MS))) return void 0;
   if (e.length < 2) return null;
   if (!e[1] && !e[2]) return void 0;
-  return { title: e[3] || "", poster: e[1] ? `${IMG2}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG2}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG2}/w1280${e[2]}` : "" };
+  return { title: e[3] || "", tmdbId: e[4] || 0, poster: e[1] ? `${IMG2}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG2}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG2}/w1280${e[2]}` : "" };
 }
 function rememberArt(id, a, now = Date.now()) {
   const m = load(), k = String(id);
   m.delete(k);
-  m.set(k, a ? [now, path(a.poster), path(a.backdrop || a.backdropLarge), String(a.title || "")] : [now]);
+  m.set(k, a ? [now, path(a.poster), path(a.backdrop || a.backdropLarge), String(a.title || ""), Number(a.tmdbId) || 0] : [now]);
   while (m.size > MAX) m.delete(m.keys().next().value);
 }
 function saveArt() {
   try {
     store3()?.set(KEY3, JSON.stringify(Object.fromEntries(load())));
+  } catch (_) {
+  }
+}
+var LKEY = "oltv:logo1";
+var LMAX = 800;
+var logos = null;
+var loadLogos = () => {
+  if (logos) return logos;
+  logos = /* @__PURE__ */ new Map();
+  try {
+    const o = JSON.parse(store3()?.get(LKEY) || "{}");
+    for (const [k, v] of Object.entries(o)) if (typeof v === "string") logos.set(k, v);
+  } catch (_) {
+  }
+  return logos;
+};
+function cachedLogo(id) {
+  const v = loadLogos().get(String(id));
+  return v === void 0 ? void 0 : v || null;
+}
+function rememberLogo(id, p) {
+  const m = loadLogos(), k = String(id);
+  m.delete(k);
+  m.set(k, typeof p === "string" ? p : "");
+  while (m.size > LMAX) m.delete(m.keys().next().value);
+}
+function saveLogos() {
+  try {
+    store3()?.set(LKEY, JSON.stringify(Object.fromEntries(loadLogos())));
   } catch (_) {
   }
 }
@@ -6232,6 +6273,7 @@ function capsOf(ctx) {
     immersive: list.includes("immersive"),
     focusDetails: list.includes("focusDetails"),
     searchHere: list.includes("searchHere"),
+    focusLogo: list.includes("focusLogo"),
     insets: { top: dp(i2.top), bottom: dp(i2.bottom), left: dp(i2.left), right: dp(i2.right) }
   };
 }
@@ -6370,10 +6412,12 @@ function homeView(ctx, state, deps) {
   const rows = state.home;
   const featured2 = Array.isArray(state.featured) ? state.featured : [];
   const backdropOf = new Map(featured2.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
+  const fl2 = fd2 && c.focusLogo;
+  const logoOf = (card) => fl2 && card && typeof card.lg === "string" && card.lg.startsWith("/") ? "https://image.tmdb.org/t/p/w500" + card.lg : "";
   const focus = fd2 ? (card) => {
     const [es, en] = lineOf(card);
     const bd = card.backdrop || (card.bd ? card.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card.bd : card.bd : "") || backdropOf.get(card.id);
-    return { ...bd ? { backdrop: bd } : {}, title: card.title, titleEn: card.title, subtitle: es, subtitleEn: en, ref: card.ref, kind: card.kind, id: card.id };
+    return { ...bd ? { backdrop: bd } : {}, title: card.title, titleEn: card.title, subtitle: es, subtitleEn: en, ref: card.ref, kind: card.kind, id: card.id, ...logoOf(card) ? { logo: logoOf(card) } : {} };
   } : null;
   const live = rows.find(isLive);
   const vod = rows.filter((r) => !isLive(r) && r.items.some((i2) => i2.poster || i2.backdrop));
@@ -6388,10 +6432,12 @@ function homeView(ctx, state, deps) {
     { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL },
     { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } }
   ];
+  const leadLogo = logoOf(lead) || (fl2 ? [...topItems, ...restRows.flatMap((r) => r.items)].map(logoOf).find(Boolean) || "" : "");
   const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
   const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side2, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
     { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
     ...lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
+      ...leadLogo ? [{ type: "Image", key: "tvLogoSlot", url: leadLogo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: lead.title, altEn: lead.title, focusSlot: "logo" }] : [],
       { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
       { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") }
     ] }] : []
@@ -6658,6 +6704,10 @@ function homePage(state, caps = [], insets = {}) {
 }
 var TMDB_BD = "https://image.tmdb.org/t/p/w780";
 var bdOf = (u) => typeof u !== "string" ? void 0 : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : void 0;
+var lgOf = (i2) => {
+  const p = i2.lg || cachedLogo(i2.id);
+  return i2.kind !== "live" && typeof p === "string" && p ? { lg: p } : {};
+};
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
   const anyBackdrop = rows.some((r) => pick(r, "backdrop"));
@@ -6674,7 +6724,8 @@ function slimHome(rows) {
         year: i2.year,
         ...i2.score ? { score: i2.score } : {},
         backdrop: anyBackdrop ? i2.backdropLarge || i2.backdrop : i2.poster,
-        genre: r.title
+        genre: r.title,
+        ...lgOf(i2)
       });
     }
   }
@@ -6694,6 +6745,7 @@ function slimHome(rows) {
         poster: i2.poster,
         year: i2.year,
         ...i2.kind === "series" && i2.backdrop ? { backdrop: i2.backdrop } : {},
+        ...lgOf(i2),
         ...bdOf(i2.backdrop) ? { bd: bdOf(i2.backdrop) } : {},
         // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league } : {}
@@ -6753,6 +6805,52 @@ async function enrichRound(state, key, p) {
   const round = (state[p + "Round"] || 0) + 1, more = left > 0 && round < ENRICH_ROUNDS;
   return { state: { [key]: fitList(state, key, items), [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
 }
+async function logoRound(state, tmdb = makeTmdb()) {
+  const p = "logoEnrich", home3 = state.home;
+  if (!Array.isArray(home3) || !home3.length) return { state: { [p + "Pending"]: false } };
+  if (state[p + "At"] && Date.now() - state[p + "At"] < TMDB_WINDOW_MS) return null;
+  const seen = /* @__PURE__ */ new Set(), todo = [];
+  const add = (i2) => {
+    if (i2 && i2.id && i2.kind !== "live" && !seen.has(i2.id)) {
+      seen.add(i2.id);
+      if (cachedLogo(i2.id) === void 0) todo.push(i2);
+    }
+  };
+  (Array.isArray(state.featured) ? state.featured : []).forEach(add);
+  home3.forEach((r) => add(r.items && r.items[0]));
+  home3.forEach((r) => (r.items || []).forEach(add));
+  const deadline = Date.now() + 9e3, cap = todo.slice(0, TMDB_PER_ROUND);
+  let answered = 0;
+  await Promise.all(cap.map(async (i2) => {
+    try {
+      let id = (cachedArt(i2.id) || {}).tmdbId;
+      if (!id) {
+        const a = await tmdb.artRaw({ title: i2.title, year: i2.year, kind: i2.kind, imdb: i2.ids && i2.ids.imdb }, deadline);
+        if (a === void 0) return;
+        rememberArt(i2.id, a);
+        id = a && a.tmdbId;
+      }
+      const l = id ? await tmdb.logo({ tmdbId: id, kind: i2.kind }, deadline) : null;
+      if (l === void 0) return;
+      answered++;
+      rememberLogo(i2.id, l);
+    } catch (_) {
+    }
+  }));
+  if (answered) {
+    saveLogos();
+    saveArt();
+  }
+  const paint2 = (i2) => ({ ...i2, ...lgOf(i2) });
+  const round = (state[p + "Round"] || 0) + 1, left = cap.length - answered + (todo.length - cap.length), more = left > 0 && round < ENRICH_ROUNDS;
+  return { state: {
+    home: home3.map((r) => ({ ...r, items: (r.items || []).map(paint2) })),
+    ...Array.isArray(state.featured) ? { featured: state.featured.map(paint2) } : {},
+    [p + "Pending"]: more,
+    [p + "Round"]: more ? round : 0,
+    [p + "At"]: more ? Date.now() : 0
+  } };
+}
 var ENRICH_RESET = (p) => ({ [p + "Round"]: 0, [p + "At"]: 0 });
 var rng = Math.random;
 function orderRows(rows, prev) {
@@ -6773,7 +6871,7 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     if (hc) {
       const rows2 = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
       const s2 = slimHome(rows2);
-      return { ...s2, ...hc.featured.length ? { featured: hc.featured } : {}, homeError: null, fromCache: true };
+      return { ...s2, ...hc.featured.length ? { featured: hc.featured.map((f) => ({ ...f, ...lgOf(f) })) } : {}, homeError: null, fromCache: true };
     }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
@@ -6783,6 +6881,7 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     if (enrich2) await enrichArt(rows, feat, void 0, deadline).catch(() => {
     });
     const s = slimHome(rows);
+    feat.forEach((f) => Object.assign(f, lgOf(f)));
     return { ...s, ...feat.length ? { featured: feat } : {}, homeError: null, fromCache: false };
   } catch (e) {
     return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 };
@@ -7033,6 +7132,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   if (tree.every) {
   } else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
+  else if (device === "tv" && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" };
   return tree;
 }
 var CONSTS_MSG = {
@@ -7151,6 +7251,8 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
       return { state: { welcomed: true } };
     case "enrich":
       return enrichTick(state);
+    case "logoEnrich":
+      return logoRound(state);
     case "liveLoad":
       return liveTick(state);
     case "catEnrich":
