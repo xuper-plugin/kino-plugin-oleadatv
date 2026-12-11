@@ -145,7 +145,6 @@ function homePage(state, caps = [], insets = {}) {
   const featured = Array.isArray(state.featured) ? state.featured : [];
   const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
     onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } } };
-  const settings = { type: "IconButton", icon: "settings", labelText: "Configuración", labelTextEn: "Settings", onPressed: "toSettings" };
   const immersive = caps.includes("immersive");
   const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
   const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
@@ -183,10 +182,10 @@ function homePage(state, caps = [], insets = {}) {
     body.padding = { bottom: SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 };
     const top = SPACING.find((v) => v >= (insets.top || 0) + 8) || 48;
     children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
-      { ...brand, flex: 1 }, round(search), round(settings), { type: "Column", w: 16, children: [] }] });
+      { ...brand, flex: 1 }, round(search), { type: "Column", w: 16, children: [] }] });
     return { type: "Scaffold", immersive: true, body };
   }
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search, settings] }, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search] }, body };
 }
 
 export function slimHome(rows) {

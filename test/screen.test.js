@@ -59,7 +59,7 @@ test("open activa el trial anónimo, carga las filas reales del portal y main di
   const tree = JSON.stringify(await screen({ state: ans.state, route: { name: "main" } }));
   assert.match(tree, /"poster-/);
   assert.doesNotMatch(tree, /titleRail/);
-  assert.match(tree, /toSettings/);
+  assert.doesNotMatch(tree, /toSettings/); // sin botón de ajustes en la cabecera
   // Configuración: sesión anónima y días de prueba (sin cuentas ni cerrar sesión)
   assert.deepEqual((await screenEvent({ name: "toSettings", state: ans.state })).route, { push: "settings" });
   const set = JSON.stringify(await screen({ state: ans.state, route: { name: "settings" } }));
@@ -131,12 +131,12 @@ test("Home: cabecera compacta (logo + marca, buscar, ajustes), sin pastilla de d
       assert.equal(tree.immersive, true); assert.equal(tree.appBar, undefined);
       const head = JSON.parse(JSON.stringify(tree)).body.children[0];
       assert.equal(head.key, "header"); assert.ok(head.padding.top >= 40); // insets.top 37 + 8 → 48
-      assert.ok(has(head, "Oleada TV") && has(head, "brandLogo") && has(head, '"search"') && has(head, '"settings"'));
+      assert.ok(has(head, "Oleada TV") && has(head, "brandLogo") && has(head, '"search"') && !has(head, '"settings"'));
     } else {
       assert.equal(tree.appBar.mergeWithKinoBar, true); assert.equal(tree.appBar.divider, false);
       assert.ok(tree.appBar.leading, "mergeWithKinoBar exige leading");
       assert.ok(has(tree.appBar.title, "Oleada TV") && has(tree.appBar.title, "brandLogo"));
-      assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search", "settings"]);
+      assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search"]);
     }
     assert.equal(has(tree, '"badge"'), false);
     assert.equal(has(tree, "días"), false);

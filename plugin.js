@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.4.3";
+var PLUGIN_VERSION = "0.4.4";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6321,7 +6321,6 @@ function homePage(state, caps = [], insets = {}) {
     labelTextEn: "Search",
     onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } }
   };
-  const settings = { type: "IconButton", icon: "settings", labelText: "Configuraci\xF3n", labelTextEn: "Settings", onPressed: "toSettings" };
   const immersive = caps.includes("immersive");
   const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
   const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t2("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
@@ -6358,12 +6357,11 @@ function homePage(state, caps = [], insets = {}) {
     children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
       { ...brand, flex: 1 },
       round(search3),
-      round(settings),
       { type: "Column", w: 16, children: [] }
     ] });
     return { type: "Scaffold", immersive: true, body };
   }
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search3, settings] }, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search3] }, body };
 }
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
