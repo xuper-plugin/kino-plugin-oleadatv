@@ -35,6 +35,7 @@ async function guard(fn) {
 
 export async function home() {
   beginCall();
+  await scr.prefetchHomeSnap(); // al instalar ("Preparando…"): deja el catálogo listo para la primera apertura
   const startedAt = Date.now();
   const rows = await guard(() => catalog.home());
   try { Promise.resolve(afterHome(startedAt)).catch(() => {}); } catch (_) { /* nunca falla el Home */ }
