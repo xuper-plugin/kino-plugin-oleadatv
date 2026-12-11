@@ -6030,10 +6030,22 @@ function fmtPortalDay(s) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 var goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-var posterItems = (items) => items.map(({ backdrop, ...i2 }) => i2);
-var titleRail = (r) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: posterItems(r.items), ref: r.ref, size: "small" });
+var sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
+  t2(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1, maxLines: 1 }),
+  ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
+] });
+function posterRow(r) {
+  const items = r.items.filter((c) => c.poster);
+  if (!items.length) return [];
+  const card = (c) => ({ type: "Card", key: "poster-" + c.id, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
+    { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", alt: c.title, altEn: c.title }
+  ] });
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+}
+var section2 = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
 var heading = (es, en) => t2(es, en, { style: "h4", bold: true, padding: { start: 16, end: 16 } });
 var SURFACE = "surface";
+var SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
 var pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
   type: "Card",
   key,
@@ -6065,11 +6077,11 @@ function genreChips(rows) {
 }
 var isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 function liveNow2(row) {
-  const ballBox = { type: "Column", w: 48, h: 48, mainAxisAlignment: "center", crossAxisAlignment: "center", children: [t2("\u26BD", "\u26BD", { style: "h3" })] };
+  const ballBox = t2("\u26BD", "\u26BD", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...String(u).startsWith("https://") ? { url: u } : {}, aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
   const teamCol = (crest, name) => ({ type: "Column", flex: 1, crossAxisAlignment: "center", gap: 8, children: [
     logo(crest, name),
-    t2(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "caption" })
+    t2(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" })
   ] });
   const card = (m) => ({
     type: "Card",
@@ -6091,8 +6103,11 @@ function liveNow2(row) {
     ] }]
   });
   return [
-    heading("En vivo ahora", "Live now"),
-    { type: "PageView", key: "live-grid", viewportFraction: 0.85, padEnds: false, h: 160, children: row.items.slice(0, 12).map(card) }
+    { type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
+      t2("En vivo ahora", "Live now", { style: "h4", bold: true, flex: 1 }),
+      { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }
+    ] },
+    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 12).map(card) }
   ];
 }
 function featuredSection(featured2) {
@@ -6102,38 +6117,32 @@ function featuredSection(featured2) {
     const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
     const meta = [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (f.score ? ` \xB7 \u2605 ${f.score.toFixed(1)}` : "");
     return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, onTap: play, children: [{ type: "Stack", h: 200, children: [
-      ...f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
+      ...f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
       { type: "Row", crossAxisAlignment: "center", gap: 12, padding: { start: 16, end: 12 }, positioned: strip, children: [
-        { type: "Column", flex: 1, gap: 4, children: [t2(f.title, f.title, { bold: true, maxLines: 1 }), t2(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+        { type: "Column", flex: 1, gap: 4, children: [t2(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t2(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
         { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play }
       ] }
     ] }] };
   });
   return [
     heading("Destacados", "Featured"),
-    { type: "PageView", key: "featured", autoPlayMs: 8e3, viewportFraction: 0.88, padEnds: false, h: 200, children: slides }
+    { type: "PageView", key: "featured", autoPlayMs: 8e3, viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 200, children: slides }
   ];
 }
 function wideRow(r) {
   const items = r.items.filter((c) => c.backdrop || c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: "wide-" + c.id, flush: true, radius: "large", background: SURFACE, w: 240, onTap: goTitle(c), children: [
-    { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title },
-    { type: "Column", padding: 8, gap: 4, children: [
-      t2(c.title, c.title, { bold: true, maxLines: 1 }),
-      ...c.year ? [t2(String(c.year), String(c.year), { style: "caption", color: "muted" })] : []
-    ] }
-  ] });
-  return [
-    { type: "Row", key: "wide-head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t2(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1 }),
-      ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
+  const card = (c) => ({ type: "Column", key: "wide-" + c.id, w: 240, gap: 8, children: [
+    { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
+      { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }
     ] },
-    { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }
-  ];
+    t2(c.title, c.title, { bold: true, maxLines: 1 }),
+    ...c.year ? [t2(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : []
+  ] });
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
 }
-function homePage(state, caps = []) {
+function homePage(state, caps = [], insets = {}) {
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured2 = Array.isArray(state.featured) ? state.featured : [];
   const search3 = {
@@ -6144,10 +6153,10 @@ function homePage(state, caps = []) {
     onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } }
   };
   const settings = { type: "IconButton", icon: "settings", labelText: "Configuraci\xF3n", labelTextEn: "Settings", onPressed: "toSettings" };
-  const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [
-    { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "", altEn: "" },
-    t2("Oleada TV", "Oleada TV", { style: "h4", bold: true })
-  ] };
+  const immersive = caps.includes("immersive");
+  const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
+  const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t2("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
+  const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
   const children = [];
   if (state.homeError) {
     children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el cat\xE1logo", titleEn: "Could not load the catalog", text: state.homeError });
@@ -6160,14 +6169,25 @@ function homePage(state, caps = []) {
     const live = rows.find(isLiveRow);
     const vod = rows.filter((r) => !isLiveRow(r));
     children.push(worldChips(!!live));
-    if (live) children.push(...liveNow2(live));
-    children.push(...featuredSection(featured2));
+    if (live) children.push(...section2("live", liveNow2(live)));
+    children.push(...section2("featured", featuredSection(featured2)));
     const wideIdx = vod.findIndex((r) => r.items.some((i2) => i2.kind === "series") && r.items.some((i2) => i2.backdrop || i2.poster));
-    vod.forEach((r, i2) => children.push(...i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : [titleRail(r)]));
-    children.push(...genreChips(rows));
+    vod.forEach((r, i2) => children.push(...section2("r-" + r.id, i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r))));
+    children.push(...section2("genres", genreChips(rows)));
   }
-  const body = { type: "SingleChildScrollView", gap: 12, padding: { bottom: 24 }, children };
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, title: brand, leading: closeBtn, actions: [search3, settings] }, body };
+  const body = { type: "SingleChildScrollView", gap: 24, padding: { bottom: 24 }, children };
+  if (immersive) {
+    body.padding = { bottom: SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 };
+    const top = SPACING.find((v) => v >= (insets.top || 0) + 8) || 48;
+    children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
+      { ...brand, flex: 1 },
+      round(search3),
+      round(settings),
+      { type: "Column", w: 16, children: [] }
+    ] });
+    return { type: "Scaffold", immersive: true, body };
+  }
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search3, settings] }, body };
 }
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
@@ -6469,7 +6489,7 @@ async function screen({ state, route, caps, insets }) {
     ]);
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
-  const tree = homePage(state, Array.isArray(caps) ? caps : []);
+  const tree = homePage(state, Array.isArray(caps) ? caps : [], insets || {});
   if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
   return tree;
 }

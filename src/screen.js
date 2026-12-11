@@ -38,12 +38,25 @@ function fmtPortalDay(s) {
 // ── Home helpers ──
 
 const goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-// Kino pinta la carátula horizontal si el ítem trae backdrop: la fila de pósters lo quita para que salga el vertical 2:3.
-const posterItems = (items) => items.map(({ backdrop, ...i }) => i);
-const titleRail = (r) => ({ type: "titleRail", key: "row-" + r.id, title: r.title, titleEn: r.titleEn || r.title, items: posterItems(r.items), ref: r.ref, size: "small" });
+// Cabecera de sección: título a la izquierda, "Ver más" (primary) a la derecha si hay ref.
+const sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
+  t(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1, maxLines: 1 }),
+  ...(r.ref ? [{ type: "TextButton", labelText: "Ver más", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : [])] });
+// titleRail ignora la forma pedida (usa la preferencia de la persona): la fila de pósters 2:3 se dibuja a mano.
+// 120 = escala de tamaños de Kino más cercana a 112; el alto lo da aspect 2:3 (180).
+function posterRow(r) {
+  const items = r.items.filter((c) => c.poster);
+  if (!items.length) return [];
+  const card = (c) => ({ type: "Card", key: "poster-" + c.id, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
+    { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", alt: c.title, altEn: c.title }] });
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+}
+// Sección = Column con gap 12 entre cabecera y contenido (el gap 24 entre secciones lo pone el scroll).
+const section = (key, kids) => (kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : []);
 const heading = (es, en) => t(es, en, { style: "h4", bold: true, padding: { start: 16, end: 16 } });
 // Rol "surface" = azul marino del tema (surfaceVariant es el gris neutro de Kino).
 const SURFACE = "surface";
+const SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
 
 // Píldora compacta enfocable (~36dp): una acción distinta por píldora (Chips es una sola elección con un único onChanged).
 const pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({ type: "Card", key, radius: "full", background, ...(variant ? { variant } : {}), onTap,
@@ -69,10 +82,10 @@ const isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.
 // "En vivo ahora": PageView de tarjetas de partido (liga, EN VIVO, escudos y "vs"); go.play reproduce el canal al tocar.
 function liveNow(row) {
   // fallback balón: si el escudo no carga (URL muerta del portal) o no hay, dibuja ⚽ en vez de la imagen rota.
-  const ballBox = { type: "Column", w: 48, h: 48, mainAxisAlignment: "center", crossAxisAlignment: "center", children: [t("⚽", "⚽", { style: "h3" })] };
+  const ballBox = t("⚽", "⚽", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...(String(u).startsWith("https://") ? { url: u } : {}), aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
   const teamCol = (crest, name) => ({ type: "Column", flex: 1, crossAxisAlignment: "center", gap: 8, children: [
-    logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "caption" }) ] });
+    logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" }) ] });
   const card = (m) => ({ type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12,
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
     children: [{ type: "Column", gap: 8, children: [
@@ -82,8 +95,10 @@ function liveNow(row) {
       { type: "Row", crossAxisAlignment: "center", gap: 4, children: [
         teamCol(m.crestA, m.teamA), t("vs", "vs", { style: "caption", color: "muted" }), teamCol(m.crestB, m.teamB) ] },
     ] }] });
-  return [heading("En vivo ahora", "Live now"),
-    { type: "PageView", key: "live-grid", viewportFraction: 0.85, padEnds: false, h: 160, children: row.items.slice(0, 12).map(card) }];
+  return [{ type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
+      t("En vivo ahora", "Live now", { style: "h4", bold: true, flex: 1 }),
+      { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }] },
+    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 12).map(card) }];
 }
 
 // "Destacados": PageView de tarjetas 16:9 (~200dp) con franja inferior oscura (título, metadato y "Ver").
@@ -95,40 +110,40 @@ function featuredSection(featured) {
     const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
     const meta = [f.year, f.genre].filter(Boolean).join(" · ") + (f.score ? ` · ★ ${f.score.toFixed(1)}` : "");
     return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, onTap: play, children: [{ type: "Stack", h: 200, children: [
-      ...(f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
+      ...(f.backdrop ? [{ type: "Image", url: f.backdrop, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
       { type: "Row", crossAxisAlignment: "center", gap: 12, padding: { start: 16, end: 12 }, positioned: strip, children: [
-        { type: "Column", flex: 1, gap: 4, children: [t(f.title, f.title, { bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+        { type: "Column", flex: 1, gap: 4, children: [t(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
         { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play } ] },
     ] }] };
   });
   return [heading("Destacados", "Featured"),
-    { type: "PageView", key: "featured", autoPlayMs: 8000, viewportFraction: 0.88, padEnds: false, h: 200, children: slides }];
+    { type: "PageView", key: "featured", autoPlayMs: 8000, viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 200, children: slides }];
 }
 
 // Primera fila de series: tarjetas 16:9 (backdrop = poster 1920x1080 del portal) con título + año, y "Ver más".
 function wideRow(r) {
   const items = r.items.filter((c) => c.backdrop || c.poster);
   if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: "wide-" + c.id, flush: true, radius: "large", background: SURFACE, w: 240, onTap: goTitle(c), children: [
-    { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title },
-    { type: "Column", padding: 8, gap: 4, children: [t(c.title, c.title, { bold: true, maxLines: 1 }),
-      ...(c.year ? [t(String(c.year), String(c.year), { style: "caption", color: "muted" })] : [])] },
-  ] });
-  return [{ type: "Row", key: "wide-head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t(r.title, r.titleEn || r.title, { style: "h4", bold: true, flex: 1 }),
-      ...(r.ref ? [{ type: "TextButton", labelText: "Ver más", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : [])] },
-    { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
+  const card = (c) => ({ type: "Column", key: "wide-" + c.id, w: 240, gap: 8, children: [
+    { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
+      { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }] },
+    t(c.title, c.title, { bold: true, maxLines: 1 }),
+    ...(c.year ? [t(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : [])] });
+  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.map(card) }];
 }
 
-function homePage(state, caps = []) {
+function homePage(state, caps = [], insets = {}) {
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured = Array.isArray(state.featured) ? state.featured : [];
   const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
     onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } } };
   const settings = { type: "IconButton", icon: "settings", labelText: "Configuración", labelTextEn: "Settings", onPressed: "toSettings" };
-  const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [
-    { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "", altEn: "" }, t("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
+  const immersive = caps.includes("immersive");
+  const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
+  const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
+  // Botón redondo en surface (como el mockup); el IconButton va dentro para conservar etiqueta y foco.
+  const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
 
   const children = [];
   if (state.homeError) {
@@ -142,15 +157,23 @@ function homePage(state, caps = []) {
     const live = rows.find(isLiveRow);
     const vod = rows.filter((r) => !isLiveRow(r));
     children.push(worldChips(!!live));
-    if (live) children.push(...liveNow(live));
-    children.push(...featuredSection(featured));
+    if (live) children.push(...section("live", liveNow(live)));
+    children.push(...section("featured", featuredSection(featured)));
     const wideIdx = vod.findIndex((r) => r.items.some((i) => i.kind === "series") && r.items.some((i) => i.backdrop || i.poster));
-    vod.forEach((r, i) => children.push(...(i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : [titleRail(r)])));
-    children.push(...genreChips(rows));
+    vod.forEach((r, i) => children.push(...section("r-" + r.id, i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r))));
+    children.push(...section("genres", genreChips(rows)));
   }
-  // sin Column intermedio (profundidad). UNA sola barra: mergeWithKinoBar exige `leading`, así que va siempre (con "immersive" en caps el leading se omitía y salían dos barras).
-  const body = { type: "SingleChildScrollView", gap: 12, padding: { bottom: 24 }, children };
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, title: brand, leading: closeBtn, actions: [search, settings] }, body };
+  // Con "immersive" Kino no dibuja barra (ni fondo ni divisor): cabecera propia con el mismo fondo que la página; Kino pone su Close flotante arriba a la derecha (hueco ~56dp).
+  // Sin "immersive" queda la barra fusionada (leading obligatorio), sin divisor.
+  const body = { type: "SingleChildScrollView", gap: 24, padding: { bottom: 24 }, children };
+  if (immersive) {
+    body.padding = { bottom: SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 };
+    const top = SPACING.find((v) => v >= (insets.top || 0) + 8) || 48;
+    children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
+      { ...brand, flex: 1 }, round(search), round(settings), { type: "Column", w: 16, children: [] }] });
+    return { type: "Scaffold", immersive: true, body };
+  }
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search, settings] }, body };
 }
 
 export function slimHome(rows) {
@@ -391,7 +414,7 @@ export async function screen({ state, route, caps, insets }) {
     ]);
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
-  const tree = homePage(state, Array.isArray(caps) ? caps : []);
+  const tree = homePage(state, Array.isArray(caps) ? caps : [], insets || {});
   if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   return tree;
 }

@@ -55,7 +55,8 @@ test("open activa el trial anónimo, carga las filas reales del portal y main di
   assert.equal(ans.state.homeError, null);
   assert.deepEqual(ans.state.home.map((r) => r.title), ["2026 Películas", "Telenovelas"]);
   const tree = JSON.stringify(await screen({ state: ans.state, route: { name: "main" } }));
-  assert.match(tree, /titleRail/);
+  assert.match(tree, /"poster-/);
+  assert.doesNotMatch(tree, /titleRail/);
   assert.match(tree, /toSettings/);
   // Configuración: sesión anónima y días de prueba (sin cuentas ni cerrar sesión)
   assert.deepEqual((await screenEvent({ name: "toSettings", state: ans.state })).route, { push: "settings" });
@@ -111,7 +112,8 @@ const homeState = (extra) => ({
 });
 const has = (tree, t) => JSON.stringify(tree).includes(t);
 
-const fl = (tree) => JSON.parse(JSON.stringify(tree)).body.children;
+// aplana las secciones ("sec-*": Column con gap 12) para leer sus hijos por clave
+const fl = (tree) => JSON.parse(JSON.stringify(tree)).body.children.flatMap((n) => (String(n.key).startsWith("sec-") ? n.children : [n]));
 const liveRow = { id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", ref: "", items: [
   { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png", league: "Liga X" }] };
 const serie = (n) => ({ ...item(n), kind: "series", backdrop: "http://p/h" + n + ".jpg" });
@@ -119,10 +121,17 @@ const serie = (n) => ({ ...item(n), kind: "series", backdrop: "http://p/h" + n +
 test("Home: cabecera compacta (logo + marca, buscar, ajustes), sin pastilla de días ni tarjeta de prueba", async () => {
   for (const caps of [[], ["immersive", "searchHere"]]) {
     const tree = await screen({ state: homeState(), route: { name: "main" }, caps, insets: { top: 37 } });
-    assert.equal(tree.appBar.mergeWithKinoBar, true);
-    assert.ok(tree.appBar.leading, "mergeWithKinoBar exige leading (con immersive en caps también)");
-    assert.ok(has(tree.appBar.title, "Oleada TV") && has(tree.appBar.title, "brandLogo"));
-    assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search", "settings"]);
+    if (caps.includes("immersive")) { // sin barra de Kino: cabecera propia con logo, marca y botones redondos
+      assert.equal(tree.immersive, true); assert.equal(tree.appBar, undefined);
+      const head = JSON.parse(JSON.stringify(tree)).body.children[0];
+      assert.equal(head.key, "header"); assert.ok(head.padding.top >= 40); // insets.top 37 + 8 → 48
+      assert.ok(has(head, "Oleada TV") && has(head, "brandLogo") && has(head, '"search"') && has(head, '"settings"'));
+    } else {
+      assert.equal(tree.appBar.mergeWithKinoBar, true); assert.equal(tree.appBar.divider, false);
+      assert.ok(tree.appBar.leading, "mergeWithKinoBar exige leading");
+      assert.ok(has(tree.appBar.title, "Oleada TV") && has(tree.appBar.title, "brandLogo"));
+      assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search", "settings"]);
+    }
     assert.equal(has(tree, '"badge"'), false);
     assert.equal(has(tree, "días"), false);
     assert.equal(has(tree, "TU PRUEBA GRATIS"), false);
@@ -143,19 +152,21 @@ test("Home: orden = chips de mundos, en vivo, destacados, filas, géneros (+18 y
   assert.equal(order[order.length - 1], "genres"); // el inicio termina en "Explorar por género"
   assert.deepEqual(kids[0].children.map((c) => c.key), ["world-live", "world-3723", "world-3724", "world-3725", "world-71841"]);
   assert.deepEqual(kids[0].children.map((c) => c.onTap.arg), ["live", "3723", "3724", "3725", "71841"]);
-  // PageView de en vivo (0.85) y destacados (0.88), heroCard compacto
+  // PageView de en vivo (0.82), heroCard compacto
   const live = kids.find((n) => n.key === "live-grid"), feat = kids.find((n) => n.key === "featured");
-  assert.equal(live.type, "PageView"); assert.equal(live.viewportFraction, 0.85);
-  assert.equal(feat.viewportFraction, 0.88); assert.equal(feat.children[0].type, "Card"); assert.equal(feat.children[0].h, 200);
+  assert.equal(live.type, "PageView"); assert.equal(live.viewportFraction, 0.82);
+  assert.equal(feat.viewportFraction, 0.82); assert.equal(feat.children[0].type, "Card"); assert.equal(feat.children[0].h, 200);
   assert.ok(has(feat.children[0], '"Ver"') && has(feat.children[0], "Peli 1"));
   // sin gris neutro: ninguna tarjeta usa surfaceVariant; las filas de pósters van sin backdrop y en size small
   assert.equal(has(kids, "surfaceVariant"), false);
-  assert.ok(kids.filter((n) => n.type === "titleRail").every((n) => n.size === "small" && n.items.every((i) => !("backdrop" in i))));
+  assert.equal(has(kids, "titleRail"), false);
+  const posters = kids.find((n) => n.key === "row-A").children;
+  assert.ok(posters.length && posters.every((c) => c.children[0].aspect === "2:3" && c.children[0].fit === "cover" && c.w === 120 && c.onTap.go.title));
   assert.ok(feat.autoPlayMs >= 8000);
-  // la primera fila de series va en tarjetas 16:9; las demás, titleRail
+  // la primera fila de series va en tarjetas 16:9; las demás, pósters 2:3 propios
   assert.ok(order.includes("wide-S") && !order.includes("row-S"));
   assert.ok(has(kids.find((n) => n.key === "wide-S"), '"aspect":"16:9"'));
-  assert.deepEqual(kids.filter((n) => n.type === "titleRail").map((n) => n.key), ["row-A", "row-B"]);
+  assert.ok(order.includes("row-A") && order.includes("row-B"));
   // géneros: sin la fila en vivo; +18 con el mismo flujo que antes (toAdult) y Filtrar…
   const g = kids.find((n) => n.key === "genres");
   assert.deepEqual(g.children.map((c) => c.key), ["genre-A", "genre-S", "genre-B", "genre-adult", "genre-filter"]);
@@ -213,7 +224,7 @@ test("fila en vivo: tarjetas con liga, EN VIVO, escudos, vs sin marcador y go.pl
   const card = JSON.stringify(kids.find((n) => n.key === "live-grid").children[0]);
   assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/);
   for (const x of ["Alfa", "Beta", "c/a.png", "c/b.png", "Liga X", "EN VIVO", "vs"]) assert.ok(card.includes(x), x);
-  assert.equal(kids.some((n) => n.type === "titleRail" && n.key === "row-en-vivo-ahora"), false);
+  assert.equal(kids.some((n) => n.key === "row-en-vivo-ahora"), false);
 });
 
 test("slimHome: sin top10/picks; serie conserva backdrop y el partido, liga y marcador", async () => {
