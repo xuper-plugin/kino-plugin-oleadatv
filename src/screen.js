@@ -12,7 +12,7 @@ import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE } from "./filters.js";
 import { adultCategories, adultTitles, adultSearch } from "./adult.js";
 import { KOFI, CAFECITO, paywallView, isWelcomed, markWelcomed } from "./paywall.js";
-import { refreshConsts, hasConsts } from "./consts.js";
+import { refreshConsts, hasConsts, constsFresh } from "./consts.js";
 import { fetchHomeCache, liveRow, writeLiveCache } from "./homeCache.js";
 import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
@@ -735,7 +735,9 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
         const before = rawBlob();
         let blk;
         const loading = mintOnOpen({ force: retry }).then((m) => { blk = m.block; return load(blk, { snap: !retry }); });
-        const [, out] = await Promise.all([refreshConsts(), loading]);
+        const skipVault = !retry && constsFresh(); // renovadas hace < 24 h: ni se pide el vault
+        const [, out] = await Promise.all([skipVault ? null : refreshConsts(), loading]);
+        if (failed(out) && skipVault) await refreshConsts(); // falló con las guardadas: ahora sí, por si cambiaron
         if (failed(out) && rawBlob() !== before) { resetSession(); return done(await load(blk, { snap: !retry })); } // la carga usó constantes viejas: una vez con las nuevas
         return done(out);
       }

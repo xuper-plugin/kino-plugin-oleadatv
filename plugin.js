@@ -2958,6 +2958,15 @@ function consts() {
   }
 }
 var hasConsts = () => consts() != null;
+var AT_KEY = KEY + ":at";
+var CONSTS_FRESH_MS = 24 * 3600 * 1e3;
+function constsFresh() {
+  try {
+    return hasConsts() && Date.now() - Number(globalThis.kino.storage.get(AT_KEY) || 0) < CONSTS_FRESH_MS;
+  } catch (_) {
+    return false;
+  }
+}
 function needConsts() {
   const c = consts();
   if (c) return c;
@@ -2978,6 +2987,10 @@ async function refreshConsts() {
       else k.storage.remove(KEY);
       _memo = null;
       throw Object.assign(new Error("no descifra"), { code: "unavailable" });
+    }
+    try {
+      k.storage.set(AT_KEY, String(Date.now()));
+    } catch (_) {
     }
     return { ok: true };
   } catch (e) {
@@ -3611,7 +3624,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.10";
+var PLUGIN_VERSION = "0.6.11";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -7290,7 +7303,9 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
           blk = m2.block;
           return load2(blk, { snap: !retry });
         });
-        const [, out] = await Promise.all([refreshConsts(), loading]);
+        const skipVault = !retry && constsFresh();
+        const [, out] = await Promise.all([skipVault ? null : refreshConsts(), loading]);
+        if (failed(out) && skipVault) await refreshConsts();
         if (failed(out) && rawBlob() !== before) {
           resetSession();
           return done(await load2(blk, { snap: !retry }));
