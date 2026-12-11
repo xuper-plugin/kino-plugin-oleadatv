@@ -5,6 +5,6 @@ export const PORTAL_HOST_SPARE = "koexy.78j1e2zk.com";
 // (kino.config.get("email") / get("password")); no se embeben cuentas.
 // El resto de constantes del protocolo (salt, cripto, device, firma) viven en el vault de Kino: ver consts.js.
 
-// El prefijo magispro_ es del backend compartido (igual que el portal hermano), no un error.
+// Códigos de sección tal como los espera el portal.
 export const VOD_SECTIONS = ["magispro_Recommend", "magispro_moviestv", "magispro_seriestv", "magispro_kids", "magispro_animetv"];
 export const FEATURED_CODES = ["magispro_Recommend01"];

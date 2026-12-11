@@ -1,6 +1,6 @@
 # kino-plugin-oleadatv
 
-Plugin de Kino para Oleada TV (portal MagisPro): peliculas, series y TV en vivo. Entra con un toque con una sesion anonima de prueba gratis (v3/snToken, v8/active, v2/getFree); no pide cuenta. Seccion +18 detras del control parental.
+Plugin de Kino para Oleada TV: peliculas, series y TV en vivo. Entra con un toque con una sesion anonima de prueba gratis (v3/snToken, v8/active, v2/getFree); no pide cuenta. Seccion +18 detras del control parental.
 
 Exports que Kino invoca: `home`, `search`, `browse`, `details`, `episodes`, `resolve`, `liveCategories`, `liveChannels`, `sign`, `screen`, `panel`. Los errores del portal se mapean a `kino.error` (`auth_required` / `unavailable`).
 

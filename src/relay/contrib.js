@@ -1,4 +1,4 @@
-// Aporte de trial MagisPro: port de Xuper src/seedContrib.js (SOLO la parte "trial": maybeContributeTrial + afterHome).
+// Aporte de trial del portal: port de Xuper src/seedContrib.js (SOLO la parte "trial": maybeContributeTrial + afterHome).
 // Excluido (masnew): maybeContribute / postSeed / mintAnonymous / portalReady. afterHome aquí solo intenta el trial
 // (en Xuper intenta antes la semilla masnew y, si no la intentó, el trial).
 import { contribTrial } from "./api.js";

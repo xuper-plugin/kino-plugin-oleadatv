@@ -26,7 +26,7 @@ const PAGE_SIZE = 25;
 // El portal sirve las imágenes como http://; Kino solo carga https (el mismo host responde por https). Las subimos a https.
 export const https = (u) => (typeof u === "string" && u.startsWith("http://") ? "https://" + u.slice(7) : (u || ""));
 
-// MagisPro manda posterList[{fileUrl, fileType, size}] con los nombres CRUZADOS: poster=1920x1080 (horizontal), banner=430x740 y icon=262x370 (verticales).
+// El portal manda posterList[{fileUrl, fileType, size}] con los nombres CRUZADOS: poster=1920x1080 (horizontal), banner=430x740 y icon=262x370 (verticales).
 const byType = (list, t) => Array.isArray(list) && list.find((p) => p && p.fileType === t && p.fileUrl);
 
 // Carátula VERTICAL 2:3: icon, luego banner, y solo al final cualquier otra (poster incluido).
