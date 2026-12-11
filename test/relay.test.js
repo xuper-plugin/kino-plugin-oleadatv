@@ -10,6 +10,8 @@ import { relayMode, setRelayMode, MODE_KEY, RETRY_MS } from "../src/relay/mode.j
 import { connect, resetSession, shouldRelay, inRelay } from "../src/auth.js";
 import { PortalError } from "../src/portal.js";
 import { relayHome, relaySearch } from "../src/relay/catalog.js";
+import { PLUGIN_VERSION } from "../src/relay/config.js";
+import { readFileSync } from "node:fs";
 import { beginCall } from "../src/relay/flight.js";
 
 const BACK = "https://x.xkplugins.site";
@@ -63,7 +65,8 @@ test("mint: challenge → identity → /session con pluginId oleadatv y cabecera
   assert.equal(backend[1].body.pluginId, "oleadatv");
   assert.deepEqual(Object.keys(backend[1].body).sort(), ["author", "challenge", "codeHash", "deviceKey", "pluginId", "signature", "token"]);
   assert.equal(backend[1].headers["Content-Type"], "application/json");
-  assert.equal(backend[1].headers["X-Plugin-Version"], "0.3.0");
+  assert.equal(backend[1].headers["X-Plugin-Version"], PLUGIN_VERSION);
+  assert.equal(PLUGIN_VERSION, JSON.parse(readFileSync(new URL("../kino-plugin.json", import.meta.url), "utf8")).version, "relay/config.js PLUGIN_VERSION debe seguir al manifest");
   assert.equal(backend[1].headers["X-Kino-Version"], "1.0.0");
   assert.equal(backend[1].cookies, false);
   assert.equal(map.get("oltv:relay:bearer"), "BEARER1");
