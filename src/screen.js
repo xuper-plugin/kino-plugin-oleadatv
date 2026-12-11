@@ -12,7 +12,7 @@ import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE } from "./filters.js";
 import { adultCategories, adultTitles, adultSearch } from "./adult.js";
 import { KOFI, CAFECITO, paywallView, isWelcomed, markWelcomed } from "./paywall.js";
-import { refreshConsts } from "./consts.js";
+import { refreshConsts, hasConsts } from "./consts.js";
 import { fetchHomeCache, liveRow, writeLiveCache } from "./homeCache.js";
 import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
@@ -557,7 +557,9 @@ async function screenTree({ state, route, caps, insets, device }) {
     if (row) return page(bar(head[0], head[1], backBtn), // fallback: sin ref (fila en vivo) o datos viejos
       [{ type: "titleGrid", key: "cat-" + row.id, items: row.items, columns: 3 }]);
   }
-  if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device }); // una sola vez; los errores salen tras "Ingresar"
+  if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device, busy: !state.ready || !!state.bgLoad }); // Ingresar "ocupado" (spinner de Kino, sin pulsar) hasta que el home esté listo // una sola vez; los errores salen tras "Ingresar"
+  // primera vez: la bienvenida desde el primer cuadro (no espera la clave ni la credencial del "open", ~4 s en el TV)
+  if (!state.ready && state.welcomed === undefined && !isWelcomed() && (!route || route.name === "main")) return paywallView({ device, busy: true });
   if (state.constsError) return constsPage(state.constsError);
   if (!state.ready) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   if (state.loadError) {
@@ -573,6 +575,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone }) : phone();
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
   else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
+  else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   else if (device === "tv" && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" }; // logos del título de fondo
   return tree;
@@ -609,23 +612,47 @@ async function relayBlock(hint, homeStatus = 0) {
   return "";
 }
 
-async function load(hint) {
+// Snapshot del home ya armado (salida de slimHome) en kino.storage: el open lo usa siempre, sin bajar ni armar el catálogo;
+// con >= 2 h (el generador refresca cada 2 h) deja homeRefreshPending y el tic "homeRefresh" lo renueva de fondo.
+const HOME_SNAP_KEY = "homeSnap", HOME_SNAP_TTL_MS = 2 * 3600 * 1000, HOME_SNAP_MAX = 80 * 1024; // tope total del storage del plugin: 256 KB
+function readHomeSnap() {
+  try {
+    const raw = globalThis.kino.storage.get(HOME_SNAP_KEY);
+    const s = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return s.v === 1 && Number.isFinite(s.at) && Array.isArray(s.home) && s.home.length && Array.isArray(s.featured) ? s : null;
+  } catch (_) { return null; }
+}
+function writeHomeSnap(h) {
+  try {
+    if (!Array.isArray(h.home) || !h.home.length) return;
+    const txt = JSON.stringify({ v: 1, at: Date.now(), home: h.home, featured: h.featured || [] });
+    if (txt.length <= HOME_SNAP_MAX) globalThis.kino.storage.set(HOME_SNAP_KEY, txt);
+  } catch (_) { /* sin espacio: sin snapshot */ }
+}
+
+// snap: el open puede usar el snapshot del home; "retry" lo ignora.
+async function load(hint, { snap = false } = {}) {
   const deadline = Date.now() + 15000; // reloj único desde el arranque: activación + carga + enriquecido, con margen bajo los 20s de Kino
   try {
-    const [c, hc] = await Promise.all([connect(), fetchHomeCache()]); // el JSON baja en paralelo a la activación; el home no espera al portal
+    const sn = snap ? readHomeSnap() : null;
+    const [c, hc] = await Promise.all([connect(), sn ? null : fetchHomeCache()]); // el JSON baja en paralelo a la activación; el home no espera al portal
+    const stale = !!sn && !(Date.now() - sn.at < HOME_SNAP_TTL_MS), pend = { homeRefreshPending: stale };
+    const loadH = async () => (sn ? { home: sn.home, featured: sn.featured, homeError: null, fromCache: true } : loadHome(deadline, false, null, hc));
     if (c.relay) { // modo alterno: catálogo por el backend (src/relay)
       const pre = await relayBlock(hint);
       if (pre) return { state: { ready: true, account: null, constsError: pre } };
-      const home = await loadHome(deadline, false, null, hc);
+      const home = await loadH();
       const post = await relayBlock(hint, home.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
-      return { state: { ready: true, account: { relay: true }, ...home, enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
+      if (!sn) writeHomeSnap(home);
+      return { state: { ready: true, account: { relay: true }, ...home, ...pend, enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
     }
     const sess = c.sess;
     // Dibujo rápido: imágenes del portal, sin TMDB. El enriquecido TMDB corre después en el tic de fondo "enrich".
-    const home = await loadHome(deadline, false, null, hc);
+    const home = await loadH();
     const ok = Array.isArray(home.home) && home.home.length > 0;
-    return { state: { ready: true, account: sess.meta, ...home, enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
+    if (ok && !sn) writeHomeSnap(home);
+    return { state: { ready: true, account: sess.meta, ...home, ...pend, enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -635,6 +662,7 @@ async function load(hint) {
 async function enrichTick(state = {}) {
   const r = await loadHome(Date.now() + 15000, true, state.home);
   if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: { enrichPending: false } };
+  writeHomeSnap(r); // el snapshot guarda el home ya con pósters TMDB: la próxima apertura sale enriquecida
   return { state: { ...r, enrichPending: false } };
 }
 
@@ -648,6 +676,18 @@ async function liveTick(state = {}) {
     if (!row || !Array.isArray(state.home)) return { state: done };
     return { state: { ...done, home: [slimHome([row]).home[0], ...state.home.filter((r) => r.id !== row.id)] } };
   } catch (_) { return { state: done }; }
+}
+
+// Tic de fondo (una vez): el snapshot que se pintó tenía >= 2 h; baja el home fresco y lo reemplaza (conserva la fila en vivo y no toca navegación).
+async function homeRefreshTick(state = {}) {
+  const off = { homeRefreshPending: false };
+  try {
+    const r = await loadHome(Date.now() + 15000, false, state.home, await fetchHomeCache());
+    if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: off };
+    writeHomeSnap(r);
+    const live = (Array.isArray(state.home) ? state.home : []).find(isLiveRow);
+    return { state: { ...off, home: live ? [live, ...r.home.filter((x) => x.id !== live.id)] : r.home, featured: r.featured, fromCache: r.fromCache, enrichPending: !r.fromCache } };
+  } catch (_) { return { state: off }; } // sin error visible: queda el snapshot
 }
 
 // Abre "Filtrar" con la sección `columnId` preseleccionada (reusa secciones/facetas ya cargadas).
@@ -685,17 +725,29 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
     case "open":
     case "retry": {
       // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
-      const welcomed = isWelcomed();
+      const welcomed = isWelcomed(), retry = name === "retry";
+      const rawBlob = () => { try { return JSON.stringify(globalThis.kino.storage.get("oltv:consts")); } catch (_) { return null; } };
+      const done = (out) => ({ ...out, state: { ...out.state, welcomed, constsError: out.state.constsError || null, bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) }); // la TV abre con el foco en Ingresar, no en la X
+      const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
+      if (hasConsts()) {
+        // Con constantes guardadas el home carga con ellas mientras el vault trae las nuevas (~2,6 s en el TV). El Bearer (mint) va
+        // antes de la carga, no en paralelo con ella: load() lo lee (relayBlock); con credencial vigente no tarda.
+        const before = rawBlob();
+        let blk;
+        const loading = mintOnOpen({ force: retry }).then((m) => { blk = m.block; return load(blk, { snap: !retry }); });
+        const [, out] = await Promise.all([refreshConsts(), loading]);
+        if (failed(out) && rawBlob() !== before) { resetSession(); return done(await load(blk, { snap: !retry })); } // la carga usó constantes viejas: una vez con las nuevas
+        return done(out);
+      }
       const r = await refreshConsts();
       if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) };
-      const m = await mintOnOpen({ force: name === "retry" }); // Bearer del backend, listo aunque el modo sea directo
-      if (!welcomed) return { state: { ready: true, welcomed, account: null, constsError: null, loadError: null, bgLoad: true, mintBlock: m.block || null }, focus: "pwEnter" }; // la TV abre con el foco en Ingresar, no en la X
-      const out = await load(m.block);
-      return { ...out, state: { ...out.state, welcomed, constsError: out.state.constsError || null, bgLoad: false } };
+      const m = await mintOnOpen({ force: retry }); // Bearer del backend, listo aunque el modo sea directo
+      // sin bienvenida aún: la bienvenida ya se ve (screenTree) mientras esto carga el home detrás, sin esperar un tic
+      return done(await load(m.block, { snap: !retry }));
     }
     case "bgLoad": { // tic: conexión/trial + home mientras se ve la bienvenida
       if (!state.bgLoad) return null;
-      const out = await load(state.mintBlock);
+      const out = await load(state.mintBlock, { snap: true });
       return { state: { ...out.state, constsError: out.state.constsError || null, bgLoad: false, mintBlock: null } };
     }
     case "pwEnter":
@@ -703,6 +755,8 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       return { state: { welcomed: true } };
     case "enrich":
       return enrichTick(state);
+    case "homeRefresh":
+      return state.homeRefreshPending && state.welcomed !== false ? homeRefreshTick(state) : null;
     case "logoEnrich":
       return logoRound(state);
     case "liveLoad":

@@ -103,6 +103,7 @@ test("featured: usa los destacados reales (poster 1920x1080 horizontal) y, si no
   assert.equal(open.state.featured[0].backdrop, "https://p/pf.jpg");
   featAns = [];
   resetSession();
+  _store.delete("homeSnap"); // el open usa el snapshot del home si lo hay
   open = await screenEvent({ name: "open", state: {} });
   assert.equal(open.state.featured[0].id, "C1"); // derivado de la primera fila
   assert.equal(open.state.featured[0].backdrop, "https://p/C1.jpg");
@@ -492,39 +493,34 @@ test("Home con 30 filas x 10 títulos: el árbol cabe en 600 nodos y conserva lo
   assert.ok(s.includes('"sec-genres"') && s.includes('"genre-R29"') && s.includes('"genre-adult"') && s.includes('"live-grid"') && s.includes('"featured"'));
 });
 
-test("bienvenida: solo la primera vez; el tic carga el home mientras se ve; Ingresar antes/después", async () => {
+test("bienvenida: solo la primera vez; se ve desde el primer cuadro y el open carga el home detrás; Ingresar lo muestra", async () => {
   _store.delete("welcomed");
+  // primer cuadro, antes de que el open conteste (clave + credencial, ~4 s en el TV): ya es la bienvenida
+  let tree = await screen({ state: {}, device: "tv" });
+  assert.ok(has(tree, "pwEnter") && has(tree, "pwQr") && !has(tree, "\"key\":\"loading\""));
   const open = await screenEvent({ name: "open", state: {} });
   assert.equal(open.state.welcomed, false);
   assert.equal(open.focus, "pwEnter"); // la TV abre con el foco en Ingresar, no en la X
-  assert.equal(open.state.bgLoad, true);
-  assert.equal(open.state.home, undefined); // el open no cargó el home
+  assert.equal(open.state.bgLoad, false);
+  assert.ok(Array.isArray(open.state.home) && open.state.home.length); // el open ya cargó el home, sin tic
   let st = open.state;
-  let tree = await screen({ state: st, device: "tv" });
+  tree = await screen({ state: st, device: "tv" });
   assert.ok(has(tree, "pwEnter") && !has(tree, "pwKofi") && !has(tree, "pwLogo") && has(tree, "pwQr")); // TV: Ingresar y QR, sin logo ni botones de pago
-  assert.deepEqual(tree.every, { ms: 1200, event: "bgLoad" });
-  // Ingresar ANTES de que termine: carga normal, el tic sigue
+  assert.ok(!tree.every || tree.every.event !== "bgLoad");
   st = { ...st, ...(await screenEvent({ name: "pwEnter", state: st })).state };
   assert.equal(isWelcomedT(), true);
   tree = await screen({ state: st });
-  assert.ok(has(tree, "loading") && tree.every.event === "bgLoad");
-  // el tic termina: home listo y tic apagado
-  const done = await screenEvent({ name: "bgLoad", state: st });
-  st = { ...st, ...done.state };
-  assert.equal(st.bgLoad, false);
-  assert.ok(Array.isArray(st.home) && st.home.length);
-  tree = await screen({ state: st });
-  assert.ok(!has(tree, "pwEnter") && tree.every.event !== "bgLoad");
-  // reabrir: ya no sale la bienvenida y el home carga directo
+  assert.ok(!has(tree, "pwEnter") && !has(tree, "loading")); // el home al instante
+  // reabrir: ya no sale la bienvenida (ni en el primer cuadro) y el home carga directo
+  assert.ok(!has(await screen({ state: {} }), "pwEnter"));
   const again = await screenEvent({ name: "open", state: {} });
   assert.equal(again.state.welcomed, true);
   assert.ok(Array.isArray(again.state.home));
 });
 
-test("bienvenida: Ingresar después de que el tic terminó muestra el home al instante; el error sale tras Ingresar", async () => {
+test("bienvenida: Ingresar después del open muestra el home al instante; el error sale tras Ingresar", async () => {
   _store.delete("welcomed");
   let st = (await screenEvent({ name: "open", state: {} })).state;
-  st = { ...st, ...(await screenEvent({ name: "bgLoad", state: st })).state };
   assert.ok(has(await screen({ state: st }), "pwEnter")); // aún en la bienvenida
   st = { ...st, ...(await screenEvent({ name: "pwEnter", state: st })).state };
   const tree = await screen({ state: st });
@@ -562,4 +558,13 @@ test("catEnrich: TMDB rechaza (rate_limited) → sigue pendiente y espera 10 s a
     const last = await screenEvent({ name: "catEnrich", state: { catItems: items, catEnrichPending: true, catEnrichRound: 5, catEnrichAt: Date.now() - 11000 } });
     assert.equal(last.state.catEnrichPending, false, "6 rounds at most");
   } finally { globalThis.kino.tmdb = had; }
+});
+
+test("bienvenida: Ingresar ocupado (loading) mientras el home carga detrás; libre cuando está listo", async () => {
+  _store.delete("welcomed");
+  const enter = (tree) => { let hit; const walk = (n) => { if (!n || typeof n !== "object" || hit) return; if (n.key === "pwEnter") { hit = n; return; } Object.values(n).forEach(walk); }; walk(tree); return hit; };
+  const first = await screen({ state: {}, device: "tv" });
+  assert.equal(enter(first).loading, true, "primer cuadro: ocupado");
+  const open = await screenEvent({ name: "open", state: {} });
+  assert.equal(enter(await screen({ state: open.state, device: "tv" })).loading, undefined, "home listo: se puede pulsar");
 });
