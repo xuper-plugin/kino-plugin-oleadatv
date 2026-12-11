@@ -13,7 +13,7 @@ const T = {
     pitch: "Apoyar es voluntario: si Oleada TV te sirve, con lo que quieras, desde 1 dólar, nos ayudas a mantenerlo vivo para ti y para todos.",
     support: "¿Quieres apoyar?",
     kofi: "☕ Apoyar en Ko-fi", cafecito: "☕ Apoyar en Cafecito", scan: "O escanea el código con tu celular:",
-    enter: "Ingresar", enterHint: "Puedes entrar ahora, apoyes o no.",
+    enter: "Ingresar a Oleada", enterHint: "Puedes entrar ahora, apoyes o no.",
   },
   en: {
     title: "Welcome to Oleada TV",
@@ -21,7 +21,7 @@ const T = {
     pitch: "Support is voluntary: if Oleada TV is useful to you, any amount from 1 dollar helps keep it alive for you and everyone.",
     support: "Want to support?",
     kofi: "☕ Support on Ko-fi", cafecito: "☕ Support on Cafecito", scan: "Or scan the code with your phone:",
-    enter: "Enter", enterHint: "You can come in now, whether you support or not.",
+    enter: "Enter Oleada", enterHint: "You can come in now, whether you support or not.",
   },
 };
 

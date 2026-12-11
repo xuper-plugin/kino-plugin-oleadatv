@@ -568,5 +568,5 @@ test("bienvenida: Ingresar ocupado (loading) mientras el home carga detrás; lib
   assert.equal(enter(first).labelText, "Cargando…", "se lee que aún no se puede entrar");
   const open = await screenEvent({ name: "open", state: {} });
   assert.equal(enter(await screen({ state: open.state, device: "tv" })).loading, undefined, "home listo: se puede pulsar");
-  assert.equal(enter(await screen({ state: open.state, device: "tv" })).labelText, "Ingresar");
+  assert.equal(enter(await screen({ state: open.state, device: "tv" })).labelText, "Ingresar a Oleada");
 });

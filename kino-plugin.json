@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.6.12",
+  "version": "0.6.13",
   "apiVersion": 35,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -92,6 +92,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "a1ded9d81f26af3a0430eaeb879ce27bba9d4d00000e39520c12fbf1fcdec2abe1ea90fb910eb9a63027f3065f8fee1f43c908a93340cb3fd2d6e305c9faea0c"
+    "value": "92a85f382a645997b31c06b4052b0cffdd5088f16b592b9f75714b810aaf23885b4ff2be79e31ec9d92fd69ecedf35c80232a53a53922f5550d095b10ac0880b"
   }
 }

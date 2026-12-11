@@ -3624,7 +3624,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.12";
+var PLUGIN_VERSION = "0.6.13";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6189,7 +6189,7 @@ var T = {
     kofi: "\u2615 Apoyar en Ko-fi",
     cafecito: "\u2615 Apoyar en Cafecito",
     scan: "O escanea el c\xF3digo con tu celular:",
-    enter: "Ingresar",
+    enter: "Ingresar a Oleada",
     enterHint: "Puedes entrar ahora, apoyes o no."
   },
   en: {
@@ -6200,7 +6200,7 @@ var T = {
     kofi: "\u2615 Support on Ko-fi",
     cafecito: "\u2615 Support on Cafecito",
     scan: "Or scan the code with your phone:",
-    enter: "Enter",
+    enter: "Enter Oleada",
     enterHint: "You can come in now, whether you support or not."
   }
 };
