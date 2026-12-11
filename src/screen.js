@@ -1,6 +1,9 @@
 // Pantalla del plugin: paywall → activar trial anónimo → Home.
 // Sin credenciales: cada "Ingresar" crea un device con 3 días de trial.
-import { getSession, activate, resetSession, membershipExpired, daysLeft } from "./auth.js";
+import { getSession, activate, resetSession, membershipExpired, daysLeft, connect } from "./auth.js";
+import { mintOnOpen } from "./relay/mint.js";
+import { currentBearer, notMemberActive } from "./relay/api.js";
+import { kinoTooOld } from "./relay/kinoGate.js";
 import { home, featured, browse } from "./catalog.js";
 import { makeTmdb } from "./tmdb.js";
 import { PortalError } from "./portal.js";
@@ -203,10 +206,17 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true) {
     const s = slimHome(rows);
     return { ...s, ...(feat.length ? { featured: feat } : {}), homeError: null };
   }
-  catch (e) { return { home: null, featured: null, homeError: errorText(e) }; }
+  catch (e) { return { home: null, featured: null, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 }; }
 }
 
 function settingsPage(a) {
+  if (a.relay) {
+    return page(bar("Configuración", "Settings", backBtn), [
+      { type: "MaterialBanner", role: "info", title: "Modo alterno activo", titleEn: "Alternate mode active",
+        text: "Oleada TV está usando el servidor alterno. Volverá al modo normal automáticamente.", textEn: "Oleada TV is using the alternate server. It will return to normal mode automatically." },
+      t("Oleada TV · plugin de Kino", "Oleada TV · Kino plugin", { style: "caption", color: "muted", textAlign: "center" }),
+    ]);
+  }
   const until = fmtPortalDay(a.memberUntil);
   const days = a.remainingDays;
   const membershipCard = days != null && days > 0
@@ -389,6 +399,9 @@ export async function screen({ state, route, caps, insets }) {
 const CONSTS_MSG = {
   not_member: ["Oleada TV solo funciona para miembros del grupo de Kino en Telegram.", "Oleada TV only works for members of Kino's Telegram group."],
   not_available: ["Valida tu Telegram en Kino para activar Oleada TV.", "Validate your Telegram in Kino to activate Oleada TV."],
+  region: ["Oleada TV no está disponible en tu región.", "Oleada TV is not available in your region."],
+  update_kino: ["Actualiza Kino para seguir usando Oleada TV.", "Update Kino to keep using Oleada TV."],
+  session_expired: ["La sesión venció. Pulsa Reintentar para reconectarte.", "The session expired. Tap Retry to reconnect."],
 };
 function constsPage(code) {
   const m = CONSTS_MSG[code] || ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
@@ -399,18 +412,34 @@ function constsPage(code) {
 }
 
 function errorText(e) {
+  if (e && typeof e.userMessage === "string" && e.userMessage) return e.userMessage; // errores del relay (ya en español)
   if (e instanceof PortalError) return "El portal respondió: " + String(e.message || "error");
   return "No se pudo conectar con Oleada TV. Revisa tu internet e inténtalo otra vez.";
 }
 
-async function load() {
+// Bloqueo del modo relay (código de CONSTS_MSG) o "": miembro del grupo, Kino viejo, sin Bearer, región (451), sesión (401).
+async function relayBlock(hint, homeStatus = 0) {
+  if (notMemberActive()) return "not_member";
+  if (kinoTooOld()) return "update_kino";
+  if (homeStatus === 451) return "region";
+  if (homeStatus === 401) return "session_expired";
+  if (!(await currentBearer())) return hint || "unavailable";
+  return "";
+}
+
+async function load(hint) {
   const deadline = Date.now() + 15000; // reloj único desde el arranque: activación + carga + enriquecido, con margen bajo los 20s de Kino
   try {
-    let sess = await getSession();
-    if (!sess || membershipExpired(sess.meta)) {
-      resetSession();
-      sess = await activate();
+    const c = await connect();
+    if (c.relay) { // modo alterno: catálogo por el backend (src/relay)
+      const pre = await relayBlock(hint);
+      if (pre) return { state: { ready: true, account: null, constsError: pre } };
+      const home = await loadHome(deadline, false);
+      const post = await relayBlock(hint, home.homeErrStatus);
+      if (post) return { state: { ready: true, account: null, constsError: post } };
+      return { state: { ready: true, account: { relay: true }, ...home, enrichPending: Array.isArray(home.home) && home.home.length > 0 } };
     }
+    const sess = c.sess;
     // Dibujo rápido: imágenes del portal, sin TMDB. El enriquecido TMDB corre después en el tic de fondo "enrich".
     const home = await loadHome(deadline, false);
     return { state: { ready: true, account: sess.meta, ...home, enrichPending: Array.isArray(home.home) && home.home.length > 0 } };
@@ -442,8 +471,9 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
     case "retry": {
       const r = await refreshConsts();
       if (!r.ok) return { state: { ready: true, account: null, constsError: r.code || "unavailable" } };
-      const out = await load();
-      return { ...out, state: { ...out.state, constsError: null } };
+      const m = await mintOnOpen({ force: name === "retry" }); // Bearer del backend, listo aunque el modo sea directo
+      const out = await load(m.block);
+      return { ...out, state: { ...out.state, constsError: out.state.constsError || null } };
     }
     case "enrich":
       return enrichTick();

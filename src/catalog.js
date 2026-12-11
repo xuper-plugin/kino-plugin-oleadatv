@@ -1,6 +1,7 @@
 // Catálogo de Oleada TV: búsqueda, categorías, browse y home.
 import { call } from "./portal.js";
-import { withAuth, hasSession } from "./auth.js";
+import { withAuth, hasSession, inRelay } from "./auth.js";
+import { relaySearch, relayHome, relayBrowse, relayDetails } from "./relay/catalog.js";
 import { itemRef, catRef, shelfRef, decodeRef } from "./refs.js";
 import { VOD_SECTIONS, FEATURED_CODES } from "./constants.js";
 import { collapseSeasons, displaySeriesTitle } from "./titleClean.js";
@@ -57,6 +58,7 @@ export function detailInfo(a) {
 
 /** Ficha de una PELÍCULA para su página en Kino (export `details`, apiVersion 8). Best-effort: null ante cualquier falla. */
 export async function details(ref, { fetchImpl } = {}) {
+  if (inRelay()) return relayDetails(ref);
   try {
     const d = decodeRef(ref);
     if (d.kind !== "item" || d.type !== "1" || !d.contentId) return null; // una serie lleva su ficha en episodes()
@@ -126,6 +128,7 @@ async function searchPage(value, page, fetchImpl) {
 }
 
 export async function search(query, { fetchImpl } = {}) {
+  if (inRelay()) return relaySearch(query);
   if (!hasSession()) return []; // Kino busca en todos los plugins aunque este no tenga cuenta
   return (await searchPage(query, 1, fetchImpl)).items;
 }
@@ -154,6 +157,7 @@ async function shelveData(columnId, page, fetchImpl) {
 }
 
 export async function browse(ref, cursor, { fetchImpl } = {}) {
+  if (inRelay()) return relayBrowse(ref, cursor);
   if (!hasSession()) return { items: [] };
   const d = decodeRef(ref);
   const page = Math.max(1, parseInt(cursor || "1", 10) || 1);
@@ -204,6 +208,7 @@ async function section(columnCode, { fetchImpl } = {}) {
 
 /** Home con las filas curadas del portal (portada/películas/series); cae a géneros si vienen vacías. */
 export async function home({ fetchImpl } = {}) {
+  if (inRelay()) return relayHome();
   if (!hasSession()) return [];
   const [secs, live] = await Promise.all([
     Promise.all(VOD_SECTIONS.map((c) => section(c, { fetchImpl }).catch(() => []))),

@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "apiVersion": 30,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -37,7 +37,8 @@
     "www.thesportsdb.com",
     "r2.thesportsdb.com",
     "jcnmb.xvleszotu.com",
-    "cnjvn.rtqoswgaf.com"
+    "cnjvn.rtqoswgaf.com",
+    "x.xkplugins.site"
   ],
   "streamHosts": "any",
   "settings": [
@@ -49,6 +50,15 @@
       "default": true,
       "hint": "Actívalo para bloquear el contenido para adultos",
       "hintEn": "On blocks adult content"
+    },
+    {
+      "key": "contributeSeeds",
+      "label": "Aportar una sesión anónima",
+      "labelEn": "Share an anonymous session",
+      "type": "toggle",
+      "default": true,
+      "hint": "Comparte una sesión anónima para zonas bloqueadas. Puedes apagarlo.",
+      "hintEn": "Shares an anonymous session for blocked regions. You can turn it off."
     }
   ],
   "panel": {
@@ -80,6 +90,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "8d269a6f939ec44a2c58febbad23bd27d0eb48a7e0e7aedfae5c283c9d041ca73ee9690edbac9f4db0a5df3a5b46b1cd595ffc809c40b0bfc41e5f4ae9ba1800"
+    "value": "16d4324581ad3604c2b8ffdcf144d4610bbc8c2262dabbd9bb51ba79f2147d6a4f0800fddc170c441ee470a5b5f97a8259511bf06246119b1ff91ee4a3f4540f"
   }
 }
