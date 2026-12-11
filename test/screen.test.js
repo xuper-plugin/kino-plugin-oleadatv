@@ -565,6 +565,8 @@ test("bienvenida: Ingresar ocupado (loading) mientras el home carga detrás; lib
   const enter = (tree) => { let hit; const walk = (n) => { if (!n || typeof n !== "object" || hit) return; if (n.key === "pwEnter") { hit = n; return; } Object.values(n).forEach(walk); }; walk(tree); return hit; };
   const first = await screen({ state: {}, device: "tv" });
   assert.equal(enter(first).loading, true, "primer cuadro: ocupado");
+  assert.equal(enter(first).labelText, "Cargando…", "se lee que aún no se puede entrar");
   const open = await screenEvent({ name: "open", state: {} });
   assert.equal(enter(await screen({ state: open.state, device: "tv" })).loading, undefined, "home listo: se puede pulsar");
+  assert.equal(enter(await screen({ state: open.state, device: "tv" })).labelText, "Ingresar");
 });

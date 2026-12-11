@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.9";
+var PLUGIN_VERSION = "0.6.10";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6196,7 +6196,7 @@ function paywallView(ctx) {
   const tvKids = [
     { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", text: T.es.support, textEn: T.en.support },
     { type: "Text", key: "pwPitch", style: "p", textAlign: "center", text: T.es.pitch, textEn: T.en.pitch },
-    { type: "ElevatedButton", key: "pwEnter", autofocus: true, labelText: T.es.enter, labelTextEn: T.en.enter, onPressed: "pwEnter", ...ctx.busy ? { loading: true } : {} },
+    { type: "ElevatedButton", key: "pwEnter", autofocus: true, ...ctx.busy ? { labelText: "Cargando\u2026", labelTextEn: "Loading\u2026", loading: true } : { labelText: T.es.enter, labelTextEn: T.en.enter }, onPressed: "pwEnter" },
     { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", text: T.es.scan, textEn: T.en.scan },
     { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [
       { type: "Column", key: "pwQrK", crossAxisAlignment: "center", gap: 4, children: [
@@ -6217,7 +6217,7 @@ function paywallView(ctx) {
       { type: "ElevatedButton", key: "pwKofi", labelText: T.es.kofi, labelTextEn: T.en.kofi, onPressed: "pwKofi" },
       { type: "ElevatedButton", key: "pwCafecito", labelText: T.es.cafecito, labelTextEn: T.en.cafecito, onPressed: "pwCafecito" }
     ] }] },
-    { type: "ElevatedButton", key: "pwEnter", autofocus: true, labelText: T.es.enter, labelTextEn: T.en.enter, onPressed: "pwEnter", ...ctx.busy ? { loading: true } : {} },
+    { type: "ElevatedButton", key: "pwEnter", autofocus: true, ...ctx.busy ? { labelText: "Cargando\u2026", labelTextEn: "Loading\u2026", loading: true } : { labelText: T.es.enter, labelTextEn: T.en.enter }, onPressed: "pwEnter" },
     { type: "Text", key: "pwEnterHint", style: "caption", color: "muted", textAlign: "center", text: T.es.enterHint, textEn: T.en.enterHint }
   ];
   return {
