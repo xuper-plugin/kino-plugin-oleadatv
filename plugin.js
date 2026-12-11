@@ -3611,7 +3611,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.4";
+var PLUGIN_VERSION = "0.6.5";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6709,7 +6709,7 @@ var paint = (i2, a, hero) => {
   if (a.backdrop) i2.backdrop = hero ? a.backdropLarge : a.backdrop;
   if (a.backdropLarge) i2.backdropLarge = a.backdropLarge;
 };
-async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 9e3) {
+async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 9e3, maxFresh = MAX_ART) {
   const seen = /* @__PURE__ */ new Set(), todo = [];
   const add = (i2, hero) => {
     if (i2 && i2.id && i2.kind !== "live" && !seen.has(i2.id)) {
@@ -6726,19 +6726,34 @@ async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 
     if (c === void 0) fresh.push(e);
     else if (c) paint(e.i, c, e.hero);
   }
-  let dirty = false;
-  const cap = fresh.slice(0, MAX_ART);
+  let dirty = false, answered = 0;
+  const cap = fresh.slice(0, maxFresh);
   for (let n = 0; n < cap.length && deadline - Date.now() > 2e3; n += BATCH) {
     await Promise.all(cap.slice(n, n + BATCH).map(async ({ i: i2, hero }) => {
       const a = await (tmdb.artRaw || tmdb.art).call(tmdb, { title: i2.title, year: i2.year, kind: i2.kind, imdb: i2.ids && i2.ids.imdb }, deadline).catch(() => void 0);
       if (a === void 0) return;
+      answered++;
       rememberArt(i2.id, a);
       dirty = true;
       if (a) paint(i2, a, hero);
     }));
   }
   if (dirty) saveArt();
+  return fresh.length - answered;
 }
+var TMDB_PER_ROUND = 8;
+var TMDB_WINDOW_MS = 1e4;
+var ENRICH_ROUNDS = 6;
+async function enrichRound(state, key, p) {
+  const list = state[key];
+  if (!Array.isArray(list) || !list.length) return { state: { [p + "Pending"]: false } };
+  if (state[p + "At"] && Date.now() - state[p + "At"] < TMDB_WINDOW_MS) return null;
+  const items = list.map((i2) => ({ ...i2 }));
+  const left = await enrichArt([{ items }], [], void 0, Date.now() + 9e3, TMDB_PER_ROUND).catch(() => 0);
+  const round = (state[p + "Round"] || 0) + 1, more = left > 0 && round < ENRICH_ROUNDS;
+  return { state: { [key]: fitList(state, key, items), [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
+}
+var ENRICH_RESET = (p) => ({ [p + "Round"]: 0, [p + "At"]: 0 });
 var rng = Math.random;
 function orderRows(rows, prev) {
   const before = new Map((Array.isArray(prev) ? prev : []).map((r) => [r.id, new Map(r.items.map((i2, n) => [i2.id, n]))]));
@@ -6900,7 +6915,7 @@ async function runFilter(filter) {
     const items = r.items.map((i2) => ({ ...i2 }));
     await enrichArt([{ items }], [], { artRaw: async () => void 0 }).catch(() => {
     });
-    return { filter, filterResults: items, filterTotal: r.total, filterError: null, filterEnrichPending: items.length > 0 };
+    return { filter, filterResults: items, filterTotal: r.total, filterError: null, filterEnrichPending: items.length > 0, ...ENRICH_RESET("filterEnrich") };
   } catch (e) {
     return { filter, filterResults: [], filterTotal: 0, filterError: errorText(e) };
   }
@@ -7138,20 +7153,10 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
       return enrichTick(state);
     case "liveLoad":
       return liveTick(state);
-    case "catEnrich": {
-      if (!Array.isArray(state.catItems) || !state.catItems.length) return { state: { catEnrichPending: false } };
-      const items = state.catItems.map((i2) => ({ ...i2 }));
-      await enrichArt([{ items }], [], void 0, Date.now() + 9e3).catch(() => {
-      });
-      return { state: { catItems: fitList(state, "catItems", items), catEnrichPending: false } };
-    }
-    case "filterEnrich": {
-      if (!Array.isArray(state.filterResults) || !state.filterResults.length) return { state: { filterEnrichPending: false } };
-      const items = state.filterResults.map((i2) => ({ ...i2 }));
-      await enrichArt([{ items }], [], void 0, Date.now() + 9e3).catch(() => {
-      });
-      return { state: { filterResults: fitList(state, "filterResults", items), filterEnrichPending: false } };
-    }
+    case "catEnrich":
+      return enrichRound(state, "catItems", "catEnrich");
+    case "filterEnrich":
+      return enrichRound(state, "filterResults", "filterEnrich");
     case "secMore": {
       if (state.secDone || !Array.isArray(state.filterResults) || !state.filter) return null;
       const page2 = (state.secPage || 1) + 1;
@@ -7160,7 +7165,7 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
         const seen = new Set(state.filterResults.map((i2) => i2.id));
         const fresh = r.items.filter((i2) => !seen.has(i2.id));
         const all = [...state.filterResults, ...fresh];
-        return { state: { filterResults: fitList(state, "filterResults", all), secPage: page2, secDone: !fresh.length || r.items.length < PAGE_SIZE3 || all.length >= (r.total || 0), filterEnrichPending: true } };
+        return { state: { filterResults: fitList(state, "filterResults", all), secPage: page2, secDone: !fresh.length || r.items.length < PAGE_SIZE3 || all.length >= (r.total || 0), filterEnrichPending: true, ...ENRICH_RESET("filterEnrich") } };
       } catch (_) {
         return { state: { secDone: true } };
       }
@@ -7178,7 +7183,7 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
       if (!row || !row.ref) return { route: route2 };
       try {
         const { items, next } = await browse(row.ref);
-        return { route: route2, state: { catId: id, catItems: items, catNext: next || null, catError: null, catEnrichPending: Array.isArray(items) && items.length > 0 } };
+        return { route: route2, state: { catId: id, catItems: items, catNext: next || null, catError: null, catEnrichPending: Array.isArray(items) && items.length > 0, ...ENRICH_RESET("catEnrich") } };
       } catch (e) {
         return { route: route2, state: { catId: id, catItems: null, catNext: null, catError: errorText(e) } };
       }
@@ -7190,7 +7195,7 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
         const { items, next } = await browse(row.ref, state.catNext);
         const seen = new Set((state.catItems || []).map((i2) => i2.id));
         const fresh = items.filter((i2) => !seen.has(i2.id));
-        return { state: { catItems: fitList(state, "catItems", [...state.catItems || [], ...fresh]), catNext: next || null, catEnrichPending: true } };
+        return { state: { catItems: fitList(state, "catItems", [...state.catItems || [], ...fresh]), catNext: next || null, catEnrichPending: true, ...ENRICH_RESET("catEnrich") } };
       } catch (_) {
         return { state: { catNext: null } };
       }
