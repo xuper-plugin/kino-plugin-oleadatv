@@ -496,6 +496,7 @@ test("bienvenida: solo la primera vez; el tic carga el home mientras se ve; Ingr
   _store.delete("welcomed");
   const open = await screenEvent({ name: "open", state: {} });
   assert.equal(open.state.welcomed, false);
+  assert.equal(open.focus, "pwEnter"); // la TV abre con el foco en Ingresar, no en la X
   assert.equal(open.state.bgLoad, true);
   assert.equal(open.state.home, undefined); // el open no cargó el home
   let st = open.state;

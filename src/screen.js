@@ -16,6 +16,7 @@ import { refreshConsts } from "./consts.js";
 import { fetchHomeCache, liveRow, writeLiveCache } from "./homeCache.js";
 import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
+import { fitList } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
@@ -629,9 +630,9 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
       const welcomed = isWelcomed();
       const r = await refreshConsts();
-      if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false } };
+      if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) };
       const m = await mintOnOpen({ force: name === "retry" }); // Bearer del backend, listo aunque el modo sea directo
-      if (!welcomed) return { state: { ready: true, welcomed, account: null, constsError: null, loadError: null, bgLoad: true, mintBlock: m.block || null } };
+      if (!welcomed) return { state: { ready: true, welcomed, account: null, constsError: null, loadError: null, bgLoad: true, mintBlock: m.block || null }, focus: "pwEnter" }; // la TV abre con el foco en Ingresar, no en la X
       const out = await load(m.block);
       return { ...out, state: { ...out.state, welcomed, constsError: out.state.constsError || null, bgLoad: false } };
     }
@@ -651,13 +652,13 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       if (!Array.isArray(state.catItems) || !state.catItems.length) return { state: { catEnrichPending: false } };
       const items = state.catItems.map((i) => ({ ...i }));
       await enrichArt([{ items }], [], undefined, Date.now() + 9000).catch(() => {});
-      return { state: { catItems: items, catEnrichPending: false } };
+      return { state: { catItems: fitList(state, "catItems", items), catEnrichPending: false } };
     }
     case "filterEnrich": {
       if (!Array.isArray(state.filterResults) || !state.filterResults.length) return { state: { filterEnrichPending: false } };
       const items = state.filterResults.map((i) => ({ ...i }));
       await enrichArt([{ items }], [], undefined, Date.now() + 9000).catch(() => {});
-      return { state: { filterResults: items, filterEnrichPending: false } };
+      return { state: { filterResults: fitList(state, "filterResults", items), filterEnrichPending: false } };
     }
     case "secMore": { // TV: siguiente página del mismo filtro del mundo; anexa sin repetir ids y corta ante error
       if (state.secDone || !Array.isArray(state.filterResults) || !state.filter) return null;
@@ -667,7 +668,7 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
         const seen = new Set(state.filterResults.map((i) => i.id));
         const fresh = r.items.filter((i) => !seen.has(i.id));
         const all = [...state.filterResults, ...fresh];
-        return { state: { filterResults: all, secPage: page, secDone: !fresh.length || r.items.length < PAGE_SIZE || all.length >= (r.total || 0), filterEnrichPending: true } };
+        return { state: { filterResults: fitList(state, "filterResults", all), secPage: page, secDone: !fresh.length || r.items.length < PAGE_SIZE || all.length >= (r.total || 0), filterEnrichPending: true } };
       } catch (_) { return { state: { secDone: true } }; }
     }
     case "pwKofi":
@@ -691,7 +692,7 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       try { const { items, next } = await browse(row.ref, state.catNext);
         const seen = new Set((state.catItems || []).map((i) => i.id));
         const fresh = items.filter((i) => !seen.has(i.id)); // el browse por nombre puede repetir entre páginas
-        return { state: { catItems: [...(state.catItems || []), ...fresh], catNext: next || null, catEnrichPending: true } }; }
+        return { state: { catItems: fitList(state, "catItems", [...(state.catItems || []), ...fresh]), catNext: next || null, catEnrichPending: true } }; }
       catch (_) { return { state: { catNext: null } }; } // corta la paginación ante error
     }
     case "openWorld": {
