@@ -756,7 +756,7 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
       // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
       const welcomed = isWelcomed(), retry = name === "retry";
       const rawBlob = () => { try { return JSON.stringify(globalThis.kino.storage.get("oltv:consts")); } catch (_) { return null; } };
-      const done = (out) => ({ ...out, state: { ...withCachedLive(out.state), welcomed, constsError: out.state.constsError || null, bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) }); // la TV abre con el foco en Ingresar, no en la X
+      const done = (out) => { const w = isWelcomed(); return { ...out, state: { ...withCachedLive(out.state), welcomed: w, constsError: out.state.constsError || null, bgLoad: false }, ...(w ? {} : { focus: "pwEnter" }) }; }; // se mira al terminar: Ingresar pudo pulsarse durante la carga // la TV abre con el foco en Ingresar, no en la X
       const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
       if (hasConsts()) {
         // Con constantes guardadas el home carga con ellas mientras el vault trae las nuevas (~2,6 s en el TV). El Bearer (mint) va
