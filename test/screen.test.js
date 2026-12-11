@@ -40,7 +40,7 @@ const { screen, screenEvent } = await import("../src/plugin.js");
 
 const { setShuffleRng, orderRows } = await import("../src/screen.js");
 const { resetArtCache, cachedArt } = await import("../src/artCache.js");
-beforeEach(() => { _store.clear(); resetArtCache(); setShuffleRng(() => 0.9999999); resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
+beforeEach(() => { _store.clear(); _store.set("welcomed", "{}"); resetArtCache(); setShuffleRng(() => 0.9999999); resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
 
 test("accountMeta: exp del JWT y fin de la membresía activa", () => {
   const data = { jwtToken: JWT, remainingDays: 5, authInfoList: [{ status: "1", invalidTime: "2030-12-13 18:11:20" }, { status: "0", invalidTime: "2027-01-01 00:00:00" }] };
@@ -361,7 +361,7 @@ test("toAdult: bloqueado -> modal; adultUnlock desbloquea (storage) y entra; lue
   assert.equal(flag, "1"); // el desbloqueo queda en storage
   const r3 = await screenEvent({ name: "toAdult", state: { adultCats: [] } }); // con el flag, ya entra directo
   assert.deepEqual(r3, { route: { push: "adultos" } });
-  delete globalThis.kino.config; globalThis.kino.storage = { get: (k) => _store.get(k) ?? null, set: (k, v) => void _store.set(k, v), remove: (k) => void _store.delete(k) };
+  delete globalThis.kino.config; globalThis.kino.storage = withConsts({ storage: { get: (k) => _store.get(k) ?? null, set: (k, v) => void _store.set(k, v), remove: (k) => void _store.delete(k) } }).storage;
 });
 
 test("adultSearch: parcha adultSearchItems; vacio no rompe", async () => {
@@ -386,7 +386,8 @@ test("open sin constantes (vault no disponible) muestra la página de activació
   try {
     const ans = await screenEvent({ name: "open", state: {} });
     assert.equal(ans.state.constsError, "not_member");
-    const tree = JSON.stringify(await screen({ state: ans.state, route: null, caps: [], insets: {} }));
+    assert.match(JSON.stringify(await screen({ state: ans.state, route: null })), /pwEnter/); // sin storage: bienvenida primero
+    const tree = JSON.stringify(await screen({ state: { ...ans.state, welcomed: true }, route: null, caps: [], insets: {} }));
     assert.match(tree, /miembros del grupo de Kino/);
     assert.match(tree, /"onPressed":"retry"/);
   } finally {
@@ -481,3 +482,46 @@ test("Home con 30 filas x 10 títulos: el árbol cabe en 600 nodos y conserva lo
   const s = JSON.stringify(tree);
   assert.ok(s.includes('"sec-genres"') && s.includes('"genre-R29"') && s.includes('"genre-adult"') && s.includes('"live-grid"') && s.includes('"featured"'));
 });
+
+test("bienvenida: solo la primera vez; el tic carga el home mientras se ve; Ingresar antes/después", async () => {
+  _store.delete("welcomed");
+  const open = await screenEvent({ name: "open", state: {} });
+  assert.equal(open.state.welcomed, false);
+  assert.equal(open.state.bgLoad, true);
+  assert.equal(open.state.home, undefined); // el open no cargó el home
+  let st = open.state;
+  let tree = await screen({ state: st, device: "tv" });
+  assert.ok(has(tree, "pwEnter") && has(tree, "pwKofi"));
+  assert.deepEqual(tree.every, { ms: 1200, event: "bgLoad" });
+  // Ingresar ANTES de que termine: carga normal, el tic sigue
+  st = { ...st, ...(await screenEvent({ name: "pwEnter", state: st })).state };
+  assert.equal(isWelcomedT(), true);
+  tree = await screen({ state: st });
+  assert.ok(has(tree, "loading") && tree.every.event === "bgLoad");
+  // el tic termina: home listo y tic apagado
+  const done = await screenEvent({ name: "bgLoad", state: st });
+  st = { ...st, ...done.state };
+  assert.equal(st.bgLoad, false);
+  assert.ok(Array.isArray(st.home) && st.home.length);
+  tree = await screen({ state: st });
+  assert.ok(!has(tree, "pwEnter") && tree.every.event !== "bgLoad");
+  // reabrir: ya no sale la bienvenida y el home carga directo
+  const again = await screenEvent({ name: "open", state: {} });
+  assert.equal(again.state.welcomed, true);
+  assert.ok(Array.isArray(again.state.home));
+});
+
+test("bienvenida: Ingresar después de que el tic terminó muestra el home al instante; el error sale tras Ingresar", async () => {
+  _store.delete("welcomed");
+  let st = (await screenEvent({ name: "open", state: {} })).state;
+  st = { ...st, ...(await screenEvent({ name: "bgLoad", state: st })).state };
+  assert.ok(has(await screen({ state: st }), "pwEnter")); // aún en la bienvenida
+  st = { ...st, ...(await screenEvent({ name: "pwEnter", state: st })).state };
+  const tree = await screen({ state: st });
+  assert.ok(!has(tree, "pwEnter") && !has(tree, "loading"));
+  // error de consts: se oculta tras la bienvenida
+  const bad = { ready: true, welcomed: false, constsError: "not_member", account: null };
+  assert.ok(has(await screen({ state: bad }), "pwEnter"));
+  assert.ok(has(await screen({ state: { ...bad, welcomed: true } }), "retry"));
+});
+const isWelcomedT = () => _store.has("welcomed");

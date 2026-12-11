@@ -5,13 +5,13 @@ import { mintOnOpen } from "./relay/mint.js";
 import { currentBearer, notMemberActive } from "./relay/api.js";
 import { kinoTooOld } from "./relay/kinoGate.js";
 import { home, featured, browse } from "./catalog.js";
-import { makeTmdb } from "./tmdb.js";
+import { makeTmdb, esTitle } from "./tmdb.js";
 import { cachedArt, rememberArt, saveArt } from "./artCache.js";
 import { PortalError } from "./portal.js";
 import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION } from "./filters.js";
 import { adultCategories, adultTitles, adultSearch } from "./adult.js";
-import { KOFI, CAFECITO } from "./paywall.js";
+import { KOFI, CAFECITO, paywallView, isWelcomed, markWelcomed } from "./paywall.js";
 import { refreshConsts } from "./consts.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
@@ -216,6 +216,7 @@ export function slimHome(rows) {
 const MAX_ART = 40, BATCH = 6;
 
 const paint = (i, a, hero) => {
+  if (a.title) i.title = esTitle(i.title, a.title);
   if (a.poster) i.poster = a.poster;
   if (a.backdrop) i.backdrop = hero ? a.backdropLarge : a.backdrop;
   if (a.backdropLarge) i.backdropLarge = a.backdropLarge;
@@ -433,7 +434,14 @@ const parentalOn = () => {
 
 // ── Routing ──
 
-export async function screen({ state, route, caps, insets }) {
+// Mientras la bienvenida está a la vista (o ya se entró y falta carga), el tic "bgLoad" carga el home de fondo.
+export async function screen(args) {
+  const tree = await screenTree(args);
+  if (args.state && args.state.bgLoad && tree && !tree.every) tree.every = { ms: 1200, event: "bgLoad" };
+  return tree;
+}
+
+async function screenTree({ state, route, caps, insets, device }) {
   if (route && route.name === "settings" && state.account) return settingsPage(state.account);
   if (route && route.name === "filtrar" && state.account) return filterPage(state);
   if (route && route.name === "filterPick" && state.account) {
@@ -459,6 +467,7 @@ export async function screen({ state, route, caps, insets }) {
     if (row) return page(bar(head[0], head[1], backBtn), // fallback: sin ref (fila en vivo) o datos viejos
       [{ type: "titleGrid", key: "cat-" + row.id, items: row.items, columns: 3 }]);
   }
+  if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device }); // una sola vez; los errores salen tras "Ingresar"
   if (state.constsError) return constsPage(state.constsError);
   if (!state.ready) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   if (state.loadError) {
@@ -546,12 +555,23 @@ export async function screenEvent({ name, value, arg, state = {}, route }) {
   switch (name) {
     case "open":
     case "retry": {
+      // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
+      const welcomed = isWelcomed();
       const r = await refreshConsts();
-      if (!r.ok) return { state: { ready: true, account: null, constsError: r.code || "unavailable" } };
+      if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false } };
       const m = await mintOnOpen({ force: name === "retry" }); // Bearer del backend, listo aunque el modo sea directo
+      if (!welcomed) return { state: { ready: true, welcomed, account: null, constsError: null, loadError: null, bgLoad: true, mintBlock: m.block || null } };
       const out = await load(m.block);
-      return { ...out, state: { ...out.state, constsError: out.state.constsError || null } };
+      return { ...out, state: { ...out.state, welcomed, constsError: out.state.constsError || null, bgLoad: false } };
     }
+    case "bgLoad": { // tic: conexión/trial + home mientras se ve la bienvenida
+      if (!state.bgLoad) return null;
+      const out = await load(state.mintBlock);
+      return { state: { ...out.state, constsError: out.state.constsError || null, bgLoad: false, mintBlock: null } };
+    }
+    case "pwEnter":
+      markWelcomed();
+      return { state: { welcomed: true } };
     case "enrich":
       return enrichTick(state);
     case "catEnrich": {

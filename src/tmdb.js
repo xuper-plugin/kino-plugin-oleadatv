@@ -66,6 +66,15 @@ function pickRaw(body, title, nameKey, origKey, exactOnly = false) {
   return r;
 }
 
+// Palabras que casi solo se ven en un título en inglés ("a" e "in" se omiten: también son español/italiano).
+const EN_WORDS = /\b(the|of|and|to|for|with|from|my|your|his|her|their|is|are|was|when|how|what|who|into|you|we|they|after|before|under|over)\b/i;
+/** Título a mostrar: el de TMDB en español solo si el del portal parece inglés o no tiene letras latinas (si no, se respeta el del portal). */
+export function esTitle(portal, tmdbEs) {
+  const p = text(portal).trim(), t = text(tmdbEs).trim();
+  if (!t || !/\p{Script=Latin}/u.test(t) || plainWords(p) === plainWords(t)) return p || t;
+  return !/\p{Script=Latin}/u.test(p) || EN_WORDS.test(p) ? t : p;
+}
+
 export function pickSeriesByTitle(body, title) {
   const r = pickRaw(body, title, "name", "original_name");
   return r === null ? null : { tmdbId: optInt(r.id), title: text(r.name), poster: imageUrl(r.poster_path, "w500"), backdrop: imageUrl(r.backdrop_path, "w1280") };
@@ -160,7 +169,7 @@ export function makeTmdb({ now = () => Date.now() } = {}) {
    */
   async function artRaw({ title, year, kind, imdb } = {}, deadline) {
     const tv = kind === "series";
-    const pub = (r) => { const a = artOf(r); return a.poster || a.backdrop ? { poster: a.poster, backdrop: a.backdrop, backdropLarge: a.backdropLarge } : null; };
+    const pub = (r) => { const a = artOf(r); return a.poster || a.backdrop ? { poster: a.poster, backdrop: a.backdrop, backdropLarge: a.backdropLarge, title: text(tv ? r.name : r.title).trim() } : null; };
     if (typeof imdb === "string" && IMDB_ID.test(imdb)) {
       const body = await read(`/find/${imdb}`, { external_source: "imdb_id", language: TMDB_LANGUAGE }, deadline);
       if (body === null) return undefined;

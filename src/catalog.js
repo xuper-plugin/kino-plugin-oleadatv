@@ -7,13 +7,14 @@ import { VOD_SECTIONS, FEATURED_CODES } from "./constants.js";
 import { collapseSeasons, displaySeriesTitle } from "./titleClean.js";
 import { liveNow } from "./live.js";
 import { cachedArt } from "./artCache.js";
-import { makeTmdb } from "./tmdb.js";
+import { makeTmdb, esTitle } from "./tmdb.js";
 
 // Imagen TMDB ya conocida (cache, sin llamadas) encima de la del portal; lo no cacheado lo completa enrichArt en segundo plano.
 export function withCachedArt(items) {
   for (const i of items) {
     const a = i && i.kind !== "live" && i.id ? cachedArt(i.id) : null;
     if (!a) continue;
+    if (a.title) i.title = esTitle(i.title, a.title);
     if (a.poster) i.poster = a.poster;
     if (a.backdrop) i.backdrop = a.backdrop;
   }
@@ -82,7 +83,7 @@ export async function details(ref, { fetchImpl } = {}) {
     const info = detailInfo(ans?.data?.assetData);
     if (info.ids && info.ids.imdb) { // IMDb exacto: un /find (cacheado por Kino) y el póster/fondo de TMDB mandan; si falla, quedan los del portal
       const a = await makeTmdb().art({ imdb: info.ids.imdb, kind: "movie" }, Date.now() + 5000).catch(() => null);
-      if (a) { if (a.poster) info.poster = a.poster; if (a.backdropLarge) info.backdrop = a.backdropLarge; }
+      if (a) { if (a.title) info.title = esTitle(info.title, a.title); if (a.poster) info.poster = a.poster; if (a.backdropLarge) info.backdrop = a.backdropLarge; }
     }
     return Object.keys(info).length ? info : null;
   } catch (_) {
@@ -198,6 +199,9 @@ const GENRE_ES = {
   Sport: "Deporte", Musical: "Musical", News: "Noticias", Reality: "Reality", Kids: "Infantil",
 };
 const genreEs = (en) => GENRE_ES[en] || en;
+// Filas del portal que llegan en inglés (name == alias en inglés); lo desconocido queda como viene.
+const ROW_ES = { all: "Todo", todos: "Todo", "body horror": "Terror corporal", "deep sea survival": "Supervivencia en el mar", "trailer highlight": "Tráiler destacado", "turkey series": "Series turcas", "classic animation": "Animación clásica", "animation film": "Película de animación", "animation series": "Serie de animación" };
+export const rowNameEs = (n) => ROW_ES[String(n).trim().toLowerCase()] || GENRE_ES[String(n).trim()] || n;
 
 async function homeByGenres({ fetchImpl } = {}) {
   const cats = (await categories({ fetchImpl })).slice(0, 6);
@@ -244,7 +248,7 @@ export async function home({ fetchImpl } = {}) {
     seen.add(name);
     // Kino descarta la fila si su id no cumple ^[A-Za-z0-9._~-]{1,128}$
     const id = name.replace(/[^A-Za-z0-9._~-]/g, "_").slice(0, 128) || "row" + rows.length;
-    rows.push({ id, title: name, titleEn: name, ref: shelfRef(fila.columnId, name), items });
+    rows.push({ id, title: rowNameEs(name), titleEn: name, ref: shelfRef(fila.columnId, name), items });
     if (rows.length >= 12) break;
   }
   const vodRows = rows.length ? rows : await homeByGenres({ fetchImpl });

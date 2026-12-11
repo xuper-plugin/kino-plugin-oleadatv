@@ -1,6 +1,6 @@
-// Cache persistente (kino.storage, una sola clave) del emparejamiento TMDB de cada título: contentId -> [at, posterPath, backdropPath]
+// Cache persistente (kino.storage, una sola clave) del emparejamiento TMDB de cada título: contentId -> [at, posterPath, backdropPath, tituloEs]
 // ("" = ese tamaño no existe; [at] solo = sin match). Match 30 días, sin match 3. Solo guarda rutas: 600 entradas ~50 KB de los 256 KB.
-const KEY = "oltv:art2", HIT_MS = 30 * 864e5, MISS_MS = 3 * 864e5, MAX = 600;
+const KEY = "oltv:art3", HIT_MS = 30 * 864e5, MISS_MS = 3 * 864e5, MAX = 600;
 const IMG = "https://image.tmdb.org/t/p";
 let mem = null; // Map(id -> entrada), compartido por llamadas concurrentes (sin carreras de lectura-escritura)
 
@@ -22,14 +22,14 @@ export function cachedArt(id, now = Date.now()) {
   if (!e || !(now - e[0] < (e.length > 1 ? HIT_MS : MISS_MS))) return undefined;
   if (e.length < 2) return null;
   if (!e[1] && !e[2]) return undefined; // entrada sin ninguna ruta: dato dañado, se vuelve a buscar
-  return { poster: e[1] ? `${IMG}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG}/w1280${e[2]}` : "" };
+  return { title: e[3] || "", poster: e[1] ? `${IMG}/w342${e[1]}` : "", backdrop: e[2] ? `${IMG}/w780${e[2]}` : "", backdropLarge: e[2] ? `${IMG}/w1280${e[2]}` : "" };
 }
 
 /** Recuerda el resultado (`a` = art de makeTmdb o null). No llamar con "TMDB falló": eso no es un "sin match". */
 export function rememberArt(id, a, now = Date.now()) {
   const m = load(), k = String(id);
   m.delete(k);
-  m.set(k, a ? [now, path(a.poster), path(a.backdrop || a.backdropLarge)] : [now]);
+  m.set(k, a ? [now, path(a.poster), path(a.backdrop || a.backdropLarge), String(a.title || "")] : [now]);
   while (m.size > MAX) m.delete(m.keys().next().value);
 }
 
