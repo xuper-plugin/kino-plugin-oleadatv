@@ -110,6 +110,16 @@ function number(text) {
   return { url: dataUrl(png(w, h, palette, (x, y) => used.indexOf(cell[y * w + x]))), aspect: `${w}:${h}` };
 }
 
+/** «Ver todo» card art (w x h): a neutral surface with a white arrow, anti-aliased; the card's own caption says "Ver todo". */
+const MORE_BG = [0x2a, 0x2d, 0x36], MORE_FG = [0xff, 0xff, 0xff];
+function moreArt(w, h) {
+  const u = Math.min(w, h) / 7, cx = w / 2, cy = h / 2, r = u * 0.16;
+  const segs = [[[cx - u, cy], [cx + u, cy]], [[cx + u, cy], [cx + u * 0.25, cy - u * 0.75]], [[cx + u, cy], [cx + u * 0.25, cy + u * 0.75]]];
+  const lv = (x, y) => { let d = Infinity; for (const [p, q] of segs) d = Math.min(d, dist(x + 0.5, y + 0.5, p, q)); return Math.round(Math.max(0, Math.min(1, r - d + 0.5)) * 4); };
+  const palette = [0, 1, 2, 3, 4].map((k) => [0, 1, 2].map((c) => Math.round(MORE_BG[c] + ((MORE_FG[c] - MORE_BG[c]) * k) / 4)).concat(255));
+  return dataUrl(png(w, h, palette, lv));
+}
+
 /** What src/tv/art.js holds. */
 export function art() {
   const scrimDown = dataUrl(ramp(1024, 64, [[0, 0], [0.7, 1], [1, 1]], false));
@@ -122,6 +132,8 @@ export function art() {
     `export const SCRIM_DOWN = ${JSON.stringify(scrimDown)};`,
     `export const SCRIM_TOP = ${JSON.stringify(scrimTop)};`,
     `export const SCRIM_RIGHT = ${JSON.stringify(scrimRight)};`,
+    `export const MORE_POSTER = ${JSON.stringify(moreArt(200, 300))};`,
+    `export const MORE_BACKDROP = ${JSON.stringify(moreArt(320, 180))};`,
     "export const NUMBERS = [",
     ...numbers.map((n) => `  [${JSON.stringify(n.url)}, ${JSON.stringify(n.aspect)}],`),
     "];",

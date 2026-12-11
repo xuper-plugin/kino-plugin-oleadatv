@@ -4,7 +4,7 @@
 // enfocada (sin llamar al plugin); sin él, la cabecera es fija (el primer destacado) y las filas son `titleRail`.
 // Es una vista pura del estado; las dependencias de screen.js llegan en `deps` (evita un import circular).
 import { tvShell, capsOf, sp, snap, SECTIONS } from "./shell.js";
-import { SCRIM_DOWN, SCRIM_RIGHT, NUMBERS } from "./art.js";
+import { SCRIM_DOWN, SCRIM_RIGHT, NUMBERS, MORE_POSTER, MORE_BACKDROP } from "./art.js";
 
 export const INFO_H = 240; // dp: bloque de arriba a la izquierda (hueco del menú, título, línea, botón)
 const NAV_CLEAR = 64; // dp bajo el borde superior: la fila del menú
@@ -29,9 +29,10 @@ const lineOf = (c) => {
   return [[es, c.year, c.genre].filter(Boolean).join(" · "), [en, c.year, c.genre].filter(Boolean).join(" · ")];
 };
 
-/** «Ver todo» como última tarjeta de la fila (el alto de un póster medium del TV: 210 dp a 2:3): se llega siguiendo a la derecha, sin subir a la cabecera. */
-const moreCard = (key, onTap, h = 210) => ({ type: "Column", key: key + "-more", w: snap((h * 2) / 3), h: snap(h), radius: "medium", background: "surfaceVariant", align: "center", justify: "center", gap: 8, onTap,
-  children: [{ type: "Icon", key: key + "-moreIcon", name: "arrow_forward" }, { type: "Text", key: key + "-moreText", style: "label", bold: true, textAlign: "center", ...twin("Ver todo", "See all") }] });
+/** «Ver todo» como última tarjeta de la fila: un titleCard de Kino (mismo tamaño, forma y foco que las demás, póster o apaisada
+ * según el estilo que eligió la persona) con arte propio y onTap propio; se llega siguiendo a la derecha, sin subir a la cabecera. */
+const moreCard = (key, onTap, size = "medium") => ({ type: "titleCard", key: key + "-more", size, onTap,
+  item: { id: key + "-more", ref: key + "-more", title: "Ver todo", kind: "movie", poster: MORE_POSTER, backdrop: MORE_BACKDROP } });
 
 /** Fila con foco: cabecera (título; "Ver todo" es la última tarjeta) y scroll horizontal de `titleCard` con su `focusData`; sin `focus`, el `titleRail` de Kino. */
 function railNode(row, items, focus) {

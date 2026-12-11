@@ -46,7 +46,7 @@ test("TV inicio: cabecera con slots, filas con focusData, Top 10, géneros y par
   const all = nodes(tree);
   for (const slot of ["backdrop", "title", "subtitle"]) assert.equal(all.filter((n) => n.focusSlot === slot).length, 1, slot);
   assert.equal(byKey(tree, "tvTitle").text, "Peli 0"); // arranca con el primer destacado
-  const cards = all.filter((n) => n.type === "titleCard");
+  const cards = all.filter((n) => n.type === "titleCard" && !n.key.endsWith("-more")); // «Ver todo» no lleva focusData
   assert.ok(cards.length > 10);
   for (const c of cards) assert.ok(c.focusData && c.focusData.ref === c.item.ref && c.focusData.title === c.item.title);
   assert.ok(cards.some((c) => c.focusData.backdrop)); // las series traen backdrop
