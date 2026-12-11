@@ -92,6 +92,18 @@ test("TV sin focusDetails: titleRail, cabecera fija sin botones; sin immersive: 
   assert.equal(col.body.type, "Column"); assert.equal(col.body.children[0].key, "tvNav");
 });
 
+test("TV inmersivo: tvScrimTop va tras el fondo, antes del cuerpo y de tvNav, sin descartes y ≤600 nodos; el teléfono no cambia", async () => {
+  const tree = await screen({ state: homeState(), route: { name: "main" }, caps: ON, insets: { ...ZERO, top: 20 }, device: "tv" });
+  const kids = tree.body.children.map((n) => n.key);
+  const i = kids.indexOf("tvScrimTop");
+  assert.ok(i >= 1 && kids[kids.length - 1] === "tvNav" && i < kids.length - 2, kids.join()); // fondo < scrim < cuerpo < menú
+  const r = check(tree);
+  assert.deepEqual(r.dropped, []);
+  assert.ok(countNodes(r.tree) <= 600);
+  const ph = await screen({ state: homeState(), route: { name: "main" }, caps: ON, insets: ZERO, device: "phone" });
+  assert.ok(!byKey(ph, "tvScrimTop"));
+});
+
 test("TV secciones: menú Más, mundos, En vivo y Explorar bajo el mismo menú, selected y onBack a Inicio", async () => {
   let tree = await tv(homeState({ section: "menu" }));
   assert.equal(tree.onBack, "nav.home");
@@ -177,4 +189,15 @@ test("TV: el fondo de TMDB se guarda corto (/<id>.jpg); uno largo que no es de T
   const s = slimHome([{ id: "t1", title: "T", ref: "x", items: [{ id: "A1", ref: "v:A1:1", title: "A", kind: "movie", poster: "https://p/a.jpg", backdrop: url }] }]);
   assert.equal(s.home[0].items[0].bd, "/abc123.jpg");
   assert.equal(slimHome([{ id: "t2", title: "T", ref: "x", items: [{ id: "A2", ref: "v:A2:1", title: "A", kind: "movie", backdrop: "https://x/" + "y".repeat(200) }] }]).home[0].items[0].bd, undefined);
+});
+
+test("TV mundo: secMoreBtn solo si quedan páginas (secDone falso), mismo evento secMore, sin descartes", async () => {
+  const st = (extra) => homeState({ section: "movies", filter: { columnId: 3723 }, filterResults: range(1, 12).map((i) => item(i)), ...extra });
+  const tree = await tv(st({ secDone: false }));
+  assert.deepEqual(byKey(tree, "secMoreBtn").onPressed, { event: "secMore" });
+  assert.equal(byKey(tree, "tv-movies").flex, 1);
+  const r = check(tree);
+  assert.deepEqual(r.dropped, []);
+  assert.ok(countNodes(r.tree) <= 600);
+  assert.equal(byKey(await tv(st({ secDone: true })), "secMoreBtn"), undefined);
 });

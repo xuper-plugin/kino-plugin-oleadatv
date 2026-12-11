@@ -534,3 +534,15 @@ test("bienvenida: Ingresar después de que el tic terminó muestra el home al in
   assert.ok(has(await screen({ state: { ...bad, welcomed: true } }), "retry"));
 });
 const isWelcomedT = () => _store.has("welcomed");
+
+test("género: botón catMoreBtn solo con catNext (teléfono y TV), mismo evento catMore", async () => {
+  for (const device of ["phone", "tv"]) {
+    const get = async (catNext) => JSON.parse(JSON.stringify(await screen({ device, state: homeState({ catId: "B", catItems: [item(1), item(2)], catNext }), route: { name: "category", params: { id: "B" } } })));
+    const kids = (await get("2")).body.children;
+    const btn = kids.find((n) => n.key === "catMoreBtn");
+    assert.deepEqual(btn.onPressed, { event: "catMore" }, device);
+    assert.ok(kids.indexOf(btn) > kids.findIndex((n) => n.type === "titleGrid"), "debajo del grid");
+    assert.equal(kids.find((n) => n.type === "titleGrid").key, "cat-B");
+    assert.ok(!(await get(null)).body.children.some((n) => n.key === "catMoreBtn"), device + " sin catNext");
+  }
+});

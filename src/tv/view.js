@@ -188,6 +188,7 @@ export function tvView(ctx, deps) {
   if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
   else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin("Sin títulos", "No titles") });
   else body.push({ type: "titleGrid", key: "tv-" + section, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
+  if (res && res.length && !state.secDone) body.push({ type: "ElevatedButton", key: "secMoreBtn", icon: "expand_more", labelText: "Cargar más", labelTextEn: "Load more", onPressed: { event: "secMore" } }); // botón: hay Kinos donde onEndReached no dispara
   const tree = frame((res && res.length ? gridCol : scroll)(body, side));
   if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
   return tree;

@@ -2,6 +2,7 @@
 //   immersive: el menú flota sobre el cuerpo (Stack) y el Close de Kino queda a la derecha; sin immersive: Column [menú, cuerpo]
 //   bajo la barra de Kino. `inset:false` (el inicio) dibuja siempre el Stack para que el fondo y la cabecera corran bajo el menú.
 import { LOGO } from "../logo.js";
+import { SCRIM_TOP } from "./art.js";
 
 const PILL_TOP = 8; // dp bajo el borde superior
 const TV_RIGHT = 96; // el menú se detiene antes del Close de Kino
@@ -56,7 +57,9 @@ export function tvShell(ctx, { section = "home", body, root = {}, inset = true, 
       { type: "Spacer", key: "cineTop", h: snap(PILL_TOP + 56) },
       { type: "Column", key: "cineContent", flex: 1, padding: { start: sp(insets.left), end: sp(insets.right), bottom: sp(insets.bottom) }, children: nodes }] }] : nodes;
     const nav = { ...tvNav(section, c), positioned: { top: PILL_TOP + insets.top, left: 48 + insets.left, right: TV_RIGHT + insets.right } };
-    return { type: "Scaffold", ...(c.immersive ? { immersive: true } : {}), ...root, body: { type: "Stack", key: "cine", children: [...back, ...content, nav] } };
+    // franja superior detrás del menú: sus pestañas se leen sobre un fondo claro; entre el fondo y el cuerpo (no oscurece la cabecera)
+    const topScrim = { type: "Image", key: "tvScrimTop", url: SCRIM_TOP, fit: "cover", alt: "", altEn: "", h: snap(140 + insets.top), positioned: { top: 0, left: 0, right: 0, height: snap(140 + insets.top) } };
+    return { type: "Scaffold", ...(c.immersive ? { immersive: true } : {}), ...root, body: { type: "Stack", key: "cine", children: [...back, topScrim, ...content, nav] } };
   }
   return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section, c), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
 }
