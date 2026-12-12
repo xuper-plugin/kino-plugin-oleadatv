@@ -458,7 +458,7 @@ function filterBody(state, columns = 3) {
   body.push({ type: "SingleChildScrollView", key: "fsections", direction: "horizontal", gap: 8, children: sections.map((s) => ({
     type: s.id === filter.columnId ? "ElevatedButton" : "TextButton", key: "sec-" + s.id, labelText: s.name, labelTextEn: s.name,
     onPressed: { event: "setSection", arg: String(s.id) } })) });
-  if (facets) {
+  if (facets && !(state.account && state.account.relay)) { // modo alterno: sin facetas (el relay no filtra)
     body.push({ type: "GridView", key: "ffacets", columns: 2, gap: 8, children: FACETS.map((f) => ({
       type: "Card", key: "facet-" + f.id, radius: "large", background: "surfaceVariant", onTap: { event: "pickFacet", arg: f.id },
       children: [{ type: "Column", padding: 12, gap: 2, children: [
