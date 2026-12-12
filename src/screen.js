@@ -18,7 +18,7 @@ import { refreshConsts, hasConsts, constsFresh } from "./consts.js";
 import { fetchHomeCache, liveRow, writeLiveCache, readLiveCache } from "./homeCache.js";
 import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
-import { fitList } from "./fitState.js";
+import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
@@ -790,19 +790,19 @@ async function navEvent(id, state) {
 // solo si el open lleva <= 8 s (una segunda carga más tarde se pasaría).
 const OPEN_MINT_MS = 17000, RELOAD_LATE_MS = 8000;
 
-// Último recurso del tope de 64 KB de Kino: si el estado (ya compacto) aún pasa STATE_MAX, se quitan filas VOD del final (siguen
-// en sus chips de género); la fila en vivo y los destacados nunca. El home.json de hoy (12 filas) + 15 partidos queda en ~51 KB.
-const STATE_MAX = 56 * 1024;
+// Último recurso del tope de 64 KB de Kino: si el estado (ya compacto) aún pasa STATE_BUDGET (el mismo de fitList), se quitan filas
+// VOD del final: desaparecen del inicio (y de sus chips/géneros, que salen del mismo state.home) hasta la próxima carga. La fila en
+// vivo y los destacados nunca. El home.json de hoy (12 filas) + 15 partidos queda en ~51 KB.
 const utf8Len = (s) => { let n = 0; for (let k = 0; k < s.length; k++) { const c = s.charCodeAt(k); n += c < 0x80 ? 1 : c < 0x800 || (c >= 0xd800 && c <= 0xdfff) ? 2 : 3; } return n; };
 export function fitHome(prev, out) {
   const st = out && out.state;
   if (!st || !Array.isArray(st.home)) return out;
   const len = (o) => utf8Len(JSON.stringify(o));
   const before = len({ ...prev, ...st });
-  if (before <= STATE_MAX) return out;
+  if (before <= STATE_BUDGET) return out;
   const home = st.home.slice();
   let size = before, n = 0;
-  for (let k = home.length - 1; k >= 0 && size > STATE_MAX; k--) if (!isLiveRow(home[k])) { size -= len(home[k]) + 1; home.splice(k, 1); n++; }
+  for (let k = home.length - 1; k >= 0 && size > STATE_BUDGET; k--) if (!isLiveRow(home[k])) { size -= len(home[k]) + 1; home.splice(k, 1); n++; }
   try { globalThis.kino.log(`info: tope del estado: ${n} filas quitadas del final (${before} -> ${size} B)`); } catch (_) { /* sin log */ }
   return { ...out, state: { ...st, home } };
 }

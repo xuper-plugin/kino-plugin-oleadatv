@@ -35,7 +35,8 @@ const { resetSession } = await import("../src/auth.js");
 const { screen, screenEvent } = await import("../src/plugin.js");
 const { default: BADGES } = await import("../src/badges.js");
 const { home } = await import("../src/catalog.js");
-const { countNodes, slimHome, packItem, unpackItem } = await import("../src/screen.js");
+const { countNodes, slimHome, packItem, unpackItem, fitHome } = await import("../src/screen.js");
+const { STATE_BUDGET } = await import("../src/fitState.js");
 
 // generatedAt fijo del fixture vencía a las 12 h (MAX_AGE_MS) y fetchHomeCache daba null: cada test lo pone fresco
 beforeEach(() => { resetSession(); _store.clear(); _store.set("welcomed", "{}"); homeBody = { ...fixture(), generatedAt: new Date().toISOString() }; homeFails = false; portalCalls = []; games = []; });
@@ -193,7 +194,7 @@ test("tope del estado: un home de 20 filas + 15 partidos quita filas VOD del fin
     _store.delete("homeSnap");
     logs.length = 0;
     const st = (await screenEvent({ name: "open", state: {} })).state; // una línea de log por estado recortado, con la cuenta
-    assert.ok(bytes(st) <= 57344, `open: ${bytes(st)} B`);
+    assert.ok(bytes(st) <= STATE_BUDGET, `open: ${bytes(st)} B`);
     assert.equal(st.home[0].id, "en-vivo-ahora");
     assert.equal(st.home[0].items.length, 15);
     assert.equal(st.featured.length, 5);
@@ -205,6 +206,17 @@ test("tope del estado: un home de 20 filas + 15 partidos quita filas VOD del fin
     assert.ok(cap[0].includes(String(20 - kept.length)), cap[0]);
     t.diagnostic(`20 filas: quedan ${kept.length}, ${bytes(st)} B`);
   } finally { delete globalThis.kino.log; }
+});
+
+test("fitHome no suelta filas si el estado cabe bajo STATE_BUDGET", async () => {
+  const st = await openWithLive(false);
+  const catItems = [];
+  while (bytes({ ...st, catItems }) < STATE_BUDGET - 1200) catItems.push({ id: "K" + catItems.length, ref: "v:K" + catItems.length + ":1", title: "Peli de la categoría", kind: "movie", poster: "https://p/k.jpg" });
+  const prev = { ...st, catId: "cartelera", catItems };
+  const size = bytes(prev);
+  assert.ok(size > 57344 && size <= STATE_BUDGET, `${size} B`); // ~59 KB: sobre 56 KB, bajo el tope de fitList
+  const out = fitHome(prev, { state: { home: st.home, livePending: false } }); // un tic que trae home (liveLoad, enrich…)
+  assert.equal(out.state.home.length, st.home.length);
 });
 
 test("fetchHomeCache: viejo (>12h), corrupto o fetch que falla -> null", async () => {

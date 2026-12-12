@@ -7542,7 +7542,6 @@ async function navEvent(id, state) {
 }
 var OPEN_MINT_MS = 17e3;
 var RELOAD_LATE_MS = 8e3;
-var STATE_MAX = 56 * 1024;
 var utf8Len = (s) => {
   let n = 0;
   for (let k = 0; k < s.length; k++) {
@@ -7556,10 +7555,10 @@ function fitHome(prev, out) {
   if (!st || !Array.isArray(st.home)) return out;
   const len = (o) => utf8Len(JSON.stringify(o));
   const before = len({ ...prev, ...st });
-  if (before <= STATE_MAX) return out;
+  if (before <= STATE_BUDGET) return out;
   const home3 = st.home.slice();
   let size = before, n = 0;
-  for (let k = home3.length - 1; k >= 0 && size > STATE_MAX; k--) if (!isLiveRow(home3[k])) {
+  for (let k = home3.length - 1; k >= 0 && size > STATE_BUDGET; k--) if (!isLiveRow(home3[k])) {
     size -= len(home3[k]) + 1;
     home3.splice(k, 1);
     n++;
