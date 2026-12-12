@@ -6916,6 +6916,38 @@ var lgOf = (i2) => {
   const p = i2.lg || cachedLogo(i2.id);
   return i2.kind !== "live" && typeof p === "string" && p ? { lg: p } : {};
 };
+var TMDB_PS = "https://image.tmdb.org/t/p/w342";
+var vRef = (i2) => `v:${i2.id}:${i2.kind === "series" ? 0 : 1}`;
+var crestOf = (i2) => i2.crestB || i2.crestA || "";
+function packItem(i2) {
+  const { ref, poster, ...o } = i2;
+  if (ref !== void 0 && (i2.kind === "live" || ref !== vRef(i2))) o.ref = ref;
+  if (poster !== void 0 && !(i2.kind === "live" && poster === crestOf(i2) && poster.startsWith("https://")))
+    o.poster = typeof poster === "string" && poster.startsWith(TMDB_PS + "/") ? poster.slice(TMDB_PS.length) : poster;
+  return o;
+}
+function unpackItem(i2) {
+  const o = { ...i2 };
+  if (o.ref === void 0 && i2.kind !== "live") o.ref = vRef(i2);
+  if (typeof o.poster === "string" && o.poster.startsWith("/")) o.poster = TMDB_PS + o.poster;
+  if (o.poster === void 0 && i2.kind === "live" && crestOf(i2).startsWith("https://")) o.poster = crestOf(i2);
+  return o;
+}
+var mapItems = (rows, f) => Array.isArray(rows) ? rows.map((r) => r && Array.isArray(r.items) ? { ...r, items: r.items.map(f) } : r) : rows;
+var mapList = (l, f) => Array.isArray(l) ? l.map(f) : l;
+var slimFeat = (f) => packItem({
+  id: f.id,
+  ref: f.ref,
+  title: f.title,
+  kind: f.kind,
+  year: f.year,
+  ...f.score ? { score: f.score } : {},
+  genre: f.genre,
+  backdrop: f.backdrop,
+  ...f.backdrop ? {} : { poster: f.poster },
+  ...f.ids ? { ids: f.ids } : {},
+  ...f.lg ? { lg: f.lg } : {}
+});
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
   const anyBackdrop = rows.some((r) => pick(r, "backdrop"));
@@ -6938,7 +6970,7 @@ function slimHome(rows) {
     }
   }
   return {
-    featured: featured2,
+    featured: featured2.map(packItem),
     home: rows.map((r) => ({
       id: r.id,
       title: r.title,
@@ -6957,7 +6989,7 @@ function slimHome(rows) {
         ...bdOf(i2.backdrop) ? { bd: bdOf(i2.backdrop) } : {},
         // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league } : {}
-      }))
+      })).map(packItem)
     }))
   };
 }
@@ -7079,7 +7111,7 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     if (hc) {
       const rows2 = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
       const s2 = slimHome(rows2);
-      return { ...s2, ...hc.featured.length ? { featured: hc.featured.map((f) => ({ ...f, ...lgOf(f) })) } : {}, homeError: null, fromCache: true };
+      return { ...s2, ...hc.featured.length ? { featured: hc.featured.map((f) => slimFeat({ ...f, ...lgOf(f) })) } : {}, homeError: null, fromCache: true };
     }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
@@ -7090,7 +7122,7 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     });
     const s = slimHome(rows);
     feat.forEach((f) => Object.assign(f, lgOf(f)));
-    return { ...s, ...feat.length ? { featured: feat } : {}, homeError: null, fromCache: false };
+    return { ...s, ...feat.length ? { featured: feat.map(slimFeat) } : {}, homeError: null, fromCache: false };
   } catch (e) {
     return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 };
   }
@@ -7290,7 +7322,8 @@ var parentalOn = () => {
   }
 };
 async function screen(args) {
-  const tree = await screenTree(args);
+  const st = args.state;
+  const tree = await screenTree(st ? { ...args, state: { ...st, home: mapItems(st.home, unpackItem), featured: mapList(st.featured, unpackItem) } } : args);
   if (args.state && args.state.bgLoad && tree && !tree.every) tree.every = { ms: 1200, event: "bgLoad" };
   return tree;
 }
@@ -7384,7 +7417,7 @@ function readHomeSnap() {
   try {
     const raw = globalThis.kino.storage.get(HOME_SNAP_KEY);
     const s = typeof raw === "string" ? JSON.parse(raw) : raw;
-    return s.v === 1 && Number.isFinite(s.at) && Array.isArray(s.home) && s.home.length && Array.isArray(s.featured) ? s : null;
+    return (s.v === 1 || s.v === 2) && Number.isFinite(s.at) && Array.isArray(s.home) && s.home.length && Array.isArray(s.featured) ? { ...s, home: mapItems(s.home, packItem), featured: s.featured.map(slimFeat) } : null;
   } catch (_) {
     return null;
   }
@@ -7392,7 +7425,7 @@ function readHomeSnap() {
 function writeHomeSnap(h) {
   try {
     if (!Array.isArray(h.home) || !h.home.length) return;
-    const txt = JSON.stringify({ v: 1, at: Date.now(), home: h.home, featured: h.featured || [] });
+    const txt = JSON.stringify({ v: 2, at: Date.now(), home: h.home, featured: h.featured || [] });
     if (txt.length <= HOME_SNAP_MAX) globalThis.kino.storage.set(HOME_SNAP_KEY, txt);
   } catch (_) {
   }
@@ -7509,7 +7542,38 @@ async function navEvent(id, state) {
 }
 var OPEN_MINT_MS = 17e3;
 var RELOAD_LATE_MS = 8e3;
-async function screenEvent({ name, value, arg, state = {}, route }) {
+var STATE_MAX = 56 * 1024;
+var utf8Len = (s) => {
+  let n = 0;
+  for (let k = 0; k < s.length; k++) {
+    const c = s.charCodeAt(k);
+    n += c < 128 ? 1 : c < 2048 || c >= 55296 && c <= 57343 ? 2 : 3;
+  }
+  return n;
+};
+function fitHome(prev, out) {
+  const st = out && out.state;
+  if (!st || !Array.isArray(st.home)) return out;
+  const len = (o) => utf8Len(JSON.stringify(o));
+  const before = len({ ...prev, ...st });
+  if (before <= STATE_MAX) return out;
+  const home3 = st.home.slice();
+  let size = before, n = 0;
+  for (let k = home3.length - 1; k >= 0 && size > STATE_MAX; k--) if (!isLiveRow(home3[k])) {
+    size -= len(home3[k]) + 1;
+    home3.splice(k, 1);
+    n++;
+  }
+  try {
+    globalThis.kino.log(`info: tope del estado: ${n} filas quitadas del final (${before} -> ${size} B)`);
+  } catch (_) {
+  }
+  return { ...out, state: { ...st, home: home3 } };
+}
+async function screenEvent(args) {
+  return fitHome(args.state || {}, await onEvent(args));
+}
+async function onEvent({ name, value, arg, state = {}, route }) {
   if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
   const nav = navSection(name);
   if (nav) return navEvent(nav, state);
@@ -7543,7 +7607,7 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
         const before = rawBlob();
         const skipVault = !retry && constsFresh();
         const [, out2] = await Promise.all([skipVault ? null : refreshConsts(), load2(hint, { snap: !retry, direct: retry }), minting]);
-        if (failed(out2) && skipVault) await refreshConsts();
+        if (failed(out2) && skipVault && Date.now() - t0 <= RELOAD_LATE_MS) await refreshConsts();
         if (failed(out2) && rawBlob() !== before && Date.now() - t0 <= RELOAD_LATE_MS) {
           resetSession();
           return done(await load2(hint, { snap: !retry, direct: true }));

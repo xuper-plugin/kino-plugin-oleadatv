@@ -32,10 +32,13 @@ globalThis.kino = withConsts({
 
 const { fetchHomeCache, writeLiveCache } = await import("../src/homeCache.js");
 const { resetSession } = await import("../src/auth.js");
-const { screenEvent } = await import("../src/plugin.js");
+const { screen, screenEvent } = await import("../src/plugin.js");
+const { default: BADGES } = await import("../src/badges.js");
 const { home } = await import("../src/catalog.js");
+const { countNodes, slimHome, packItem, unpackItem } = await import("../src/screen.js");
 
-beforeEach(() => { resetSession(); _store.clear(); _store.set("welcomed", "{}"); homeBody = fixture(); homeFails = false; portalCalls = []; games = []; });
+// generatedAt fijo del fixture vencía a las 12 h (MAX_AGE_MS) y fetchHomeCache daba null: cada test lo pone fresco
+beforeEach(() => { resetSession(); _store.clear(); _store.set("welcomed", "{}"); homeBody = { ...fixture(), generatedAt: new Date().toISOString() }; homeFails = false; portalCalls = []; games = []; });
 
 test("fetchHomeCache: ok devuelve featured y rows", async () => {
   const c = await fetchHomeCache();
@@ -49,6 +52,159 @@ test("fetchHomeCache: descarta ids que no son de Oleada (cortos, de TeleLatino) 
   const c = await fetchHomeCache();
   assert.deepEqual(c.featured.map((f) => f.id), ["F1000000000000000000000000000000"]);
   assert.equal(c.rows[0].items.length, 2);
+});
+
+test("fetchHomeCache: el home.json real (gen_home_v2, filas con ref filter:) pasa entero", async () => {
+  homeBody = { ...real(), generatedAt: new Date().toISOString() };
+  const c = await fetchHomeCache();
+  assert.equal(c.rows.length, 12);
+  assert.ok(c.rows.every((r) => r.ref.startsWith("filter:") && r.items.length));
+  assert.equal(c.rows.reduce((a, r) => a + r.items.length, 0), 176); // ids de 32 hex: ninguno se descarta
+  assert.equal(c.featured.length, 5);
+});
+
+// ── presupuesto del estado: Kino rechaza un patch de más de 64 KB y se queda con el estado viejo (livePending nunca se apaga) ──
+const real = () => JSON.parse(readFileSync(new URL("./fixtures/home-real.json", import.meta.url), "utf8"));
+const BUDGET = 56 * 1024;
+const bytes = (o) => Buffer.byteLength(JSON.stringify(o));
+// 15 partidos con escudos reales (mapa estático de TheSportsDB), nombres y liga: como los arma epgItems
+const teams = Object.keys(BADGES).slice(0, 30);
+const games15 = () => Array.from({ length: 15 }, (_, n) => ({ gameState: "in", gameName: `${teams[2 * n]} vs ${teams[2 * n + 1]}`, matchName: "UEFA Champions League",
+  team_a: { teamName: teams[2 * n] }, team_b: { teamName: teams[2 * n + 1] }, channelInfoList: [{ channelCode: "CHANNEL" + String(n).padStart(9, "0") }] }));
+
+// snap: el open sale del snapshot; sin él, de home.json
+async function openWithLive(snap) {
+  homeBody = { ...real(), generatedAt: new Date().toISOString() };
+  games = games15();
+  const warm = (await screenEvent({ name: "open", state: {} })).state; // deja la fila en vivo en storage (< 15 min: sale al abrir)
+  await screenEvent({ name: "liveLoad", state: warm });
+  resetSession();
+  if (!snap) _store.delete("homeSnap");
+  return (await screenEvent({ name: "open", state: {} })).state;
+}
+
+test("estado del open cabe con margen: home.json real + 15 partidos <= 56 KB, teléfono y TV", async (t) => {
+  for (const snap of [false, true]) {
+    const st = await openWithLive(snap);
+    assert.equal(st.home[0].id, "en-vivo-ahora");
+    assert.equal(st.home[0].items.length, 15);
+    // TV: el tic logoEnrich puede dejar un logo en cada título (destacados y filas)
+    const lg = (i) => (i.kind === "live" || i.lg ? i : { ...i, lg: "/" + "x".repeat(27) + ".png" });
+    const tv = { ...st, section: "home", home: st.home.map((r) => ({ ...r, items: r.items.map(lg) })), featured: st.featured.map(lg) };
+    t.diagnostic(`${snap ? "snapshot" : "home.json"}: open ${bytes(st)} B, TV con logos ${bytes(tv)} B`);
+    assert.ok(bytes(st) <= BUDGET, `open: ${bytes(st)} B`);
+    assert.ok(bytes(tv) <= BUDGET, `open TV con logos: ${bytes(tv)} B`);
+    for (const device of ["phone", "tv"]) {
+      const tree = await screen({ state: device === "tv" ? tv : st, route: { name: "main" }, caps: ["focusLogo", "focusDetails"], insets: {}, device });
+      assert.ok(countNodes(tree) <= 600, `${device}: ${countNodes(tree)} nodos`);
+    }
+  }
+});
+
+test("estado tras el tic liveLoad cabe con margen (home.json real + 15 partidos)", async (t) => {
+  const st = await openWithLive(false);
+  games = games15();
+  const r = await screenEvent({ name: "liveLoad", state: st });
+  assert.equal(r.state.livePending, false);
+  const after = { ...st, ...r.state };
+  assert.equal(after.home.filter((x) => x.id === "en-vivo-ahora").length, 1);
+  t.diagnostic(`liveLoad: ${bytes(after)} B (patch ${bytes(r.state)} B)`);
+  assert.ok(bytes(after) <= BUDGET, `liveLoad: ${bytes(after)} B`);
+});
+
+test("packItem/unpackItem: ida y vuelta exacta (home.json real, destacados de slimHome y partidos en vivo)", () => {
+  const j = real();
+  const raw = [...j.rows.flatMap((r) => r.items), ...j.featured];
+  const crest = BADGES[teams[0]], crest2 = BADGES[teams[1]];
+  const live = [
+    { id: "CH1", ref: "live:CH1", title: "A vs B", kind: "live", poster: crest2, teamA: "A", teamB: "B", crestA: crest, crestB: crest2, league: "Liga" },
+    { id: "CH2", ref: "live:CH2", title: "A vs B", kind: "live", poster: crest, teamA: "A", crestA: crest }, // solo escudo A
+    { id: "CH3", ref: "live:CH3", title: "A vs B", kind: "live", poster: "https://m/logo.png", teamA: "A", teamB: "B" }, // matchLogo, sin escudos
+    { id: "CH4", ref: "live:CH4", title: "A vs B", kind: "live", teamA: "A", teamB: "B" }, // sin imagen
+    { id: "CH5", ref: "live:CH5", title: "A vs B", kind: "live", poster: "https://x/otro.png", crestA: crest, crestB: crest2 }, // póster distinto del escudo
+  ];
+  const portal = [{ id: "P1", ref: "v:P1:1", title: "P", kind: "movie", poster: "https://p/P1.jpg" }, { id: "P2", ref: "v:P2:", title: "P", kind: "movie" }];
+  const slim = slimHome(j.rows.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })));
+  const all = [...raw, ...live, ...portal, ...slim.featured.map(unpackItem), ...slim.home.flatMap((r) => r.items.map(unpackItem))];
+  for (const x0 of all) {
+    const x = JSON.parse(JSON.stringify(x0));
+    assert.deepEqual(unpackItem(JSON.parse(JSON.stringify(packItem(x)))), x, x.id);
+  }
+});
+
+// forma que escribía 0.6.23 y anteriores: refs enteros, pósters https y destacados completos (overview, poster, backdropLarge, logo)
+function oldSnap() {
+  const j = real();
+  const home = j.rows.map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn || r.title, ref: r.ref, img: r.items[0].backdrop,
+    items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
+      ...(i.kind === "series" ? { backdrop: i.backdrop } : {}), bd: i.backdrop.slice("https://image.tmdb.org/t/p/w780".length) })) }));
+  return { v: 1, at: Date.now(), home, featured: j.featured };
+}
+
+test("homeSnap viejo (v1, URLs y refs enteros) abre y se dibuja con refs completos y pósters https", async () => {
+  const sn = oldSnap();
+  _store.set("homeSnap", JSON.stringify(sn));
+  homeFails = true; // sin home.json: solo el snapshot
+  const st = (await screenEvent({ name: "open", state: {} })).state;
+  assert.equal(st.home.length, sn.home.length);
+  assert.ok(st.home.every((r) => r.items.every((i) => i.ref === undefined && i.poster.startsWith("/"))), "el estado queda compacto");
+  assert.equal(st.featured[0].overview, undefined);
+  for (const r of sn.home) {
+    const tree = await screen({ state: st, route: { name: "category", params: { id: r.id } }, caps: [], insets: {}, device: "phone" });
+    const grid = tree.body.children[0].children.find((n) => n.type === "titleGrid");
+    const byId = new Map(grid.items.map((i) => [i.id, i]));
+    for (const i of r.items) {
+      assert.equal(byId.get(i.id).ref, i.ref);
+      assert.equal(byId.get(i.id).poster, i.poster);
+      assert.ok(byId.get(i.id).poster.startsWith("https://"));
+    }
+  }
+  const tv = JSON.stringify(await screen({ state: st, route: { name: "main" }, caps: ["focusLogo", "focusDetails"], insets: {}, device: "tv" }));
+  assert.ok(tv.includes(`"ref":"${sn.home[0].items[0].ref}"`));
+});
+
+test("homeSnap: se escribe v2 y se leen v1 y v2", async () => {
+  await screenEvent({ name: "open", state: {} });
+  const w = JSON.parse(_store.get("homeSnap"));
+  assert.equal(w.v, 2);
+  for (const v of [1, 2]) {
+    resetSession();
+    _store.set("homeSnap", JSON.stringify({ ...oldSnap(), v }));
+    homeFails = true;
+    const st = (await screenEvent({ name: "open", state: {} })).state;
+    assert.equal(st.fromCache, true, "v" + v);
+    assert.equal(st.home.length, 12, "v" + v);
+    homeFails = false;
+  }
+});
+
+test("tope del estado: un home de 20 filas + 15 partidos quita filas VOD del final, nunca la en vivo ni los destacados", async (t) => {
+  const logs = [];
+  globalThis.kino.log = (m) => logs.push(String(m));
+  try {
+    const j = real();
+    const rows = [...j.rows, ...j.rows.slice(0, 8).map((r) => ({ ...r, id: r.id + "-2" }))];
+    assert.equal(rows.length, 20);
+    homeBody = { ...j, rows, generatedAt: new Date().toISOString() };
+    games = games15();
+    const warm = (await screenEvent({ name: "open", state: {} })).state;
+    await screenEvent({ name: "liveLoad", state: warm });
+    resetSession();
+    _store.delete("homeSnap");
+    logs.length = 0;
+    const st = (await screenEvent({ name: "open", state: {} })).state; // una línea de log por estado recortado, con la cuenta
+    assert.ok(bytes(st) <= 57344, `open: ${bytes(st)} B`);
+    assert.equal(st.home[0].id, "en-vivo-ahora");
+    assert.equal(st.home[0].items.length, 15);
+    assert.equal(st.featured.length, 5);
+    const kept = st.home.slice(1).map((r) => r.id);
+    assert.ok(kept.length >= 12 && kept.length < 20, `${kept.length} filas`);
+    assert.deepEqual(kept, rows.slice(0, kept.length).map((r) => r.id), "se quitan las del final");
+    const cap = logs.filter((m) => /tope del estado/.test(m));
+    assert.equal(cap.length, 1, cap.join(" | "));
+    assert.ok(cap[0].includes(String(20 - kept.length)), cap[0]);
+    t.diagnostic(`20 filas: quedan ${kept.length}, ${bytes(st)} B`);
+  } finally { delete globalThis.kino.log; }
 });
 
 test("fetchHomeCache: viejo (>12h), corrupto o fetch que falla -> null", async () => {
