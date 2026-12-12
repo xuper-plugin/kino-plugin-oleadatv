@@ -3667,13 +3667,13 @@ function shouldRelay(e) {
   return e instanceof PortalError && !isTransport2(e);
 }
 var inRelay = () => !!relayMode() && !hasSession();
-async function connect({ fetchImpl } = {}) {
+async function connect({ fetchImpl, direct = false } = {}) {
   let sess = await getSession({ fetchImpl });
   if (sess && !membershipExpired(sess.meta)) {
     clearRelayMode();
     return { sess };
   }
-  if (relayMode() && !directRetryDue()) return { relay: true };
+  if (!direct && relayMode() && !directRetryDue()) return { relay: true };
   resetSession();
   try {
     sess = await activate({ fetchImpl });
@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.22";
+var PLUGIN_VERSION = "0.6.23";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -3948,19 +3948,28 @@ function attemptFacts(e) {
   if (num(e.actTot)) out += " tot=" + Math.round(e.actTot);
   return out;
 }
-async function mintSession() {
+async function mintSession(deadline) {
   const a = newAttempt();
   try {
-    return await mintSteps(a);
+    return await mintSteps(a, deadline);
   } catch (e) {
     withAttempt(e, a);
     log3("mint: FAILED" + attemptFacts(e) + " code=" + (e && e.code) + " cause=" + (e && e.actCause || "-"));
     throw e;
   }
 }
-async function mintSteps(a) {
+var MINT_CHALLENGE_TIMEOUT_MS = 5e3;
+var MINT_SESSION_TIMEOUT_MS = 6e3;
+var MINT_MARGIN_MS = 1e3;
+function mintHop(cap, deadline) {
+  if (!deadline) return cap;
+  const left = deadline - Date.now() - MINT_MARGIN_MS;
+  if (left <= 0) throw withCause(kino.error("unavailable", "Oleada TV: sign-in out of time"), "mint_late");
+  return Math.min(cap, left);
+}
+async function mintSteps(a, deadline) {
   log3("mint: start att=" + a.att);
-  const ch = await rawBackend("POST", "/session/challenge", void 0, null, 2e4, a.att);
+  const ch = await rawBackend("POST", "/session/challenge", void 0, null, mintHop(MINT_CHALLENGE_TIMEOUT_MS, deadline), a.att);
   log3("mint: challenge -> " + ch.status + " in " + (Date.now() - a.t0) + " ms");
   if (!ch.ok) {
     const reason = reasonOf(ch);
@@ -3988,7 +3997,7 @@ async function mintSteps(a) {
     author: idn.author,
     codeHash: idn.codeHash,
     pluginId: PLUGIN_ID
-  }, null, 2e4, a.att);
+  }, null, mintHop(MINT_SESSION_TIMEOUT_MS, deadline), a.att);
   log3("mint: /session -> " + res.status + " in " + (Date.now() - a.mark) + " ms");
   if (!res.ok) {
     const reason = reasonOf(res);
@@ -4047,13 +4056,16 @@ function notMember() {
   return e;
 }
 var _minting = null;
-async function ensureBearer() {
+function mintInFlight() {
+  return !!_minting;
+}
+async function ensureBearer({ deadline } = {}) {
   const b = await storedBearer();
   if (b) return b;
   if (_minting) return _minting;
   _minting = (async () => {
     try {
-      const bearer = await mintSession();
+      const bearer = await mintSession(deadline);
       _bearer = bearer;
       setText(BEARER_KEY, String(bearer));
       remove(RELOGIN_KEY);
@@ -5651,7 +5663,7 @@ function liveNow({ fetchImpl } = {}) {
 var KEY3 = "oltv:art3";
 var HIT_MS = 30 * 864e5;
 var MISS_MS = 3 * 864e5;
-var MAX = 600;
+var MAX = 300;
 var IMG2 = "https://image.tmdb.org/t/p";
 var mem = null;
 var store3 = () => {
@@ -5692,7 +5704,7 @@ function saveArt() {
   }
 }
 var LKEY = "oltv:logo1";
-var LMAX = 800;
+var LMAX = 300;
 var logos = null;
 var loadLogos = () => {
   if (logos) return logos;
@@ -5901,7 +5913,7 @@ async function shelveData(columnId, page2, fetchImpl) {
 }
 async function browse(ref, cursor, { fetchImpl } = {}) {
   if (inRelay()) {
-    const r = await relayBrowse(ref, cursor);
+    const r = await relayBrowse(typeof ref === "string" && ref.startsWith("filter:") ? shelfRef(ref.split(":")[1]) : ref, cursor);
     withCachedArt(r && r.items || []);
     return r;
   }
@@ -6248,25 +6260,30 @@ function sign({ context }) {
 var FAIL_KEY = "oltv:relay:mintFail";
 var BACKOFF_MIN_MS = 3e4;
 var BACKOFF_MAX_MS = 10 * 6e4;
+var MIN_LEFT_MS3 = 4e3;
 function blockOf(e) {
   if (isNotMember(e)) return "not_member";
   if (isUpdateKino(e)) return "update_kino";
   if (e && e.code === "not_available") return "not_available";
   return "unavailable";
 }
-async function mintOnOpen({ force = false, now = Date.now() } = {}) {
+async function mintOnOpen({ force = false, now = Date.now(), deadline } = {}) {
+  if (mintInFlight()) await ensureBearer().catch(() => null);
   if (await currentBearer()) return { status: "ok" };
   const f = getJson(FAIL_KEY);
   if (!force && f && f.at > 0 && now - f.at >= 0 && now - f.at < Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** Math.max(0, (f.n || 1) - 1))) {
     return { status: "skip", block: f.block };
   }
+  if (deadline && deadline - Date.now() < MIN_LEFT_MS3) return { status: "skip", block: f && f.block || "unavailable" };
+  const n = (f && f.n || 0) + 1;
+  setJson(FAIL_KEY, { at: now, n, block: "unavailable" });
   try {
-    await ensureBearer();
+    await ensureBearer({ deadline });
     remove(FAIL_KEY);
     return { status: "ok" };
   } catch (e) {
     const block = blockOf(e);
-    setJson(FAIL_KEY, { at: now, n: (f && f.n || 0) + 1, block });
+    setJson(FAIL_KEY, { at: now, n, block });
     return { status: "failed", block };
   }
 }
@@ -7343,6 +7360,7 @@ function constsPage(code) {
   ]);
 }
 function errorText(e) {
+  if (e && e.relayOnly) return lang() === "en" ? "This section isn't available in alternate mode." : "Esta secci\xF3n no est\xE1 disponible en el modo alterno.";
   if (e && typeof e.userMessage === "string" && e.userMessage) return e.userMessage;
   if (e instanceof PortalError) return "El portal respondi\xF3: " + String(e.message || "error");
   return "No se pudo conectar con Oleada TV. Revisa tu internet e int\xE9ntalo otra vez.";
@@ -7352,7 +7370,11 @@ async function relayBlock(hint, homeStatus = 0) {
   if (kinoTooOld()) return "update_kino";
   if (homeStatus === 451) return "region";
   if (homeStatus === 401) return "session_expired";
-  if (!await currentBearer()) return hint || "unavailable";
+  if (!await currentBearer()) {
+    const b = hint || "unavailable";
+    if (b === "unavailable") clearRelayMode();
+    return b;
+  }
   return "";
 }
 var HOME_SNAP_KEY = "homeSnap";
@@ -7389,18 +7411,19 @@ async function prefetchHomeSnap() {
     return false;
   }
 }
-async function load2(hint, { snap: snap2 = false } = {}) {
+async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
   const deadline = Date.now() + 15e3;
   try {
     const sn = snap2 ? readHomeSnap() : null;
-    const [c, hc] = await Promise.all([connect(), sn ? null : fetchHomeCache()]);
+    const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]);
     const stale2 = !!sn && !(Date.now() - sn.at < HOME_SNAP_TTL_MS), pend = { homeRefreshPending: stale2 };
     const loadH = async () => sn ? { home: sn.home, featured: sn.featured, homeError: null, fromCache: true } : loadHome(deadline, false, null, hc);
     if (c.relay) {
-      const pre = await relayBlock(hint);
+      const h = await (typeof hint === "function" ? hint() : hint);
+      const pre = await relayBlock(h);
       if (pre) return { state: { ready: true, account: null, constsError: pre } };
       const home4 = await loadH();
-      const post = await relayBlock(hint, home4.homeErrStatus);
+      const post = await relayBlock(h, home4.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
       if (!sn) writeHomeSnap(home4);
       return { state: { ready: true, account: { relay: true }, ...home4, ...pend, enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
@@ -7484,6 +7507,8 @@ async function navEvent(id, state) {
   }
   return section3({});
 }
+var OPEN_MINT_MS = 17e3;
+var RELOAD_LATE_MS = 8e3;
 async function screenEvent({ name, value, arg, state = {}, route }) {
   if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
   const nav = navSection(name);
@@ -7491,7 +7516,7 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
   switch (name) {
     case "open":
     case "retry": {
-      const welcomed = isWelcomed(), retry = name === "retry";
+      const welcomed = isWelcomed(), retry = name === "retry", t0 = Date.now();
       const rawBlob = () => {
         try {
           return JSON.stringify(globalThis.kino.storage.get("oltv:consts"));
@@ -7499,30 +7524,39 @@ async function screenEvent({ name, value, arg, state = {}, route }) {
           return null;
         }
       };
-      const done = (out) => {
+      const done = (out2) => {
         const w = isWelcomed();
-        return { ...out, state: { ...withCachedLive(out.state), welcomed: w, constsError: out.state.constsError || null, bgLoad: false }, ...w ? {} : { focus: "pwEnter" } };
+        return { ...out2, state: { ...withCachedLive(out2.state), welcomed: w, constsError: out2.state.constsError || null, bgLoad: false }, ...w ? {} : { focus: "pwEnter" } };
       };
       const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
+      let lazy = null;
+      const mint = () => lazy || (lazy = mintOnOpen({ force: retry, deadline: t0 + OPEN_MINT_MS }).then((m) => m.block));
+      const wantMint = () => {
+        try {
+          return !!relayMode() || globalThis.kino.config.get("contributeSeeds") !== false;
+        } catch (_) {
+          return true;
+        }
+      };
+      const minting = wantMint() ? mint() : null, hint = minting || mint;
       if (hasConsts()) {
         const before = rawBlob();
-        let blk;
-        const loading = mintOnOpen({ force: retry }).then((m2) => {
-          blk = m2.block;
-          return load2(blk, { snap: !retry });
-        });
         const skipVault = !retry && constsFresh();
-        const [, out] = await Promise.all([skipVault ? null : refreshConsts(), loading]);
-        if (failed(out) && skipVault) await refreshConsts();
-        if (failed(out) && rawBlob() !== before) {
+        const [, out2] = await Promise.all([skipVault ? null : refreshConsts(), load2(hint, { snap: !retry, direct: retry }), minting]);
+        if (failed(out2) && skipVault) await refreshConsts();
+        if (failed(out2) && rawBlob() !== before && Date.now() - t0 <= RELOAD_LATE_MS) {
           resetSession();
-          return done(await load2(blk, { snap: !retry }));
+          return done(await load2(hint, { snap: !retry, direct: true }));
         }
-        return done(out);
+        return done(out2);
       }
-      const [r, m] = await Promise.all([refreshConsts(), mintOnOpen({ force: retry })]);
-      if (!r.ok) return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...welcomed ? {} : { focus: "pwEnter" } };
-      return done(await load2(m.block, { snap: !retry }));
+      const r = await refreshConsts();
+      if (!r.ok) {
+        await minting;
+        return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...welcomed ? {} : { focus: "pwEnter" } };
+      }
+      const [out] = await Promise.all([load2(hint, { snap: !retry, direct: retry }), minting]);
+      return done(out);
     }
     case "bgLoad": {
       if (!state.bgLoad) return null;
