@@ -270,3 +270,10 @@ test("Ver todo es la última tarjeta de cada fila con ref (abre el género), no 
   assert.ok(!nodes(tree).some((n) => n.type === "TextButton" && n.labelText === "Ver todo"));
   check(tree);
 });
+
+test("TV home sin destacados no revienta", async () => {
+  const st = homeState({ featured: [], home: [{ id: "R9", title: "Fila 9", ref: "g:R9", items: [item(5), item(6, "series")] }] });
+  const tree = await tv(st);
+  assert.equal(byKey(tree, "tvTitle").text, "Peli 5"); // la cabecera usa el primer título VOD
+  check(tree);
+});

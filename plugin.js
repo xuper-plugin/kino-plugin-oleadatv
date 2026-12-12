@@ -5563,8 +5563,8 @@ async function resolve2(ref, { fetchImpl } = {}) {
       { fetchImpl }
     )).data || {};
     const addrs = Array.isArray(play.liveAddressList) ? play.liveAddressList : [];
-    const src2 = addrs.find((e) => e && e.playCode && e.license);
-    if (!src2) throw new Error("startPlayLive sin se\xF1al (playCode + license)");
+    const src = addrs.find((e) => e && e.playCode && e.license);
+    if (!src) throw new Error("startPlayLive sin se\xF1al (playCode + license)");
     const slb = (await call(
       sess,
       "v14/getSlbInfo",
@@ -5591,12 +5591,12 @@ async function resolve2(ref, { fetchImpl } = {}) {
         const auth = parseQuery(authBase);
         if (!auth.token || auth.sign_type !== "cfl" && !(auth.link || "").includes("/cf")) continue;
         return {
-          url: "http://" + host + "/live/" + src2.playCode + ".m3u8",
+          url: "http://" + host + "/live/" + src.playCode + ".m3u8",
           mime: "application/vnd.apple.mpegurl",
           signing: "request",
           signContext: JSON.stringify({ token: auth.token, authBase, o3: needConsts().o3 }),
           headers: {
-            "Content-License": src2.license,
+            "Content-License": src.license,
             App: "com.android.msandroid",
             "App-Version": "49902",
             "User-Agent": "Ranger/4.9.4-17294ac0",
@@ -6632,7 +6632,7 @@ function homeView(ctx, state, deps) {
     }
   }
   const restRows = vod;
-  const lead = featured2[0] || src && src.items[0] || vod[0] && vod[0].items[0] || null;
+  const lead = featured2[0] || vod[0] && vod[0].items[0] || null;
   const firstBackdrop = lead && lead.backdrop || (featured2.find((f) => f.backdrop) || {}).backdrop || "";
   const slot = (name) => fd2 ? { focusSlot: name } : {};
   const back = [

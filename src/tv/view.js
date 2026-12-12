@@ -120,7 +120,7 @@ function homeView(ctx, state, deps) {
   }
   const restRows = vod;
 
-  const lead = featured[0] || (src && src.items[0]) || (vod[0] && vod[0].items[0]) || null;
+  const lead = featured[0] || (vod[0] && vod[0].items[0]) || null;
   const firstBackdrop = (lead && lead.backdrop) || (featured.find((f) => f.backdrop) || {}).backdrop || "";
   const slot = (name) => (fd ? { focusSlot: name } : {});
   const back = [
