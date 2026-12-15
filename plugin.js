@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.25";
+var PLUGIN_VERSION = "0.6.26";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5777,487 +5777,6 @@ function readLiveCache(maxAge = LIVE_MAX_AGE_MS) {
   }
 }
 
-// src/catalog.js
-function withCachedArt(items) {
-  for (const i2 of items) {
-    const a = i2 && i2.kind !== "live" && i2.id ? cachedArt(i2.id) : null;
-    if (!a) continue;
-    if (a.title) i2.title = esTitle(i2.title, a.title);
-    if (a.poster) i2.poster = a.poster;
-    if (a.backdrop) i2.backdrop = a.backdrop;
-  }
-  return items;
-}
-var PAGE_SIZE3 = 25;
-var https = (u) => typeof u === "string" && u.startsWith("http://") ? "https://" + u.slice(7) : u || "";
-var byType = (list, t3) => Array.isArray(list) && list.find((p) => p && p.fileType === t3 && p.fileUrl);
-function posterFrom(list) {
-  if (!Array.isArray(list)) return "";
-  return https((byType(list, "icon") || byType(list, "banner") || list.find((p) => p && p.fileUrl) || {}).fileUrl);
-}
-function backdropFrom(list) {
-  const p = byType(list, "poster") || byType(list, "stage");
-  return p ? https(p.fileUrl) : "";
-}
-var IMDB_ID2 = /^tt\d{5,10}$/;
-function detailInfo(a) {
-  const x2 = a || {};
-  const out = {};
-  if (x2.name) out.title = String(x2.name);
-  const poster = posterFrom(x2.posterList);
-  if (poster) out.poster = poster;
-  const backdrop = backdropFrom(x2.posterList);
-  if (backdrop) out.backdrop = backdrop;
-  if (x2.description) out.overview = String(x2.description);
-  const year = String(x2.releaseTime || "").slice(0, 4);
-  if (/^\d{4}$/.test(year)) out.year = year;
-  const rating = Number(x2.score);
-  if (Number.isFinite(rating) && rating > 0 && rating <= 10) out.rating = rating;
-  const genres = String(x2.tags || "").split(",").map((g) => g.trim()).filter((g) => g && g.length <= 30).slice(0, 5);
-  if (genres.length) out.genres = genres;
-  const hms = /^(\d+):(\d{2}):(\d{2})$/.exec(String(x2.duration || ""));
-  const minutes = hms ? Number(hms[1]) * 60 + Number(hms[2]) : 0;
-  if (minutes >= 1 && minutes <= 1e3) out.runtimeMinutes = minutes;
-  const imdb = String(x2.keyWords || "").trim();
-  if (IMDB_ID2.test(imdb)) out.ids = { imdb };
-  return out;
-}
-async function details(ref, { fetchImpl } = {}) {
-  if (inRelay()) return relayDetails(ref);
-  try {
-    const d = decodeRef(ref);
-    if (d.kind !== "item" || d.type !== "1" || !d.contentId) return null;
-    const ans = await withAuth(
-      (sess) => call(sess, "v4/getItemData", { contentId: d.contentId, language: "en", sortType: "", type: "1" }, { fetchImpl }),
-      { fetchImpl }
-    );
-    const info = detailInfo(ans?.data?.assetData);
-    if (info.ids && info.ids.imdb) {
-      const a = await makeTmdb().art({ imdb: info.ids.imdb, kind: "movie" }, Date.now() + 5e3).catch(() => null);
-      if (a) {
-        if (a.title) info.title = esTitle(info.title, a.title);
-        if (a.poster) info.poster = a.poster;
-        if (a.backdropLarge) info.backdrop = a.backdropLarge;
-      }
-    }
-    return Object.keys(info).length ? info : null;
-  } catch (_) {
-    return null;
-  }
-}
-function mapResource(r) {
-  const x2 = r || {};
-  const id = x2.contentId || x2.id;
-  const sf = x2.seriesFlag;
-  const isSeries = sf !== void 0 && sf !== null && sf !== 0 && sf !== "0" && sf !== false && sf !== "false" && sf !== "" || String(x2.type) === "0" || x2.programType === "series";
-  const kind = isSeries ? "series" : "movie";
-  const score = Number(x2.score);
-  return {
-    id: id == null ? id : String(id),
-    ref: itemRef(id, kind === "series" ? "0" : "1"),
-    title: x2.name || x2.title || "",
-    kind,
-    poster: https(x2.imgUrl || x2.posterUrl || x2.cover || x2.verticalImg || posterFrom(x2.posterList)),
-    year: x2.year || x2.releaseYear || String(x2.releaseTime || "").slice(0, 4),
-    overview: x2.description || x2.intro || "",
-    backdrop: backdropFrom(x2.posterList),
-    ...IMDB_ID2.test(String(x2.keyWords || "").trim()) ? { ids: { imdb: String(x2.keyWords).trim() } } : {},
-    ...Number.isFinite(score) && score > 0 && score <= 10 ? { score } : {}
-  };
-}
-function rawList(ans) {
-  const rr = ans?.data?.resourceResult;
-  const list = rr?.list || rr?.resourceList;
-  return Array.isArray(list) ? list : [];
-}
-function extractList(list) {
-  const items = list.map(mapResource).filter((i2) => i2.id);
-  return withCachedArt(collapseSeasons(items, (it) => ({ title: it.title, series: it.kind === "series" })).map(
-    (it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it
-  ));
-}
-async function searchPage(value, page2, fetchImpl) {
-  const ans = await withAuth(
-    (sess) => call(
-      sess,
-      "searchResourceOrPerson",
-      { value, type: "4", pageNum: page2, pageSize: PAGE_SIZE3 },
-      { fetchImpl }
-    ),
-    { fetchImpl }
-  );
-  const list = rawList(ans);
-  return { items: extractList(list), full: list.length === PAGE_SIZE3 };
-}
-async function search(query, { fetchImpl } = {}) {
-  if (inRelay()) return withCachedArt(await relaySearch(query));
-  if (!hasSession()) return [];
-  return (await searchPage(query, 1, fetchImpl)).items;
-}
-async function categories({ fetchImpl } = {}) {
-  if (!hasSession()) return [];
-  const ans = await withAuth(
-    (sess) => call(sess, "v3/filterGenre", { language: "en" }, { fetchImpl }),
-    { fetchImpl }
-  );
-  const tags = ans?.data?.tags;
-  return Array.isArray(tags) ? tags.map((t3) => ({ id: t3, title: t3 })) : [];
-}
-async function shelveData(columnId, page2, fetchImpl) {
-  const ans = await withAuth(
-    (sess) => call(sess, "v3/getShelveData", { columnId: Number(columnId), columnType: "2", encryptVersion: 0, pageNum: page2, pageSize: PAGE_SIZE3 }, { fetchImpl }),
-    { fetchImpl }
-  );
-  const d = ans?.data || {};
-  const list = Array.isArray(d.assetList) ? d.assetList : [];
-  const items = withCachedArt(list.map(mapResource).filter((i2) => i2.id).map((it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it));
-  return { items, full: list.length === PAGE_SIZE3 };
-}
-async function browse(ref, cursor, { fetchImpl } = {}) {
-  if (inRelay()) {
-    const r = await relayBrowse(typeof ref === "string" && ref.startsWith("filter:") ? shelfRef(ref.split(":")[1]) : ref, cursor);
-    withCachedArt(r && r.items || []);
-    return r;
-  }
-  if (!hasSession()) return { items: [] };
-  const page2 = Math.max(1, parseInt(cursor || "1", 10) || 1);
-  if (typeof ref === "string" && ref.startsWith("filter:")) {
-    const [, cid, year = "", tags = ""] = ref.split(":");
-    const { items: items2, total } = await filterResults({ columnId: Number(cid), year, tags, page: page2 }, { fetchImpl });
-    return items2.length && page2 * PAGE_SIZE < total ? { items: items2, next: String(page2 + 1) } : { items: items2 };
-  }
-  const d = decodeRef(ref);
-  if (d.kind === "shelf" && d.columnId) {
-    const { items: items2, full: full2 } = await shelveData(d.columnId, page2, fetchImpl);
-    return full2 ? { items: items2, next: String(page2 + 1) } : { items: items2 };
-  }
-  const genre = d.kind === "category" ? d.name : typeof ref === "string" ? ref : ref?.id || ref?.genre;
-  const { items, full } = await searchPage(genre, page2, fetchImpl);
-  return full ? { items, next: String(page2 + 1) } : { items };
-}
-var GENRE_ES = {
-  Action: "Acci\xF3n",
-  Drama: "Drama",
-  Adventure: "Aventura",
-  Crime: "Crimen",
-  "Sci-Fi": "Ciencia ficci\xF3n",
-  Cartoon: "Animados",
-  Comedy: "Comedia",
-  Horror: "Terror",
-  Romance: "Romance",
-  Thriller: "Suspenso",
-  Documentary: "Documental",
-  Animation: "Animaci\xF3n",
-  Family: "Familia",
-  Fantasy: "Fantas\xEDa",
-  War: "Guerra",
-  Western: "Western",
-  Mystery: "Misterio",
-  Music: "M\xFAsica",
-  History: "Historia",
-  Biography: "Biograf\xEDa",
-  Sport: "Deporte",
-  Musical: "Musical",
-  News: "Noticias",
-  Reality: "Reality",
-  Kids: "Infantil"
-};
-var genreEs = (en) => GENRE_ES[en] || en;
-var ROW_ES = { all: "Todo", todos: "Todo", "body horror": "Terror corporal", "deep sea survival": "Supervivencia en el mar", "trailer highlight": "Tr\xE1iler destacado", "turkey series": "Series turcas", "classic animation": "Animaci\xF3n cl\xE1sica", "animation film": "Pel\xEDcula de animaci\xF3n", "animation series": "Serie de animaci\xF3n" };
-var rowNameEs = (n) => ROW_ES[String(n).trim().toLowerCase()] || GENRE_ES[String(n).trim()] || n;
-async function homeByGenres({ fetchImpl } = {}) {
-  const cats = (await categories({ fetchImpl })).slice(0, 6);
-  const rows = await Promise.all(cats.map(async (cat, i2) => {
-    try {
-      const ref = catRef(cat.id);
-      const { items } = await browse(ref, null, { fetchImpl });
-      const id = String(cat.id).replace(/[^A-Za-z0-9._~-]/g, "_").slice(0, 128) || "row" + i2;
-      return items.length ? { id, title: genreEs(cat.title), titleEn: cat.title, ref, items: items.slice(0, 20) } : null;
-    } catch (_) {
-      return null;
-    }
-  }));
-  return rows.filter(Boolean);
-}
-async function section(columnCode, { fetchImpl } = {}) {
-  const ans = await withAuth(
-    (sess) => call(sess, "getNextColumns", { columnCode, pageNum: 1, pageSize: 10, version: "" }, { fetchImpl }),
-    { fetchImpl }
-  );
-  const l = ans?.data?.recommendList;
-  return Array.isArray(l) ? l : [];
-}
-async function home({ fetchImpl } = {}) {
-  if (inRelay() || hasSession()) {
-    const cached = await fetchHomeCache({ fetchImpl });
-    if (cached) {
-      const lr2 = liveRow(readLiveCache());
-      return lr2 ? [lr2, ...cached.rows] : cached.rows;
-    }
-  }
-  if (inRelay()) {
-    const rows2 = await relayHome();
-    rows2.forEach((r) => withCachedArt(r.items || []));
-    return rows2;
-  }
-  if (!hasSession()) return [];
-  const [secs, live] = await Promise.all([
-    Promise.all(VOD_SECTIONS.map((c) => section(c, { fetchImpl }).catch(() => []))),
-    liveNow({ fetchImpl }).catch(() => [])
-  ]);
-  const seen = /* @__PURE__ */ new Set();
-  const rows = [];
-  for (const fila of secs.flat()) {
-    const name = String(fila?.name || "").trim();
-    if (!name || seen.has(name) || !Array.isArray(fila.assetList)) continue;
-    const items = fila.assetList.map(mapResource).filter((i2) => i2.id).map((it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it).slice(0, 15);
-    withCachedArt(items);
-    if (!items.length) continue;
-    seen.add(name);
-    const id = name.replace(/[^A-Za-z0-9._~-]/g, "_").slice(0, 128) || "row" + rows.length;
-    rows.push({ id, title: rowNameEs(name), titleEn: name, ref: shelfRef(fila.columnId, name), items });
-    if (rows.length >= 12) break;
-  }
-  const vodRows = rows.length ? rows : await homeByGenres({ fetchImpl });
-  const lr = liveRow(live);
-  return lr ? [lr, ...vodRows] : vodRows;
-}
-async function featured({ fetchImpl } = {}) {
-  if (!hasSession()) return [];
-  try {
-    const ans = await withAuth(
-      (sess) => call(sess, "v3/getRecommends", { recommendCodeArr: FEATURED_CODES }, { fetchImpl }),
-      { fetchImpl }
-    );
-    const l = ans?.data?.recommendList;
-    return (Array.isArray(l) ? l : []).flatMap((r) => r?.contentList || []).filter(Boolean).map((x2) => {
-      const it = mapResource(x2);
-      const genre = genreEs(String(x2.tags || "").split(",")[0].trim());
-      withCachedArt([it]);
-      return { ...it, backdrop: it.backdrop || it.poster, ...genre ? { genre } : {} };
-    }).filter((i2) => i2.id).slice(0, 5);
-  } catch (_) {
-    return [];
-  }
-}
-async function related(contentId, type, { fetchImpl } = {}) {
-  if (!hasSession()) return [];
-  try {
-    const ans = await withAuth(
-      (sess) => call(sess, "v3/searchByContent", { contentId, type: type || "0", start: 0, rows: 10, end: 50 }, { fetchImpl }),
-      { fetchImpl }
-    );
-    const l = ans?.data?.assetList;
-    return (Array.isArray(l) ? l : []).map(mapResource).filter((i2) => i2.id).map((it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it).slice(0, 12);
-  } catch (_) {
-    return [];
-  }
-}
-
-// src/relay/contrib.js
-var CONTRIB_INTERVAL_MS = 3 * 36e5;
-var TOTAL_MS = 25e3;
-var HOME_CONTRIB_END_MS = 15e3;
-var CONTRIB_WINDOW_MS = 8e3;
-var CONTRIBUTE_SETTING = "contributeSeeds";
-var str2 = (v) => typeof v === "string" ? v : v === null || v === void 0 ? "" : String(v);
-var WORD = /^[A-Za-z0-9_-]{1,24}$/;
-function trace(event, fields) {
-  const parts = ["seed_contrib", event];
-  for (const [k, v] of Object.entries(fields || {})) {
-    if (v === void 0 || v === null) continue;
-    const s = typeof v === "boolean" ? v ? "1" : "0" : str2(v);
-    parts.push(k + "=" + (WORD.test(s) ? s : "?"));
-  }
-  try {
-    kino.log(parts.join(" "));
-  } catch (_) {
-  }
-}
-var enabled = () => {
-  try {
-    return kino.config.get(CONTRIBUTE_SETTING) !== false;
-  } catch (_) {
-    return true;
-  }
-};
-var running = false;
-var TRIAL_AT_KEY = "oltv:relay:contribTrialAt";
-var TRIAL_OFF_KEY = "oltv:relay:contribTrialOff";
-var TRIAL_BLOCKED_MS = 7 * 24 * 36e5;
-var TRIAL_MIN_WINDOW_MS = 6e3;
-var readStamp = (key) => {
-  const v = Number(getText(key));
-  return Number.isFinite(v) && v > 0 ? v : null;
-};
-var trialDue = (now) => {
-  const last = readStamp(TRIAL_AT_KEY);
-  if (last !== null && now - last >= 0 && now - last < CONTRIB_INTERVAL_MS) return false;
-  const off = readStamp(TRIAL_OFF_KEY);
-  return !(off !== null && now < off && off - now <= TRIAL_BLOCKED_MS);
-};
-async function maybeContributeTrial({ deadline = Infinity } = {}) {
-  if (running) return false;
-  running = true;
-  try {
-    if (!enabled()) {
-      trace("trial_skip", { why: "off" });
-      return false;
-    }
-    const now = Date.now();
-    if (!trialDue(now)) {
-      trace("trial_skip", { why: "rate" });
-      return false;
-    }
-    const end = Math.min(now + TOTAL_MS, Number.isFinite(deadline) ? deadline : Infinity);
-    if (end - now < TRIAL_MIN_WINDOW_MS) {
-      trace("trial_skip", { why: "time" });
-      return false;
-    }
-    setText(TRIAL_AT_KEY, String(now));
-    const r = await contribTrial(end);
-    if (!r.ok) {
-      if (r.status === "blocked") setText(TRIAL_OFF_KEY, String(now + TRIAL_BLOCKED_MS));
-      trace("trial_send", { ok: false, code: r.status });
-      return false;
-    }
-    trace("trial_done", { ok: r.contributed ? 1 : 0, why: r.reason || void 0 });
-    return r.contributed;
-  } catch (_) {
-    return false;
-  } finally {
-    running = false;
-  }
-}
-async function afterHome(homeStartedAt) {
-  const deadline = Math.min(Date.now() + CONTRIB_WINDOW_MS, homeStartedAt + HOME_CONTRIB_END_MS);
-  return await maybeContributeTrial({ deadline }) || null;
-}
-
-// src/sign-o3.js
-var S = [
-  7,
-  12,
-  17,
-  22,
-  7,
-  12,
-  17,
-  22,
-  7,
-  12,
-  17,
-  22,
-  7,
-  12,
-  17,
-  22,
-  5,
-  9,
-  14,
-  20,
-  5,
-  9,
-  14,
-  20,
-  5,
-  9,
-  14,
-  20,
-  5,
-  9,
-  14,
-  20,
-  4,
-  11,
-  16,
-  23,
-  4,
-  11,
-  16,
-  23,
-  4,
-  11,
-  16,
-  23,
-  4,
-  11,
-  16,
-  23,
-  6,
-  10,
-  15,
-  21,
-  6,
-  10,
-  15,
-  21,
-  6,
-  10,
-  15,
-  21,
-  6,
-  10,
-  15,
-  21
-];
-var hexBytes = (h) => Uint8Array.from(h.match(/../g), (x2) => parseInt(x2, 16));
-function sign_o3(token, ms, o3) {
-  const K2 = o3.k, SALT = hexBytes(o3.salt);
-  const G = [];
-  for (let i2 = 0; i2 < 64; i2++) {
-    G.push(i2 < 16 ? o3.round1[i2] : i2 < 32 ? (5 * i2 + 1) % 16 : i2 < 48 ? (3 * i2 + 5) % 16 : 7 * i2 % 16);
-  }
-  const str4 = "token=" + token + "&sign2_method=sign_o3&instance=0&start_moment=" + ms;
-  const length = str4.length + SALT.length;
-  const padded = new Uint8Array(Math.ceil((length + 9) / 64) * 64);
-  for (let i2 = 0; i2 < str4.length; i2++) padded[i2] = str4.charCodeAt(i2) & 255;
-  padded.set(SALT, str4.length);
-  padded[length] = 128;
-  const dv = new DataView(padded.buffer);
-  dv.setUint32(padded.length - 8, length * 8 >>> 0, true);
-  dv.setUint32(padded.length - 4, Math.floor(length / 536870912), true);
-  const st = new Uint32Array([1732584193, 4023233417, 2562383102, 271733878]);
-  for (let off = 0; off < padded.length; off += 64) {
-    let a = st[0], b = st[1], c = st[2], d = st[3];
-    for (let i2 = 0; i2 < 64; i2++) {
-      let f;
-      if (i2 < 16) f = b & c | ~b & d;
-      else if (i2 < 32) f = d & b | ~d & c;
-      else if (i2 < 48) f = b ^ c ^ d;
-      else f = c ^ (b | ~d);
-      const w = dv.getUint32(off + 4 * G[i2], true);
-      const sum = f + a + K2[i2] + w >>> 0;
-      const sh = S[i2];
-      const r = sum << sh | sum >>> 32 - sh;
-      a = d;
-      d = c;
-      c = b;
-      b = b + r >>> 0;
-    }
-    st[0] += a;
-    st[1] += b;
-    st[2] += c;
-    st[3] += d;
-  }
-  const out = new DataView(new ArrayBuffer(16));
-  for (let i2 = 0; i2 < 4; i2++) out.setUint32(4 * i2, st[i2], true);
-  const u = new Uint8Array(out.buffer);
-  let hex = "";
-  for (let i2 = 0; i2 < 16; i2++) hex += u[i2].toString(16).padStart(2, "0");
-  return hex;
-}
-function sign({ context }) {
-  const { token, authBase, o3 } = JSON.parse(context);
-  if (!o3) throw new Error("sign_o3: faltan las tablas (o3) en el contexto");
-  const ms = Date.now();
-  return {
-    headers: {
-      "Content-Auth": authBase + "&sign2_method=sign_o3&instance=0&start_moment=" + ms + "&sign2=" + sign_o3(token, ms, o3)
-    }
-  };
-}
-
 // src/relay/mint.js
 var FAIL_KEY = "oltv:relay:mintFail";
 var BACKOFF_MIN_MS = 3e4;
@@ -6760,7 +6279,7 @@ function posterRow(r) {
   ] });
   return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
-var section2 = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
+var section = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
 var heading2 = (es, en) => t2(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
 var SURFACE = "surface";
 var SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
@@ -6886,11 +6405,11 @@ function homePage(state, caps = [], insets = {}) {
     const live = rows.find(isLiveRow);
     const vod = rows.filter((r) => !isLiveRow(r));
     children.push(worldChips(!!live));
-    if (live) children.push(...section2("live", liveNow2(live)));
-    children.push(...section2("featured", featuredSection(featured2)));
+    if (live) children.push(...section("live", liveNow2(live)));
+    children.push(...section("featured", featuredSection(featured2)));
     const wideIdx = vod.findIndex((r) => r.items.some((i2) => i2.kind === "series") && r.items.some((i2) => i2.backdrop || i2.poster));
-    const rowSecs = vod.map((r, i2) => section2("r-" + r.id, i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r)));
-    const tail = section2("genres", genreChips(rows));
+    const rowSecs = vod.map((r, i2) => section("r-" + r.id, i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r)));
+    const tail = section("genres", genreChips(rows));
     let used = countNodes([...children, ...tail]) + 8;
     for (const rs of rowSecs) {
       used += countNodes(rs);
@@ -7758,6 +7277,498 @@ async function onEvent({ name, value, arg, state = {}, route }) {
   }
 }
 
+// src/catalog.js
+function withCachedArt(items) {
+  for (const i2 of items) {
+    const a = i2 && i2.kind !== "live" && i2.id ? cachedArt(i2.id) : null;
+    if (!a) continue;
+    if (a.title) i2.title = esTitle(i2.title, a.title);
+    if (a.poster) i2.poster = a.poster;
+    if (a.backdrop) i2.backdrop = a.backdrop;
+  }
+  return items;
+}
+var PAGE_SIZE3 = 25;
+var https = (u) => typeof u === "string" && u.startsWith("http://") ? "https://" + u.slice(7) : u || "";
+var byType = (list, t3) => Array.isArray(list) && list.find((p) => p && p.fileType === t3 && p.fileUrl);
+function posterFrom(list) {
+  if (!Array.isArray(list)) return "";
+  return https((byType(list, "icon") || byType(list, "banner") || list.find((p) => p && p.fileUrl) || {}).fileUrl);
+}
+function backdropFrom(list) {
+  const p = byType(list, "poster") || byType(list, "stage");
+  return p ? https(p.fileUrl) : "";
+}
+var IMDB_ID2 = /^tt\d{5,10}$/;
+function detailInfo(a) {
+  const x2 = a || {};
+  const out = {};
+  if (x2.name) out.title = String(x2.name);
+  const poster = posterFrom(x2.posterList);
+  if (poster) out.poster = poster;
+  const backdrop = backdropFrom(x2.posterList);
+  if (backdrop) out.backdrop = backdrop;
+  if (x2.description) out.overview = String(x2.description);
+  const year = String(x2.releaseTime || "").slice(0, 4);
+  if (/^\d{4}$/.test(year)) out.year = year;
+  const rating = Number(x2.score);
+  if (Number.isFinite(rating) && rating > 0 && rating <= 10) out.rating = rating;
+  const genres = String(x2.tags || "").split(",").map((g) => g.trim()).filter((g) => g && g.length <= 30).slice(0, 5);
+  if (genres.length) out.genres = genres;
+  const hms = /^(\d+):(\d{2}):(\d{2})$/.exec(String(x2.duration || ""));
+  const minutes = hms ? Number(hms[1]) * 60 + Number(hms[2]) : 0;
+  if (minutes >= 1 && minutes <= 1e3) out.runtimeMinutes = minutes;
+  const imdb = String(x2.keyWords || "").trim();
+  if (IMDB_ID2.test(imdb)) out.ids = { imdb };
+  return out;
+}
+async function withTmdbArt(info) {
+  if (info && info.ids && info.ids.imdb) {
+    const a = await makeTmdb().art({ imdb: info.ids.imdb, kind: "movie" }, Date.now() + 5e3).catch(() => null);
+    if (a) {
+      if (a.title) info.title = esTitle(info.title, a.title);
+      if (a.poster) info.poster = a.poster;
+      if (a.backdropLarge) info.backdrop = a.backdropLarge;
+    }
+  }
+  return info;
+}
+async function details(ref, { fetchImpl } = {}) {
+  if (inRelay()) return withTmdbArt(await relayDetails(ref));
+  try {
+    const d = decodeRef(ref);
+    if (d.kind !== "item" || d.type !== "1" || !d.contentId) return null;
+    const ans = await withAuth(
+      (sess) => call(sess, "v4/getItemData", { contentId: d.contentId, language: "en", sortType: "", type: "1" }, { fetchImpl }),
+      { fetchImpl }
+    );
+    const info = await withTmdbArt(detailInfo(ans?.data?.assetData));
+    return Object.keys(info).length ? info : null;
+  } catch (_) {
+    return null;
+  }
+}
+function mapResource(r) {
+  const x2 = r || {};
+  const id = x2.contentId || x2.id;
+  const sf = x2.seriesFlag;
+  const isSeries = sf !== void 0 && sf !== null && sf !== 0 && sf !== "0" && sf !== false && sf !== "false" && sf !== "" || String(x2.type) === "0" || x2.programType === "series";
+  const kind = isSeries ? "series" : "movie";
+  const score = Number(x2.score);
+  return {
+    id: id == null ? id : String(id),
+    ref: itemRef(id, kind === "series" ? "0" : "1"),
+    title: x2.name || x2.title || "",
+    kind,
+    poster: https(x2.imgUrl || x2.posterUrl || x2.cover || x2.verticalImg || posterFrom(x2.posterList)),
+    year: x2.year || x2.releaseYear || String(x2.releaseTime || "").slice(0, 4),
+    overview: x2.description || x2.intro || "",
+    backdrop: backdropFrom(x2.posterList),
+    ...IMDB_ID2.test(String(x2.keyWords || "").trim()) ? { ids: { imdb: String(x2.keyWords).trim() } } : {},
+    ...Number.isFinite(score) && score > 0 && score <= 10 ? { score } : {}
+  };
+}
+function rawList(ans) {
+  const rr = ans?.data?.resourceResult;
+  const list = rr?.list || rr?.resourceList;
+  return Array.isArray(list) ? list : [];
+}
+function extractList(list) {
+  const items = list.map(mapResource).filter((i2) => i2.id);
+  return withCachedArt(collapseSeasons(items, (it) => ({ title: it.title, series: it.kind === "series" })).map(
+    (it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it
+  ));
+}
+async function searchPage(value, page2, fetchImpl) {
+  const ans = await withAuth(
+    (sess) => call(
+      sess,
+      "searchResourceOrPerson",
+      { value, type: "4", pageNum: page2, pageSize: PAGE_SIZE3 },
+      { fetchImpl }
+    ),
+    { fetchImpl }
+  );
+  const list = rawList(ans);
+  return { items: extractList(list), full: list.length === PAGE_SIZE3 };
+}
+async function search(query, { fetchImpl } = {}) {
+  if (inRelay()) return withCachedArt(await relaySearch(query));
+  if (!hasSession()) return [];
+  return (await searchPage(query, 1, fetchImpl)).items;
+}
+async function categories({ fetchImpl } = {}) {
+  if (!hasSession()) return [];
+  const ans = await withAuth(
+    (sess) => call(sess, "v3/filterGenre", { language: "en" }, { fetchImpl }),
+    { fetchImpl }
+  );
+  const tags = ans?.data?.tags;
+  return Array.isArray(tags) ? tags.map((t3) => ({ id: t3, title: t3 })) : [];
+}
+async function shelveData(columnId, page2, fetchImpl) {
+  const ans = await withAuth(
+    (sess) => call(sess, "v3/getShelveData", { columnId: Number(columnId), columnType: "2", encryptVersion: 0, pageNum: page2, pageSize: PAGE_SIZE3 }, { fetchImpl }),
+    { fetchImpl }
+  );
+  const d = ans?.data || {};
+  const list = Array.isArray(d.assetList) ? d.assetList : [];
+  const items = withCachedArt(list.map(mapResource).filter((i2) => i2.id).map((it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it));
+  return { items, full: list.length === PAGE_SIZE3 };
+}
+async function browse(ref, cursor, { fetchImpl } = {}) {
+  if (inRelay()) {
+    const r = await relayBrowse(typeof ref === "string" && ref.startsWith("filter:") ? shelfRef(ref.split(":")[1]) : ref, cursor);
+    withCachedArt(r && r.items || []);
+    return r;
+  }
+  if (!hasSession()) return { items: [] };
+  const page2 = Math.max(1, parseInt(cursor || "1", 10) || 1);
+  if (typeof ref === "string" && ref.startsWith("filter:")) {
+    const [, cid, year = "", tags = ""] = ref.split(":");
+    const { items: items2, total } = await filterResults({ columnId: Number(cid), year, tags, page: page2 }, { fetchImpl });
+    return items2.length && page2 * PAGE_SIZE < total ? { items: items2, next: String(page2 + 1) } : { items: items2 };
+  }
+  const d = decodeRef(ref);
+  if (d.kind === "shelf" && d.columnId) {
+    const { items: items2, full: full2 } = await shelveData(d.columnId, page2, fetchImpl);
+    return full2 ? { items: items2, next: String(page2 + 1) } : { items: items2 };
+  }
+  const genre = d.kind === "category" ? d.name : typeof ref === "string" ? ref : ref?.id || ref?.genre;
+  const { items, full } = await searchPage(genre, page2, fetchImpl);
+  return full ? { items, next: String(page2 + 1) } : { items };
+}
+var GENRE_ES = {
+  Action: "Acci\xF3n",
+  Drama: "Drama",
+  Adventure: "Aventura",
+  Crime: "Crimen",
+  "Sci-Fi": "Ciencia ficci\xF3n",
+  Cartoon: "Animados",
+  Comedy: "Comedia",
+  Horror: "Terror",
+  Romance: "Romance",
+  Thriller: "Suspenso",
+  Documentary: "Documental",
+  Animation: "Animaci\xF3n",
+  Family: "Familia",
+  Fantasy: "Fantas\xEDa",
+  War: "Guerra",
+  Western: "Western",
+  Mystery: "Misterio",
+  Music: "M\xFAsica",
+  History: "Historia",
+  Biography: "Biograf\xEDa",
+  Sport: "Deporte",
+  Musical: "Musical",
+  News: "Noticias",
+  Reality: "Reality",
+  Kids: "Infantil"
+};
+var genreEs = (en) => GENRE_ES[en] || en;
+var ROW_ES = { all: "Todo", todos: "Todo", "body horror": "Terror corporal", "deep sea survival": "Supervivencia en el mar", "trailer highlight": "Tr\xE1iler destacado", "turkey series": "Series turcas", "classic animation": "Animaci\xF3n cl\xE1sica", "animation film": "Pel\xEDcula de animaci\xF3n", "animation series": "Serie de animaci\xF3n" };
+var rowNameEs = (n) => ROW_ES[String(n).trim().toLowerCase()] || GENRE_ES[String(n).trim()] || n;
+async function homeByGenres({ fetchImpl } = {}) {
+  const cats = (await categories({ fetchImpl })).slice(0, 6);
+  const rows = await Promise.all(cats.map(async (cat, i2) => {
+    try {
+      const ref = catRef(cat.id);
+      const { items } = await browse(ref, null, { fetchImpl });
+      const id = String(cat.id).replace(/[^A-Za-z0-9._~-]/g, "_").slice(0, 128) || "row" + i2;
+      return items.length ? { id, title: genreEs(cat.title), titleEn: cat.title, ref, items: items.slice(0, 20) } : null;
+    } catch (_) {
+      return null;
+    }
+  }));
+  return rows.filter(Boolean);
+}
+async function section2(columnCode, { fetchImpl } = {}) {
+  const ans = await withAuth(
+    (sess) => call(sess, "getNextColumns", { columnCode, pageNum: 1, pageSize: 10, version: "" }, { fetchImpl }),
+    { fetchImpl }
+  );
+  const l = ans?.data?.recommendList;
+  return Array.isArray(l) ? l : [];
+}
+async function home({ fetchImpl, enrich: enrich2 = false } = {}) {
+  if (inRelay() || hasSession()) {
+    const cached = await fetchHomeCache({ fetchImpl });
+    if (cached) {
+      const lr2 = liveRow(readLiveCache());
+      return lr2 ? [lr2, ...cached.rows] : cached.rows;
+    }
+  }
+  const deadline = Date.now() + 17e3;
+  if (inRelay()) {
+    const rows2 = await relayHome();
+    rows2.forEach((r) => withCachedArt(r.items || []));
+    if (enrich2) await enrichArt(rows2, [], void 0, deadline, 8).catch(() => {
+    });
+    return rows2;
+  }
+  if (!hasSession()) return [];
+  const [secs, live] = await Promise.all([
+    Promise.all(VOD_SECTIONS.map((c) => section2(c, { fetchImpl }).catch(() => []))),
+    liveNow({ fetchImpl }).catch(() => [])
+  ]);
+  const seen = /* @__PURE__ */ new Set();
+  const rows = [];
+  for (const fila of secs.flat()) {
+    const name = String(fila?.name || "").trim();
+    if (!name || seen.has(name) || !Array.isArray(fila.assetList)) continue;
+    const items = fila.assetList.map(mapResource).filter((i2) => i2.id).map((it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it).slice(0, 15);
+    withCachedArt(items);
+    if (!items.length) continue;
+    seen.add(name);
+    const id = name.replace(/[^A-Za-z0-9._~-]/g, "_").slice(0, 128) || "row" + rows.length;
+    rows.push({ id, title: rowNameEs(name), titleEn: name, ref: shelfRef(fila.columnId, name), items });
+    if (rows.length >= 12) break;
+  }
+  const vodRows = rows.length ? rows : await homeByGenres({ fetchImpl });
+  if (enrich2) await enrichArt(vodRows, [], void 0, deadline, 8).catch(() => {
+  });
+  const lr = liveRow(live);
+  return lr ? [lr, ...vodRows] : vodRows;
+}
+async function featured({ fetchImpl } = {}) {
+  if (!hasSession()) return [];
+  try {
+    const ans = await withAuth(
+      (sess) => call(sess, "v3/getRecommends", { recommendCodeArr: FEATURED_CODES }, { fetchImpl }),
+      { fetchImpl }
+    );
+    const l = ans?.data?.recommendList;
+    return (Array.isArray(l) ? l : []).flatMap((r) => r?.contentList || []).filter(Boolean).map((x2) => {
+      const it = mapResource(x2);
+      const genre = genreEs(String(x2.tags || "").split(",")[0].trim());
+      withCachedArt([it]);
+      return { ...it, backdrop: it.backdrop || it.poster, ...genre ? { genre } : {} };
+    }).filter((i2) => i2.id).slice(0, 5);
+  } catch (_) {
+    return [];
+  }
+}
+async function related(contentId, type, { fetchImpl } = {}) {
+  if (!hasSession()) return [];
+  try {
+    const ans = await withAuth(
+      (sess) => call(sess, "v3/searchByContent", { contentId, type: type || "0", start: 0, rows: 10, end: 50 }, { fetchImpl }),
+      { fetchImpl }
+    );
+    const l = ans?.data?.assetList;
+    const items = (Array.isArray(l) ? l : []).map(mapResource).filter((i2) => i2.id).map((it) => it.kind === "series" ? { ...it, title: displaySeriesTitle(it.title) } : it).slice(0, 12);
+    await enrichArt([{ items }], [], void 0, Date.now() + 5e3, 8).catch(() => {
+    });
+    return items;
+  } catch (_) {
+    return [];
+  }
+}
+
+// src/relay/contrib.js
+var CONTRIB_INTERVAL_MS = 3 * 36e5;
+var TOTAL_MS = 25e3;
+var HOME_CONTRIB_END_MS = 15e3;
+var CONTRIB_WINDOW_MS = 8e3;
+var CONTRIBUTE_SETTING = "contributeSeeds";
+var str2 = (v) => typeof v === "string" ? v : v === null || v === void 0 ? "" : String(v);
+var WORD = /^[A-Za-z0-9_-]{1,24}$/;
+function trace(event, fields) {
+  const parts = ["seed_contrib", event];
+  for (const [k, v] of Object.entries(fields || {})) {
+    if (v === void 0 || v === null) continue;
+    const s = typeof v === "boolean" ? v ? "1" : "0" : str2(v);
+    parts.push(k + "=" + (WORD.test(s) ? s : "?"));
+  }
+  try {
+    kino.log(parts.join(" "));
+  } catch (_) {
+  }
+}
+var enabled = () => {
+  try {
+    return kino.config.get(CONTRIBUTE_SETTING) !== false;
+  } catch (_) {
+    return true;
+  }
+};
+var running = false;
+var TRIAL_AT_KEY = "oltv:relay:contribTrialAt";
+var TRIAL_OFF_KEY = "oltv:relay:contribTrialOff";
+var TRIAL_BLOCKED_MS = 7 * 24 * 36e5;
+var TRIAL_MIN_WINDOW_MS = 6e3;
+var readStamp = (key) => {
+  const v = Number(getText(key));
+  return Number.isFinite(v) && v > 0 ? v : null;
+};
+var trialDue = (now) => {
+  const last = readStamp(TRIAL_AT_KEY);
+  if (last !== null && now - last >= 0 && now - last < CONTRIB_INTERVAL_MS) return false;
+  const off = readStamp(TRIAL_OFF_KEY);
+  return !(off !== null && now < off && off - now <= TRIAL_BLOCKED_MS);
+};
+async function maybeContributeTrial({ deadline = Infinity } = {}) {
+  if (running) return false;
+  running = true;
+  try {
+    if (!enabled()) {
+      trace("trial_skip", { why: "off" });
+      return false;
+    }
+    const now = Date.now();
+    if (!trialDue(now)) {
+      trace("trial_skip", { why: "rate" });
+      return false;
+    }
+    const end = Math.min(now + TOTAL_MS, Number.isFinite(deadline) ? deadline : Infinity);
+    if (end - now < TRIAL_MIN_WINDOW_MS) {
+      trace("trial_skip", { why: "time" });
+      return false;
+    }
+    setText(TRIAL_AT_KEY, String(now));
+    const r = await contribTrial(end);
+    if (!r.ok) {
+      if (r.status === "blocked") setText(TRIAL_OFF_KEY, String(now + TRIAL_BLOCKED_MS));
+      trace("trial_send", { ok: false, code: r.status });
+      return false;
+    }
+    trace("trial_done", { ok: r.contributed ? 1 : 0, why: r.reason || void 0 });
+    return r.contributed;
+  } catch (_) {
+    return false;
+  } finally {
+    running = false;
+  }
+}
+async function afterHome(homeStartedAt) {
+  const deadline = Math.min(Date.now() + CONTRIB_WINDOW_MS, homeStartedAt + HOME_CONTRIB_END_MS);
+  return await maybeContributeTrial({ deadline }) || null;
+}
+
+// src/sign-o3.js
+var S = [
+  7,
+  12,
+  17,
+  22,
+  7,
+  12,
+  17,
+  22,
+  7,
+  12,
+  17,
+  22,
+  7,
+  12,
+  17,
+  22,
+  5,
+  9,
+  14,
+  20,
+  5,
+  9,
+  14,
+  20,
+  5,
+  9,
+  14,
+  20,
+  5,
+  9,
+  14,
+  20,
+  4,
+  11,
+  16,
+  23,
+  4,
+  11,
+  16,
+  23,
+  4,
+  11,
+  16,
+  23,
+  4,
+  11,
+  16,
+  23,
+  6,
+  10,
+  15,
+  21,
+  6,
+  10,
+  15,
+  21,
+  6,
+  10,
+  15,
+  21,
+  6,
+  10,
+  15,
+  21
+];
+var hexBytes = (h) => Uint8Array.from(h.match(/../g), (x2) => parseInt(x2, 16));
+function sign_o3(token, ms, o3) {
+  const K2 = o3.k, SALT = hexBytes(o3.salt);
+  const G = [];
+  for (let i2 = 0; i2 < 64; i2++) {
+    G.push(i2 < 16 ? o3.round1[i2] : i2 < 32 ? (5 * i2 + 1) % 16 : i2 < 48 ? (3 * i2 + 5) % 16 : 7 * i2 % 16);
+  }
+  const str4 = "token=" + token + "&sign2_method=sign_o3&instance=0&start_moment=" + ms;
+  const length = str4.length + SALT.length;
+  const padded = new Uint8Array(Math.ceil((length + 9) / 64) * 64);
+  for (let i2 = 0; i2 < str4.length; i2++) padded[i2] = str4.charCodeAt(i2) & 255;
+  padded.set(SALT, str4.length);
+  padded[length] = 128;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(padded.length - 8, length * 8 >>> 0, true);
+  dv.setUint32(padded.length - 4, Math.floor(length / 536870912), true);
+  const st = new Uint32Array([1732584193, 4023233417, 2562383102, 271733878]);
+  for (let off = 0; off < padded.length; off += 64) {
+    let a = st[0], b = st[1], c = st[2], d = st[3];
+    for (let i2 = 0; i2 < 64; i2++) {
+      let f;
+      if (i2 < 16) f = b & c | ~b & d;
+      else if (i2 < 32) f = d & b | ~d & c;
+      else if (i2 < 48) f = b ^ c ^ d;
+      else f = c ^ (b | ~d);
+      const w = dv.getUint32(off + 4 * G[i2], true);
+      const sum = f + a + K2[i2] + w >>> 0;
+      const sh = S[i2];
+      const r = sum << sh | sum >>> 32 - sh;
+      a = d;
+      d = c;
+      c = b;
+      b = b + r >>> 0;
+    }
+    st[0] += a;
+    st[1] += b;
+    st[2] += c;
+    st[3] += d;
+  }
+  const out = new DataView(new ArrayBuffer(16));
+  for (let i2 = 0; i2 < 4; i2++) out.setUint32(4 * i2, st[i2], true);
+  const u = new Uint8Array(out.buffer);
+  let hex = "";
+  for (let i2 = 0; i2 < 16; i2++) hex += u[i2].toString(16).padStart(2, "0");
+  return hex;
+}
+function sign({ context }) {
+  const { token, authBase, o3 } = JSON.parse(context);
+  if (!o3) throw new Error("sign_o3: faltan las tablas (o3) en el contexto");
+  const ms = Date.now();
+  return {
+    headers: {
+      "Content-Auth": authBase + "&sign2_method=sign_o3&instance=0&start_moment=" + ms + "&sign2=" + sign_o3(token, ms, o3)
+    }
+  };
+}
+
 // src/football.js
 var arr = (x2) => Array.isArray(x2) ? x2 : [];
 var str3 = (x2) => x2 == null ? "" : String(x2);
@@ -7966,7 +7977,7 @@ async function home2() {
   beginCall();
   await prefetchHomeSnap();
   const startedAt2 = Date.now();
-  const rows = await guard(() => home());
+  const rows = await guard(() => home({ enrich: true }));
   try {
     Promise.resolve(afterHome(startedAt2)).catch(() => {
     });
@@ -7974,17 +7985,23 @@ async function home2() {
   }
   return rows;
 }
+async function withTmdb(items, deadline) {
+  if (Array.isArray(items) && items.length) await enrichArt([{ items }], [], void 0, deadline, 8).catch(() => {
+  });
+}
 async function search2(query) {
   beginCall();
   const deadline = Date.now() + 13e3;
   const items = await guard(() => search(query && typeof query === "object" && query.q != null ? query.q : query));
-  if (Array.isArray(items) && items.length) await enrichArt([{ items }], [], void 0, deadline, 8).catch(() => {
-  });
+  await withTmdb(items, deadline);
   return items;
 }
 async function browse2(ref, cursor) {
   beginCall();
-  return guard(() => browse(ref, cursor));
+  const deadline = Date.now() + 18e3;
+  const page2 = await guard(() => browse(ref, cursor));
+  await withTmdb(page2 && page2.items, deadline);
+  return page2;
 }
 async function details2(ref) {
   beginCall();
