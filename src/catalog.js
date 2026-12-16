@@ -1,7 +1,7 @@
 // Catálogo de Oleada TV: búsqueda, categorías, browse y home.
 import { call } from "./portal.js";
 import { withAuth, hasSession, inRelay } from "./auth.js";
-import { relaySearch, relayHome, relayBrowse, relayDetails } from "./relay/catalog.js";
+import { relaySearch, relayHome, relayBrowse, relayDetails, itemData as relayItemData } from "./relay/catalog.js";
 import { itemRef, catRef, shelfRef, decodeRef } from "./refs.js";
 import { filterResults, PAGE_SIZE as FILTER_PAGE } from "./filters.js";
 import { VOD_SECTIONS, FEATURED_CODES } from "./constants.js";
@@ -71,6 +71,13 @@ export function detailInfo(a) {
   const imdb = String(x.keyWords || "").trim();
   if (IMDB_ID.test(imdb)) out.ids = { imdb };
   return out;
+}
+
+/** detailInfo del título (película o serie) por contentId/type, por el portal o por el relay. Lanza si falla. */
+export async function itemInfo(contentId, type) {
+  if (inRelay()) return detailInfo((await relayItemData(contentId, type)).detail);
+  const ans = await withAuth((sess) => call(sess, "v4/getItemData", { contentId, language: "en", sortType: "", type }), {});
+  return detailInfo(ans?.data?.assetData);
 }
 
 /** Ficha de una PELÍCULA para su página en Kino (export `details`, apiVersion 8). Best-effort: null ante cualquier falla. */

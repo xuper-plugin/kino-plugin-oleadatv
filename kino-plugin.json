@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.6.34",
+  "version": "0.6.35",
   "apiVersion": 35,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -39,6 +39,7 @@
     "jcnmb.xvleszotu.com",
     "cnjvn.rtqoswgaf.com",
     "x.xkplugins.site",
+    "imdb-video.media-imdb.com",
     "github.com",
     "*.githubusercontent.com"
   ],
@@ -83,6 +84,26 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "08eee304ae2dc7011b2054be3bc3138381e2f327ace8a921bd72bc3c72a04044c8712a91d06a374ee6254314a432b7f0e26996bf3afb62f1bdd075eb78e5600b"
+    "value": "5cfb0714fddde7af279985b1016b76d43be6625fe407da9707330656948d19dd0a7f0cf84ed01400c0342498846c6d835a4a822357c351c459883c0d47e1b203"
+  },
+  "bundles": [
+    "kinotvapp/kino-plugin-imdb-api"
+  ],
+  "consumes": {
+    "imdb": {
+      "repo": "kinotvapp/kino-plugin-imdb-api",
+      "door": "imdb",
+      "calls": [
+        "fromTmdb",
+        "trailer"
+      ]
+    }
+  },
+  "enhancements": {
+    "40": {
+      "capabilities": [
+        "trailer"
+      ]
+    }
   }
 }

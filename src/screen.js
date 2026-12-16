@@ -263,6 +263,7 @@ export function slimHome(rows) {
       items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
         ...(i.kind === "series" && i.backdrop ? { backdrop: i.backdrop } : {}),
         ...lgOf(i),
+        ...(/^tt\d{5,10}$/.test(i.ids?.imdb) ? { ids: { imdb: i.ids.imdb } } : {}), // para trailer(): IMDb sin red
         ...(bdOf(i.backdrop) ? { bd: bdOf(i.backdrop) } : {}), // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league } : {}) })).map(packItem),
     })),
@@ -678,6 +679,14 @@ function readHomeSnap() {
     return (s.v === 1 || s.v === 2) && Number.isFinite(s.at) && Array.isArray(s.home) && s.home.length && Array.isArray(s.featured)
       ? { ...s, home: mapItems(s.home, packItem), featured: s.featured.map(slimFeat) } : null; // v1 (0.6.23 y antes): URLs y refs enteros, se compacta; v2 ya viene compacto
   } catch (_) { return null; }
+}
+/** IMDb de un título del snapshot del home en storage (sin red, sin importar su edad), o null. */
+export function snapImdb(contentId) {
+  const sn = readHomeSnap();
+  if (!sn) return null;
+  const all = [...sn.featured, ...sn.home.flatMap((r) => r.items || [])];
+  const f = all.find((i) => i && i.id === contentId && /^tt\d{5,10}$/.test(i.ids?.imdb));
+  return f ? f.ids.imdb : null;
 }
 function writeHomeSnap(h) {
   try {

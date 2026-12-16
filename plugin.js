@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.34";
+var PLUGIN_VERSION = "0.6.35";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6561,6 +6561,8 @@ function slimHome(rows) {
         year: i2.year,
         ...i2.kind === "series" && i2.backdrop ? { backdrop: i2.backdrop } : {},
         ...lgOf(i2),
+        .../^tt\d{5,10}$/.test(i2.ids?.imdb) ? { ids: { imdb: i2.ids.imdb } } : {},
+        // para trailer(): IMDb sin red
         ...bdOf(i2.backdrop) ? { bd: bdOf(i2.backdrop) } : {},
         // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
         ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league } : {}
@@ -7016,6 +7018,13 @@ function readHomeSnap() {
     return null;
   }
 }
+function snapImdb(contentId) {
+  const sn = readHomeSnap();
+  if (!sn) return null;
+  const all = [...sn.featured, ...sn.home.flatMap((r) => r.items || [])];
+  const f = all.find((i2) => i2 && i2.id === contentId && /^tt\d{5,10}$/.test(i2.ids?.imdb));
+  return f ? f.ids.imdb : null;
+}
 function writeHomeSnap(h) {
   try {
     if (!Array.isArray(h.home) || !h.home.length) return;
@@ -7411,6 +7420,11 @@ function detailInfo(a) {
   if (IMDB_ID2.test(imdb)) out.ids = { imdb };
   return out;
 }
+async function itemInfo(contentId, type) {
+  if (inRelay()) return detailInfo((await itemData(contentId, type)).detail);
+  const ans = await withAuth((sess) => call(sess, "v4/getItemData", { contentId, language: "en", sortType: "", type }), {});
+  return detailInfo(ans?.data?.assetData);
+}
 async function withTmdbArt(info) {
   if (info && info.ids && info.ids.imdb) {
     const a = await makeTmdb().art({ imdb: info.ids.imdb, kind: "movie" }, Date.now() + 5e3).catch(() => null);
@@ -7734,6 +7748,40 @@ async function afterHome(homeStartedAt) {
   return await maybeContributeTrial({ deadline }) || null;
 }
 
+// src/trailer.js
+var asNum = (v) => Number.isFinite(Number(v)) ? Number(v) : void 0;
+async function lookup(ref) {
+  const d = decodeRef(ref);
+  if (d.kind !== "item" || !d.contentId || d.type !== "0" && d.type !== "1") return null;
+  const kind = d.type === "0" ? "series" : "movie";
+  let id = snapImdb(d.contentId), name = "";
+  const tmdb = asNum(cachedArt(d.contentId)?.tmdbId);
+  if (!id && tmdb > 0) id = (await kino.plugins.call("imdb", "fromTmdb", { tmdb, kind }))?.id || null;
+  if (!id) {
+    const info = await itemInfo(d.contentId, d.type);
+    id = info.ids?.imdb || null;
+    name = info.title || "";
+  }
+  if (!id) return null;
+  const a = await kino.plugins.call("imdb", "trailer", { id });
+  if (!a) return null;
+  const sources = Array.isArray(a.sources) && a.sources.length ? a.sources : a.url ? [{ url: a.url, ...a.mime ? { mime: a.mime } : {} }] : [];
+  if (!sources.length) return null;
+  return {
+    sources,
+    ...asNum(a.expiresInSeconds) > 0 ? { expiresInSeconds: Number(a.expiresInSeconds) } : {},
+    ...a.thumbnail ? { thumbnail: a.thumbnail } : {},
+    ...a.name || name ? { title: a.name || name } : {}
+  };
+}
+async function trailer(ref) {
+  try {
+    return await lookup(ref);
+  } catch (_) {
+    return null;
+  }
+}
+
 // src/sign-o3.js
 var S = [
   7,
@@ -7943,8 +7991,7 @@ async function panelAction(event) {
   if (!m) return null;
   const [, contentId, type] = m;
   try {
-    const ans = await withAuth((sess) => call(sess, "v4/getItemData", { contentId, language: "en", sortType: "", type }), {});
-    const info = detailInfo(ans?.data?.assetData);
+    const info = await itemInfo(contentId, type);
     if (info.ids?.imdb) {
       return { go: { titleByIds: { kind: type === "0" ? "series" : "movie", imdb: info.ids.imdb, ...info.title ? { title: info.title } : {} } } };
     }
@@ -8116,6 +8163,10 @@ async function prepare(ref) {
   beginCall();
   return inRelay() ? relayPrepare(ref) : null;
 }
+async function trailer2(ref) {
+  beginCall();
+  return trailer(ref);
+}
 async function screen2(arg) {
   beginCall();
   return screen(arg);
@@ -8146,7 +8197,8 @@ export {
   screen2 as screen,
   screenEvent2 as screenEvent,
   search2 as search,
-  sign
+  sign,
+  trailer2 as trailer
 };
 /*! Bundled license information:
 

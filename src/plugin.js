@@ -86,6 +86,9 @@ export async function prepare(ref) {
   beginCall();
   return inRelay() ? relayPrepare(ref) : null;
 }
+// Tráiler de IMDb (capacidad trailer, apiVersion 40): null ante cualquier falla.
+import { trailer as trl } from "./trailer.js";
+export async function trailer(ref) { beginCall(); return trl(ref); }
 export { sign } from "./sign-o3.js";
 // Pantalla de cuenta (registro + login) que Kino abre antes del catálogo; maneja sus propios errores.
 import * as scr from "./screen.js";

@@ -108,7 +108,7 @@ export async function relayBrowse(ref, cursor) {
 }
 
 // Detalle (assetData del portal) por /item/egress; GET /item/{id} en un backend viejo.
-async function itemData(id, type, deadline) {
+export async function itemData(id, type, deadline) {
   const d = await egressItem(id, type, deadline);
   return d != null ? d : authed("GET", `/item/${encodeURIComponent(id)}`);
 }

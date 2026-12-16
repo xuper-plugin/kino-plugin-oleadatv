@@ -1,7 +1,5 @@
 // Panel del reproductor (apiVersion 9): serie -> capítulos (elemento nativo `episodes`); película -> relacionados.
-import { related, detailInfo } from "./catalog.js";
-import { withAuth } from "./auth.js";
-import { call } from "./portal.js";
+import { related, itemInfo } from "./catalog.js";
 import { decodeRef, itemRef } from "./refs.js";
 import { badgesFor } from "./teamLogos.js";
 import { matchByChannelCode, timeline, lineUps } from "./football.js";
@@ -39,8 +37,7 @@ export async function panelAction(event) {
   if (!m) return null;
   const [, contentId, type] = m;
   try {
-    const ans = await withAuth((sess) => call(sess, "v4/getItemData", { contentId, language: "en", sortType: "", type }), {});
-    const info = detailInfo(ans?.data?.assetData);
+    const info = await itemInfo(contentId, type);
     if (info.ids?.imdb) {
       return { go: { titleByIds: { kind: type === "0" ? "series" : "movie", imdb: info.ids.imdb, ...(info.title ? { title: info.title } : {}) } } };
     }
