@@ -45,16 +45,6 @@
   "streamHosts": "any",
   "settings": [
     {
-      "key": "parental",
-      "label": "Control parental (+18)",
-      "labelEn": "Parental control (+18)",
-      "type": "toggle",
-      "default": true,
-      "hint": "Bloquea el contenido +18. Para desactivarlo, Kino pide el código +18.",
-      "hintEn": "Blocks 18+ content. Turning it off asks for the 18+ code.",
-      "unlockWith": "adultCode"
-    },
-    {
       "key": "contributeSeeds",
       "label": "Aportar una sesión anónima",
       "labelEn": "Share an anonymous session",

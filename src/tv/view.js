@@ -3,6 +3,7 @@
 // Con `caps.focusDetails` el fondo, el título, la línea y "Ver ahora" son SLOTS que Kino llena con el `focusData` de la tarjeta
 // enfocada (sin llamar al plugin); sin él, la cabecera es fija (el primer destacado) y las filas son `titleRail`.
 // Es una vista pura del estado; las dependencias de screen.js llegan en `deps` (evita un import circular).
+import { adultsSupported } from "../adultGate.js";
 import { tvShell, capsOf, sp, snap, SECTIONS } from "./shell.js";
 import { SCRIM_DOWN, SCRIM_RIGHT, NUMBERS } from "./art.js";
 // «Ver todo»: Kino solo muestra pósters https (nunca data:); los PNG viven en assets/ de este repo (scripts/render-ui-art.mjs).
@@ -169,7 +170,7 @@ function menuBody(c) {
   return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side, end: sp(8 + c.insets.right) }, children: [
     { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin("Más", "More") },
     tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
-    tile("menu-adult", "lock", "+18", "+18", "toAdult"),
+    ...(adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []), // +18: solo si Kino informa su bloqueo
   ] };
 }
 
