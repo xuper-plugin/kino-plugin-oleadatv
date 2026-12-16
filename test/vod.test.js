@@ -186,3 +186,24 @@ test("episodes lee assetData.simpleProgramList (forma real del portal) con numbe
   ]);
   resetSession();
 });
+
+test("subtitlesOf: formato en minúsculas (VTT→vtt), deducido de la URL si falta, ass/ssa aceptados, repetidos una vez, tope 30", async () => {
+  const { subtitlesOf } = await import("../src/vod.js");
+  const out = subtitlesOf([
+    { language: "Spanish", url: "https://c/es.vtt", fileType: "VTT" },
+    { language: "en", url: "https://c/en.srt?sig=1", fileType: "" },
+    { language: "pt", url: "https://c/pt.ass", fileType: "ass" },
+    { language: "fr", url: "https://c/fr", fileType: "WebVTT" },
+    { language: "de", url: "https://c/de" },
+    { language: "es", url: "https://c/es.vtt", fileType: "vtt" },
+    { url: "" }, null,
+  ]);
+  assert.deepEqual(out, [
+    { url: "https://c/es.vtt", lang: "Spanish", format: "vtt" },
+    { url: "https://c/en.srt?sig=1", lang: "en", format: "srt" },
+    { url: "https://c/pt.ass", lang: "pt", format: "ass" },
+    { url: "https://c/fr", lang: "fr", format: "vtt" },
+    { url: "https://c/de", lang: "de" },
+  ]);
+  assert.equal(subtitlesOf(Array.from({ length: 40 }, (_, i) => ({ url: `https://c/${i}.vtt` }))).length, 30);
+});

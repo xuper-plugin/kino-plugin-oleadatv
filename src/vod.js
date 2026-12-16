@@ -50,6 +50,28 @@ function urlencode(obj) {
     .join("&");
 }
 
+const SUB_FORMATS = ["vtt", "srt", "ass", "ssa"];
+/**
+ * The portal's subtitles ([{ language, url, fileType }]) in Kino's shape { url, lang, format }. Kino only knows a lowercase
+ * vtt/srt/ass/ssa: the portal's "VTT" (or none) left the player guessing from the URL, and a URL without the extension
+ * showed nothing. So: fileType lowercased, else the URL's extension; a repeated URL once; at most 30 (Kino's cap).
+ */
+export function subtitlesOf(list) {
+  const out = [];
+  for (const s of Array.isArray(list) ? list : []) {
+    const url = s && typeof s.url === "string" ? s.url.trim() : "";
+    if (!url || out.length >= 30 || out.some((x) => x.url === url)) continue;
+    const sub = { url };
+    if (s.language) sub.lang = String(s.language).trim().slice(0, 20);
+    const ft = String(s.fileType || "").trim().toLowerCase().replace(/^web/, "");
+    const ext = (/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(url) || [])[1];
+    const format = SUB_FORMATS.includes(ft) ? ft : SUB_FORMATS.includes(String(ext).toLowerCase()) ? String(ext).toLowerCase() : "";
+    if (format) sub.format = format;
+    out.push(sub);
+  }
+  return out;
+}
+
 export function parsePlaySources(data) {
   const d = data || {};
   const ep = (Array.isArray(d.episodeList) && d.episodeList[0]) || {};
@@ -67,12 +89,7 @@ export function parsePlaySources(data) {
       });
     }
   }
-  const subtitles = [];
-  for (const sl of ep.subtitleList || []) {
-    for (const f of sl.file || []) {
-      subtitles.push({ lang: sl.language, url: f.url, format: f.fileType });
-    }
-  }
+  const subtitles = subtitlesOf((ep.subtitleList || []).flatMap((sl) => (sl && Array.isArray(sl.file) ? sl.file : []).map((f) => ({ language: sl.language, url: f && f.url, fileType: f && f.fileType }))));
   return {
     name: d.name,
     vodFreeFlag: d.vodFreeFlag,

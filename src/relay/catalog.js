@@ -6,7 +6,7 @@ import {
 } from "./api.js";
 import { callStartedAt } from "./flight.js";
 import { mapResource, detailInfo } from "../catalog.js";
-import { mapEpisodes, enrichEpisodes } from "../vod.js";
+import { mapEpisodes, enrichEpisodes, subtitlesOf } from "../vod.js";
 import { shelfRef, decodeRef } from "../refs.js";
 import { VOD_SECTIONS } from "../constants.js";
 import { collapseSeasons, displaySeriesTitle } from "../titleClean.js";
@@ -155,15 +155,7 @@ export async function relayResolveRef(ref) {
   const e = Number(stream.expiresAt) || 0;
   const left = e - Math.floor(Date.now() / 1000);
   if (e && left > 30) out.expiresInSeconds = Math.min(left, 86400);
-  const subs = [];
-  for (const s of Array.isArray(stream.subtitles) ? stream.subtitles : []) {
-    if (!s || !s.url || subs.length >= 30) continue;
-    const sub = { url: String(s.url) };
-    if (s.language) sub.lang = String(s.language).slice(0, 20);
-    const ft = String(s.fileType || "").toLowerCase();
-    if (ft === "vtt" || ft === "srt") sub.format = ft;
-    subs.push(sub);
-  }
+  const subs = subtitlesOf(stream.subtitles);
   if (subs.length) out.subtitles = subs;
   return out;
 }

@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.27";
+var PLUGIN_VERSION = "0.6.28";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5036,6 +5036,22 @@ function parseQuery(str4) {
 function urlencode(obj) {
   return Object.keys(obj).map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(String(obj[k])).replace(/%20/g, "+")).join("&");
 }
+var SUB_FORMATS = ["vtt", "srt", "ass", "ssa"];
+function subtitlesOf(list) {
+  const out = [];
+  for (const s of Array.isArray(list) ? list : []) {
+    const url = s && typeof s.url === "string" ? s.url.trim() : "";
+    if (!url || out.length >= 30 || out.some((x2) => x2.url === url)) continue;
+    const sub = { url };
+    if (s.language) sub.lang = String(s.language).trim().slice(0, 20);
+    const ft = String(s.fileType || "").trim().toLowerCase().replace(/^web/, "");
+    const ext = (/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(url) || [])[1];
+    const format = SUB_FORMATS.includes(ft) ? ft : SUB_FORMATS.includes(String(ext).toLowerCase()) ? String(ext).toLowerCase() : "";
+    if (format) sub.format = format;
+    out.push(sub);
+  }
+  return out;
+}
 function parsePlaySources(data) {
   const d = data || {};
   const ep = Array.isArray(d.episodeList) && d.episodeList[0] || {};
@@ -5053,12 +5069,7 @@ function parsePlaySources(data) {
       });
     }
   }
-  const subtitles = [];
-  for (const sl of ep.subtitleList || []) {
-    for (const f of sl.file || []) {
-      subtitles.push({ lang: sl.language, url: f.url, format: f.fileType });
-    }
-  }
+  const subtitles = subtitlesOf((ep.subtitleList || []).flatMap((sl) => (sl && Array.isArray(sl.file) ? sl.file : []).map((f) => ({ language: sl.language, url: f && f.url, fileType: f && f.fileType }))));
   return {
     name: d.name,
     vodFreeFlag: d.vodFreeFlag,
@@ -5399,15 +5410,7 @@ async function relayResolveRef(ref) {
   const e = Number(stream.expiresAt) || 0;
   const left = e - Math.floor(Date.now() / 1e3);
   if (e && left > 30) out.expiresInSeconds = Math.min(left, 86400);
-  const subs = [];
-  for (const s of Array.isArray(stream.subtitles) ? stream.subtitles : []) {
-    if (!s || !s.url || subs.length >= 30) continue;
-    const sub = { url: String(s.url) };
-    if (s.language) sub.lang = String(s.language).slice(0, 20);
-    const ft = String(s.fileType || "").toLowerCase();
-    if (ft === "vtt" || ft === "srt") sub.format = ft;
-    subs.push(sub);
-  }
+  const subs = subtitlesOf(stream.subtitles);
   if (subs.length) out.subtitles = subs;
   return out;
 }
