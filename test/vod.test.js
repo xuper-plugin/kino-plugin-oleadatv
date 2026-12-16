@@ -207,3 +207,20 @@ test("subtitlesOf: formato en minúsculas (VTT→vtt), deducido de la URL si fal
   ]);
   assert.equal(subtitlesOf(Array.from({ length: 40 }, (_, i) => ({ url: `https://c/${i}.vtt` }))).length, 30);
 });
+
+test("audio: la versión que arranca en español va primero (MP4 con español, o español como primera pista); sin español, al final", async () => {
+  const { rankVariants, spanishTier, audioLabel, parsePlaySources } = await import("../src/vod.js");
+  const ps = parsePlaySources({ episodeList: [{ totalMovieList: [{ quality: "1080p", movieList: [
+    { contentId: "TS-POR", quality: "1080p", encodeFormat: "h265", videoFormat: "ts", audioInfo: "por,spa,eng", licenseList: [{ license: "token=a" }] },
+    { contentId: "MP4-SPA", quality: "720p", encodeFormat: "h264", videoFormat: "mp4", audioInfo: "spa,eng", licenseList: [{ license: "token=b" }] },
+  ] }] }] });
+  assert.deepEqual(ps.variants.map((v) => v.audio), [["por", "spa", "eng"], ["spa", "eng"]]);
+  assert.deepEqual(rankVariants(ps.variants).map((v) => v.mediaCode), ["MP4-SPA", "TS-POR"], "Spanish from the start beats 1080p");
+  assert.equal(spanishTier({ audio: ["eng"] }), 2);
+  assert.equal(spanishTier({ audio: ["spa", "eng"], videoFormat: "ts" }), 0);
+  assert.equal(spanishTier({ audio: ["por", "spa"], videoFormat: "mp4" }), 0);
+  assert.equal(spanishTier({ audio: [] }), 0, "no tracks named: not punished");
+  const best = rankVariants([{ mediaCode: "ENG", quality: "1080p", audio: ["eng"] }, { mediaCode: "SPA", quality: "480p", audio: ["spa"] }]);
+  assert.equal(best[0].mediaCode, "SPA");
+  assert.equal(audioLabel({ audio: ["por", "spa", "eng", "xyz"] }), "Portugués, Español, Inglés, XYZ");
+});

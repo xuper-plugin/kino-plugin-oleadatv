@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.28";
+var PLUGIN_VERSION = "0.6.29";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5065,7 +5065,9 @@ function parsePlaySources(data) {
         encodeFormat: m.encodeFormat || "",
         videoFormat: m.videoFormat || "",
         license,
-        token: parseQuery(license).token || ""
+        token: parseQuery(license).token || "",
+        // the file's audio tracks, in their order ("spa,eng", "por,spa,eng"): the portal's movieList[].audioInfo
+        audio: String(m.audioInfo || "").toLowerCase().split(/[,;|\s]+/).filter((x2) => /^[a-z]{2,3}$/.test(x2))
       });
     }
   }
@@ -5128,8 +5130,40 @@ async function getSlbInfo(sess, { fetchImpl } = {}) {
   }
 }
 var QUALITY = { "1080p": 0, "720p": 1, "480p": 2 };
+var SPANISH = /* @__PURE__ */ new Set(["spa", "es", "esp", "lat", "cas"]);
+var AUDIO_NAME = {
+  spa: "Espa\xF1ol",
+  es: "Espa\xF1ol",
+  esp: "Espa\xF1ol",
+  lat: "Latino",
+  cas: "Castellano",
+  eng: "Ingl\xE9s",
+  en: "Ingl\xE9s",
+  por: "Portugu\xE9s",
+  pt: "Portugu\xE9s",
+  jpn: "Japon\xE9s",
+  ja: "Japon\xE9s",
+  kor: "Coreano",
+  ko: "Coreano",
+  fre: "Franc\xE9s",
+  fra: "Franc\xE9s",
+  fr: "Franc\xE9s",
+  ger: "Alem\xE1n",
+  deu: "Alem\xE1n",
+  de: "Alem\xE1n",
+  ita: "Italiano",
+  it: "Italiano"
+};
+var audioLabel = (v) => (v.audio || []).map((a) => AUDIO_NAME[a] || a.toUpperCase()).join(", ");
+function spanishTier(v) {
+  const a = v.audio || [];
+  if (!a.length) return 0;
+  const i2 = a.findIndex((x2) => SPANISH.has(x2));
+  if (i2 < 0) return 2;
+  return i2 === 0 || String(v.videoFormat || "mp4").toLowerCase() === "mp4" ? 0 : 1;
+}
 function rankVariants(variants) {
-  const score = (v) => (QUALITY[String(v.quality || "").toLowerCase()] ?? 3) * 10 + (String(v.encodeFormat).toLowerCase() === "h265" ? 2 : 0) + (v.videoFormat && String(v.videoFormat).toLowerCase() !== "mp4" ? 1 : 0);
+  const score = (v) => spanishTier(v) * 100 + (QUALITY[String(v.quality || "").toLowerCase()] ?? 3) * 10 + (String(v.encodeFormat).toLowerCase() === "h265" ? 2 : 0) + (v.videoFormat && String(v.videoFormat).toLowerCase() !== "mp4" ? 1 : 0);
   return variants.map((v, i2) => ({ v, i: i2, s: score(v) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x2) => x2.v);
 }
 var MAX_ALTERNATIVES = 8;
@@ -5166,7 +5200,7 @@ async function resolve(ref, { fetchImpl } = {}) {
           copies.push({
             url: buildCdnUrl(v.mediaCode, c.auth, c.host, "vod", ext),
             mime: ext === "ts" ? "video/mp2t" : "video/mp4",
-            label: [v.quality, c.host].filter(Boolean).join(" \xB7 ")
+            label: [v.quality, c.host, audioLabel(v)].filter(Boolean).join(" \xB7 ")
           });
         }
       }

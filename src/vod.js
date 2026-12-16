@@ -86,6 +86,8 @@ export function parsePlaySources(data) {
         videoFormat: m.videoFormat || "",
         license,
         token: parseQuery(license).token || "",
+        // the file's audio tracks, in their order ("spa,eng", "por,spa,eng"): the portal's movieList[].audioInfo
+        audio: String(m.audioInfo || "").toLowerCase().split(/[,;|\s]+/).filter((x) => /^[a-z]{2,3}$/.test(x)),
       });
     }
   }
@@ -156,8 +158,26 @@ async function getSlbInfo(sess, { fetchImpl } = {}) {
 
 // Pistas, la preferida primero: más calidad, y a igual calidad h264/mp4 (mediaScore de Xuper: reproduce en más aparatos).
 const QUALITY = { "1080p": 0, "720p": 1, "480p": 2 };
-function rankVariants(variants) {
-  const score = (v) =>
+const SPANISH = new Set(["spa", "es", "esp", "lat", "cas"]);
+const AUDIO_NAME = { spa: "Español", es: "Español", esp: "Español", lat: "Latino", cas: "Castellano", eng: "Inglés", en: "Inglés", por: "Portugués", pt: "Portugués",
+  jpn: "Japonés", ja: "Japonés", kor: "Coreano", ko: "Coreano", fre: "Francés", fra: "Francés", fr: "Francés", ger: "Alemán", deu: "Alemán", de: "Alemán", ita: "Italiano", it: "Italiano" };
+/** "Español, Inglés" of a variant's audio tracks (unknown codes in capitals), "" when the portal named none. */
+export const audioLabel = (v) => (v.audio || []).map((a) => AUDIO_NAME[a] || a.toUpperCase()).join(", ");
+/**
+ * How sure a variant starts in Spanish: 0 = it does (its first track is Spanish, or an MP4 with Spanish, whose Spanish track
+ * the portal marks as the default) or the portal named no tracks; 1 = Spanish is in it but not first (a TS marks no default:
+ * the player may start in Portuguese or English); 2 = no Spanish at all (a few episodes are English only).
+ */
+export function spanishTier(v) {
+  const a = v.audio || [];
+  if (!a.length) return 0;
+  const i = a.findIndex((x) => SPANISH.has(x));
+  if (i < 0) return 2;
+  return i === 0 || String(v.videoFormat || "mp4").toLowerCase() === "mp4" ? 0 : 1;
+}
+/** The variants best first: Spanish from the start, then quality (1080p first), then H.264 over H.265, then MP4. */
+export function rankVariants(variants) {
+  const score = (v) => spanishTier(v) * 100 +
     (QUALITY[String(v.quality || "").toLowerCase()] ?? 3) * 10 +
     (String(v.encodeFormat).toLowerCase() === "h265" ? 2 : 0) +
     (v.videoFormat && String(v.videoFormat).toLowerCase() !== "mp4" ? 1 : 0);
@@ -201,7 +221,7 @@ export async function resolve(ref, { fetchImpl } = {}) {
           copies.push({
             url: buildCdnUrl(v.mediaCode, c.auth, c.host, "vod", ext),
             mime: ext === "ts" ? "video/mp2t" : "video/mp4",
-            label: [v.quality, c.host].filter(Boolean).join(" · "),
+            label: [v.quality, c.host, audioLabel(v)].filter(Boolean).join(" · "),
           });
         }
       }
