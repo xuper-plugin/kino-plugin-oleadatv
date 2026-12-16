@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.33";
+var PLUGIN_VERSION = "0.6.34";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5774,15 +5774,20 @@ function saveLogos() {
 
 // src/homeCache.js
 var HOME_URL = "https://github.com/xuper-plugin/kino-plugin-telelatino/releases/download/home/home.json";
+var HOME_RAW_URL = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-telelatino/data/home.json";
+var RAW_TIMEOUT_MS = 4e3;
 var MAX_AGE_MS = 12 * 3600 * 1e3;
 var LIVE_KEY = "oltv:liveCache";
 var LIVE_MAX_AGE_MS = 3 * 3600 * 1e3;
 var okItem = (i2) => i2 && typeof i2.id === "string" && /^[0-9A-Fa-f]{32}$/.test(i2.id) && typeof i2.ref === "string" && i2.ref && typeof i2.title === "string" && i2.title;
 async function fetchHomeCache({ fetchImpl } = {}) {
+  const f = fetchImpl || globalThis.kino?.fetch;
+  if (typeof f !== "function") return null;
+  return await homeFrom(f, HOME_RAW_URL, { timeoutMs: RAW_TIMEOUT_MS }) || homeFrom(f, HOME_URL, {});
+}
+async function homeFrom(f, url, opts) {
   try {
-    const f = fetchImpl || globalThis.kino?.fetch;
-    if (typeof f !== "function") return null;
-    const res = await f(HOME_URL, { method: "GET", cookies: false });
+    const res = await f(url, { method: "GET", cookies: false, ...opts });
     const st = Number(res?.status) || 0;
     if (st && (st < 200 || st >= 300)) return null;
     const j = JSON.parse(typeof res?.text === "function" ? await res.text() : String(res?.body || ""));
