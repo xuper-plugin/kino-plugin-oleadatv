@@ -511,6 +511,7 @@ async function runFilter(filter) {
 // ── Adulto +18 ──
 
 function adultPage(state) {
+  if (parentalOn()) return adultLockedPage();
   const cats = state.adultCats;
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
@@ -533,6 +534,7 @@ function adultPage(state) {
 }
 
 function adultCatPage(state, id, device) {
+  if (parentalOn()) return adultLockedPage();
   const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
   const items = state.adultItems;
   const body = [];
@@ -543,13 +545,23 @@ function adultCatPage(state, id, device) {
   return (items && items.length ? gridPage : page)(bar(cat.name, cat.name, backBtn), body);
 }
 
-// +18 bloqueado salvo que el usuario lo haya desbloqueado (flag persistente en storage, fiable) o el ajuste valga false.
-const ADULT_FLAG = "oltv:adultOk";
-const adultUnlocked = () => { try { const s = globalThis.kino?.storage; return !!(s && typeof s.get === "function" && s.get(ADULT_FLAG)); } catch (_) { return false; } };
-const setAdultUnlocked = () => { try { globalThis.kino?.storage?.set?.(ADULT_FLAG, "1"); } catch (_) {} };
+// +18: solo el ajuste "parental" decide. Lleva unlockWith "adultCode": apagarlo en el formulario de Kino pide el código +18 del
+// aparato (prenderlo, nunca). Kino reinicia el plugin al guardar un ajuste, así que kino.config ya trae el valor nuevo.
+// La marca "oltv:adultOk" (el desbloqueo sin código de 0.6.29 y antes) pesaba más que el ajuste y nunca se borraba: se borra.
+const OLD_ADULT_FLAG = "oltv:adultOk";
+const forgetOldUnlock = () => { try { globalThis.kino?.storage?.remove?.(OLD_ADULT_FLAG); } catch (_) {} };
 const parentalOn = () => {
-  try { if (adultUnlocked()) return false; return globalThis.kino?.config?.get("parental") !== false; } catch (_) { return true; }
+  try { return globalThis.kino?.config?.get("parental") !== false; } catch (_) { return true; }
 };
+/** La sección +18 con el control activo: el aviso y el interruptor de Kino (que pide el código); al guardarlo, carga las categorías. */
+function adultLockedPage() {
+  return page(bar("Adulto +18", "Adult +18", backBtn), [
+    { type: "MaterialBanner", key: "adultLocked", role: "info", title: "Bloqueado por el control parental", titleEn: "Blocked by parental control",
+      text: "Desactiva el control parental para entrar. Kino te pedirá el código +18 de este aparato.",
+      textEn: "Turn parental control off to enter. Kino will ask for this device's 18+ code." },
+    { type: "settings", key: "adultLockForm", keys: ["parental"], onSaved: "adultLoad" },
+  ]);
+}
 
 // ── Routing ──
 
@@ -924,21 +936,20 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return { state: await runFilter({ ...NO_FILTER, columnId: (state.filter || {}).columnId || DEFAULT_SECTION }) };
     case "toAdult":
     case "adultUnlock": {
-      // kino.config.get("parental") devuelve el toggle de Ajustes como boolean; el flag en storage es además el desbloqueo explícito por dispositivo.
-      if (name === "toAdult" && parentalOn()) return { dialog: {
-        title: "Contenido para adultos", titleEn: "Adult content",
-        body: "Está bloqueado. ¿Desbloquear el +18 en este dispositivo y entrar?",
-        bodyEn: "It's blocked. Unlock +18 on this device and enter?",
-        buttons: [
-          { label: "Desbloquear y entrar", labelEn: "Unlock and enter", event: "adultUnlock", variant: "primary" },
-          { label: "Cancelar", labelEn: "Cancel", variant: "text" },
-        ] } };
-      if (name === "adultUnlock") setAdultUnlocked();
+      // "adultUnlock" es el botón del aviso de 0.6.29 y antes (una pantalla vieja aún puede mandarlo): hace lo mismo que entrar.
+      forgetOldUnlock();
+      if (parentalOn()) return { route: { push: "adultos" } }; // la página bloqueada trae el interruptor de Kino (pide el código)
       if (state.adultCats) return { route: { push: "adultos" } };
       try { return { route: { push: "adultos" }, state: { adultCats: await adultCategories(), adultError: null } }; }
       catch (e) { return { route: { push: "adultos" }, state: { adultCats: [], adultError: errorText(e) } }; }
     }
+    case "adultLoad": { // el interruptor de la página bloqueada se guardó: con el control apagado, las categorías
+      if (parentalOn()) return null;
+      try { return { state: { adultCats: await adultCategories(), adultError: null } }; }
+      catch (e) { return { state: { adultCats: [], adultError: errorText(e) } }; }
+    }
     case "adultSearch": {
+      if (parentalOn()) return null;
       const q = String((typeof value === "string" ? value : arg) ?? (state.inputs || {}).adultq ?? "").trim();
       if (!q) return null;
       try { return { state: { adultSearchItems: (await adultSearch(q)).items, adultError: null } }; }
@@ -948,7 +959,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return { state: { adultSearchItems: null, adultError: null } };
     case "openAdultCat": {
       const id = String(arg ?? value ?? ""); // arg string (como los tiles de género); Kino no entrega bien un arg objeto
-      if (!id) return null; // el gate va solo en la entrada (toAdult); adentro los clicks no re-chequean
+      if (!id || parentalOn()) return null; // con el control activo, nada del +18 se pide
       const route = { push: "adultos-cat", params: { id } };
       try { return { route, state: { adultItems: (await adultTitles(id)).items, adultError: null } }; }
       catch (e) { return { route, state: { adultItems: [], adultError: errorText(e) } }; }

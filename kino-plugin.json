@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.6.29",
+  "version": "0.6.30",
   "apiVersion": 35,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -50,8 +50,9 @@
       "labelEn": "Parental control (+18)",
       "type": "toggle",
       "default": true,
-      "hint": "Actívalo para bloquear el contenido para adultos",
-      "hintEn": "On blocks adult content"
+      "hint": "Bloquea el contenido +18. Para desactivarlo, Kino pide el código +18.",
+      "hintEn": "Blocks 18+ content. Turning it off asks for the 18+ code.",
+      "unlockWith": "adultCode"
     },
     {
       "key": "contributeSeeds",
@@ -92,6 +93,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "95217b02215f7ab3daf7810f12daa0e3dd15dd28e44b570527b537c84bd9babdae76cf4cfb36b47de1dd5496c112efa78895f52fc4b69990a9286b9d7d177c01"
+    "value": "ec9f1e8fe8424100452941ec5fd4169f3655a273e3343577343bd4c44af237e0653f2b4e4aabf7b5b8dfe0651541f5ec60cfd150d76a2a98bd140b49b77ea908"
   }
 }

@@ -360,33 +360,51 @@ test("Filtrar: toFilter carga secciones+facetas+resultados; setFilter/setSection
   } finally { globalThis.kino.fetch = prev; }
 });
 
-test("toAdult: bloqueado -> modal; adultUnlock desbloquea (storage) y entra; luego entra directo", async () => {
-  let flag = null;
-  globalThis.kino.config = { get: () => true };
-  globalThis.kino.storage = { get: (k) => (k === "oltv:adultOk" ? flag : null), set: (k, v) => { if (k === "oltv:adultOk") flag = v; } };
+test("+18: solo el ajuste parental decide (unlockWith adultCode); la marca vieja se borra y ya no desbloquea", async () => {
+  let parental = true;
+  const removed = [];
+  const store = new Map([["oltv:adultOk", "1"]]); // el desbloqueo sin código de 0.6.29: ya no cuenta
+  globalThis.kino.config = { get: (k) => (k === "parental" ? parental : undefined) };
+  globalThis.kino.storage = { get: (k) => store.get(k) ?? null, set: (k, v) => void store.set(k, v), remove: (k) => { removed.push(k); store.delete(k); } };
+  const m = JSON.parse((await import("node:fs")).readFileSync(new URL("../kino-plugin.json", import.meta.url), "utf8"));
+  assert.equal(m.settings.find((s) => s.key === "parental").unlockWith, "adultCode");
+  // control activo: entra a la página bloqueada (sin pedir categorías), con el interruptor de Kino
   const r = await screenEvent({ name: "toAdult", state: {} });
-  assert.ok(r.dialog && !r.route);
-  assert.ok(r.dialog.buttons.some((b) => b.event === "adultUnlock"));
-  const u = await screenEvent({ name: "adultUnlock", state: { adultCats: [] } });
-  assert.deepEqual(u, { route: { push: "adultos" } }); // desbloquea y entra, sin tocar config (no persiste)
-  assert.equal(flag, "1"); // el desbloqueo queda en storage
-  const r3 = await screenEvent({ name: "toAdult", state: { adultCats: [] } }); // con el flag, ya entra directo
-  assert.deepEqual(r3, { route: { push: "adultos" } });
+  assert.deepEqual(r, { route: { push: "adultos" } });
+  assert.deepEqual(removed, ["oltv:adultOk"]);
+  const locked = JSON.stringify(await screen({ route: { name: "adultos" }, state: { account: {}, adultCats: [{ id: "1", name: "X" }] } }));
+  assert.match(locked, /"type":"settings","key":"adultLockForm","keys":\["parental"\],"onSaved":"adultLoad"/);
+  assert.doesNotMatch(locked, /acat-1/, "nada del +18 a la vista");
+  assert.equal(await screenEvent({ name: "adultSearch", value: "x", state: {} }), null);
+  assert.equal(await screenEvent({ name: "openAdultCat", arg: "1", state: {} }), null);
+  assert.equal(await screenEvent({ name: "adultLoad", state: {} }), null);
+  // apagado (Kino pidió el código): adultLoad trae las categorías y entrar va directo
+  parental = false;
+  const loaded = await screenEvent({ name: "adultLoad", state: {} });
+  assert.ok(Array.isArray(loaded.state.adultCats));
+  const in2 = await screenEvent({ name: "toAdult", state: { adultCats: [] } });
+  assert.deepEqual(in2, { route: { push: "adultos" } });
   delete globalThis.kino.config; globalThis.kino.storage = withConsts({ storage: { get: (k) => _store.get(k) ?? null, set: (k, v) => void _store.set(k, v), remove: (k) => void _store.delete(k) } }).storage;
 });
 
 test("adultSearch: parcha adultSearchItems; vacio no rompe", async () => {
+  globalThis.kino.config = { get: (k) => (k === "parental" ? false : undefined) }; // control parental apagado (Kino pidió el código)
+  try {
   const r = await screenEvent({ name: "adultSearch", value: "hola", state: {} });
   assert.deepEqual(r.state.adultSearchItems.map((i) => i.id), ["X1", "X2"]);
   assert.equal(await screenEvent({ name: "adultSearch", value: "  ", state: {} }), null);
   assert.deepEqual((await screenEvent({ name: "adultClear", state: {} })).state.adultSearchItems, null);
+  } finally { delete globalThis.kino.config; }
 });
 
 test("openAdultCat: arg string empuja la ruta con ese id (no objeto)", async () => {
+  globalThis.kino.config = { get: (k) => (k === "parental" ? false : undefined) }; // control parental apagado (Kino pidió el código)
+  try {
   const r = await screenEvent({ name: "openAdultCat", arg: "4030", state: { adultCats: [{ id: "4030", name: "X" }] } });
   assert.equal(r.route.push, "adultos-cat");
   assert.equal(r.route.params.id, "4030"); // arg objeto daría "[object Object]"
   assert.equal(await screenEvent({ name: "openAdultCat", arg: "", state: {} }), null);
+  } finally { delete globalThis.kino.config; }
 });
 
 test("open sin constantes (vault no disponible) muestra la página de activación con retry", async () => {

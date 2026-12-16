@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.29";
+var PLUGIN_VERSION = "0.6.30";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6821,6 +6821,7 @@ async function runFilter(filter) {
   }
 }
 function adultPage(state) {
+  if (parentalOn()) return adultLockedPage();
   const cats = state.adultCats;
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
@@ -6850,6 +6851,7 @@ function adultPage(state) {
   return page(bar("Adulto +18", "Adult +18", backBtn), body);
 }
 function adultCatPage(state, id, device) {
+  if (parentalOn()) return adultLockedPage();
   const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
   const items = state.adultItems;
   const body = [];
@@ -6859,29 +6861,34 @@ function adultCatPage(state, id, device) {
   else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: device === "tv" ? 6 : 3, flex: 1 });
   return (items && items.length ? gridPage : page)(bar(cat.name, cat.name, backBtn), body);
 }
-var ADULT_FLAG = "oltv:adultOk";
-var adultUnlocked = () => {
+var OLD_ADULT_FLAG = "oltv:adultOk";
+var forgetOldUnlock = () => {
   try {
-    const s = globalThis.kino?.storage;
-    return !!(s && typeof s.get === "function" && s.get(ADULT_FLAG));
-  } catch (_) {
-    return false;
-  }
-};
-var setAdultUnlocked = () => {
-  try {
-    globalThis.kino?.storage?.set?.(ADULT_FLAG, "1");
+    globalThis.kino?.storage?.remove?.(OLD_ADULT_FLAG);
   } catch (_) {
   }
 };
 var parentalOn = () => {
   try {
-    if (adultUnlocked()) return false;
     return globalThis.kino?.config?.get("parental") !== false;
   } catch (_) {
     return true;
   }
 };
+function adultLockedPage() {
+  return page(bar("Adulto +18", "Adult +18", backBtn), [
+    {
+      type: "MaterialBanner",
+      key: "adultLocked",
+      role: "info",
+      title: "Bloqueado por el control parental",
+      titleEn: "Blocked by parental control",
+      text: "Desactiva el control parental para entrar. Kino te pedir\xE1 el c\xF3digo +18 de este aparato.",
+      textEn: "Turn parental control off to enter. Kino will ask for this device's 18+ code."
+    },
+    { type: "settings", key: "adultLockForm", keys: ["parental"], onSaved: "adultLoad" }
+  ]);
+}
 async function screen(args) {
   const st = args.state;
   const tree = await screenTree(st ? { ...args, state: { ...st, home: mapItems(st.home, unpackItem), featured: mapList(st.featured, unpackItem) } } : args);
@@ -7271,17 +7278,8 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return { state: await runFilter({ ...NO_FILTER, columnId: (state.filter || {}).columnId || DEFAULT_SECTION }) };
     case "toAdult":
     case "adultUnlock": {
-      if (name === "toAdult" && parentalOn()) return { dialog: {
-        title: "Contenido para adultos",
-        titleEn: "Adult content",
-        body: "Est\xE1 bloqueado. \xBFDesbloquear el +18 en este dispositivo y entrar?",
-        bodyEn: "It's blocked. Unlock +18 on this device and enter?",
-        buttons: [
-          { label: "Desbloquear y entrar", labelEn: "Unlock and enter", event: "adultUnlock", variant: "primary" },
-          { label: "Cancelar", labelEn: "Cancel", variant: "text" }
-        ]
-      } };
-      if (name === "adultUnlock") setAdultUnlocked();
+      forgetOldUnlock();
+      if (parentalOn()) return { route: { push: "adultos" } };
       if (state.adultCats) return { route: { push: "adultos" } };
       try {
         return { route: { push: "adultos" }, state: { adultCats: await adultCategories(), adultError: null } };
@@ -7289,7 +7287,16 @@ async function onEvent({ name, value, arg, state = {}, route }) {
         return { route: { push: "adultos" }, state: { adultCats: [], adultError: errorText(e) } };
       }
     }
+    case "adultLoad": {
+      if (parentalOn()) return null;
+      try {
+        return { state: { adultCats: await adultCategories(), adultError: null } };
+      } catch (e) {
+        return { state: { adultCats: [], adultError: errorText(e) } };
+      }
+    }
     case "adultSearch": {
+      if (parentalOn()) return null;
       const q = String((typeof value === "string" ? value : arg) ?? (state.inputs || {}).adultq ?? "").trim();
       if (!q) return null;
       try {
@@ -7302,7 +7309,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return { state: { adultSearchItems: null, adultError: null } };
     case "openAdultCat": {
       const id = String(arg ?? value ?? "");
-      if (!id) return null;
+      if (!id || parentalOn()) return null;
       const route2 = { push: "adultos-cat", params: { id } };
       try {
         return { route: route2, state: { adultItems: (await adultTitles(id)).items, adultError: null } };
