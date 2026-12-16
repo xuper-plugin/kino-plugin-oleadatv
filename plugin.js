@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.30";
+var PLUGIN_VERSION = "0.6.31";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6883,8 +6883,8 @@ function adultLockedPage() {
       role: "info",
       title: "Bloqueado por el control parental",
       titleEn: "Blocked by parental control",
-      text: "Desactiva el control parental para entrar. Kino te pedir\xE1 el c\xF3digo +18 de este aparato.",
-      textEn: "Turn parental control off to enter. Kino will ask for this device's 18+ code."
+      text: "Desactiva el control parental: Kino te pedir\xE1 el c\xF3digo +18 de este aparato.",
+      textEn: "Turn parental control off: Kino will ask for this device's 18+ code."
     },
     { type: "settings", key: "adultLockForm", keys: ["parental"], onSaved: "adultLoad" }
   ]);
@@ -7279,7 +7279,16 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     case "toAdult":
     case "adultUnlock": {
       forgetOldUnlock();
-      if (parentalOn()) return { route: { push: "adultos" } };
+      if (parentalOn()) return { dialog: {
+        title: "Contenido para adultos",
+        titleEn: "Adult content",
+        body: "Para entrar, desbloqu\xE9alo con el c\xF3digo +18 de Kino.",
+        bodyEn: "To enter, unlock it with Kino's 18+ code.",
+        buttons: [
+          { label: "Desbloquear", labelEn: "Unlock", event: "adultGate", variant: "primary" },
+          { label: "Cancelar", labelEn: "Cancel", variant: "text" }
+        ]
+      } };
       if (state.adultCats) return { route: { push: "adultos" } };
       try {
         return { route: { push: "adultos" }, state: { adultCats: await adultCategories(), adultError: null } };
@@ -7287,6 +7296,8 @@ async function onEvent({ name, value, arg, state = {}, route }) {
         return { route: { push: "adultos" }, state: { adultCats: [], adultError: errorText(e) } };
       }
     }
+    case "adultGate":
+      return { route: { push: "adultos" } };
     case "adultLoad": {
       if (parentalOn()) return null;
       try {

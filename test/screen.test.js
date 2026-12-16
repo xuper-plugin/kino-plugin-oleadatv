@@ -368,9 +368,11 @@ test("+18: solo el ajuste parental decide (unlockWith adultCode); la marca vieja
   globalThis.kino.storage = { get: (k) => store.get(k) ?? null, set: (k, v) => void store.set(k, v), remove: (k) => { removed.push(k); store.delete(k); } };
   const m = JSON.parse((await import("node:fs")).readFileSync(new URL("../kino-plugin.json", import.meta.url), "utf8"));
   assert.equal(m.settings.find((s) => s.key === "parental").unlockWith, "adultCode");
-  // control activo: entra a la página bloqueada (sin pedir categorías), con el interruptor de Kino
+  // control activo: un aviso; "Desbloquear" lleva a la página bloqueada (sin pedir categorías), con el interruptor de Kino
   const r = await screenEvent({ name: "toAdult", state: {} });
-  assert.deepEqual(r, { route: { push: "adultos" } });
+  assert.ok(r.dialog && !r.route);
+  assert.deepEqual(r.dialog.buttons.map((b) => b.event), ["adultGate", undefined]);
+  assert.deepEqual(await screenEvent({ name: "adultGate", state: {} }), { route: { push: "adultos" } });
   assert.deepEqual(removed, ["oltv:adultOk"]);
   const locked = JSON.stringify(await screen({ route: { name: "adultos" }, state: { account: {}, adultCats: [{ id: "1", name: "X" }] } }));
   assert.match(locked, /"type":"settings","key":"adultLockForm","keys":\["parental"\],"onSaved":"adultLoad"/);

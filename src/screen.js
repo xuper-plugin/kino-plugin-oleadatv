@@ -557,8 +557,8 @@ const parentalOn = () => {
 function adultLockedPage() {
   return page(bar("Adulto +18", "Adult +18", backBtn), [
     { type: "MaterialBanner", key: "adultLocked", role: "info", title: "Bloqueado por el control parental", titleEn: "Blocked by parental control",
-      text: "Desactiva el control parental para entrar. Kino te pedirá el código +18 de este aparato.",
-      textEn: "Turn parental control off to enter. Kino will ask for this device's 18+ code." },
+      text: "Desactiva el control parental: Kino te pedirá el código +18 de este aparato.",
+      textEn: "Turn parental control off: Kino will ask for this device's 18+ code." },
     { type: "settings", key: "adultLockForm", keys: ["parental"], onSaved: "adultLoad" },
   ]);
 }
@@ -938,11 +938,22 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     case "adultUnlock": {
       // "adultUnlock" es el botón del aviso de 0.6.29 y antes (una pantalla vieja aún puede mandarlo): hace lo mismo que entrar.
       forgetOldUnlock();
-      if (parentalOn()) return { route: { push: "adultos" } }; // la página bloqueada trae el interruptor de Kino (pide el código)
+      // Bloqueado: un aviso; "Desbloquear" lleva a la página con el interruptor de Kino, que pide el código +18 nativo del aparato
+      // (Kino no deja que un plugin abra ese pedido por sí mismo: sale al mover el ajuste en su formulario).
+      if (parentalOn()) return { dialog: {
+        title: "Contenido para adultos", titleEn: "Adult content",
+        body: "Para entrar, desbloquéalo con el código +18 de Kino.",
+        bodyEn: "To enter, unlock it with Kino's 18+ code.",
+        buttons: [
+          { label: "Desbloquear", labelEn: "Unlock", event: "adultGate", variant: "primary" },
+          { label: "Cancelar", labelEn: "Cancel", variant: "text" },
+        ] } };
       if (state.adultCats) return { route: { push: "adultos" } };
       try { return { route: { push: "adultos" }, state: { adultCats: await adultCategories(), adultError: null } }; }
       catch (e) { return { route: { push: "adultos" }, state: { adultCats: [], adultError: errorText(e) } }; }
     }
+    case "adultGate": // el botón del aviso: la página bloqueada, con el interruptor de Kino
+      return { route: { push: "adultos" } };
     case "adultLoad": { // el interruptor de la página bloqueada se guardó: con el control apagado, las categorías
       if (parentalOn()) return null;
       try { return { state: { adultCats: await adultCategories(), adultError: null } }; }
