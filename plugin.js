@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.35";
+var PLUGIN_VERSION = "0.6.36";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6901,22 +6901,7 @@ function adultLockedPage() {
     { type: "ElevatedButton", key: "adultUnlockBtn", icon: "lock", labelText: "Desbloquear", labelTextEn: "Unlock", onPressed: UNLOCK }
   ]);
 }
-var tlog = (m) => {
-  try {
-    globalThis.kino.log("t: " + m);
-  } catch (_) {
-  }
-};
 async function screen(args) {
-  const t0 = Date.now();
-  const tree = await screenTimed(args);
-  try {
-    tlog(`screen ${args.route && args.route.name || "main"} ${Date.now() - t0} ms, ${JSON.stringify(tree).length} B, state ${JSON.stringify(args.state || {}).length} B`);
-  } catch (_) {
-  }
-  return tree;
-}
-async function screenTimed(args) {
   noteAdults(args);
   const st = args.state;
   const tree = await screenTree(st ? { ...args, state: { ...st, home: mapItems(st.home, unpackItem), featured: mapList(st.featured, unpackItem) } } : args);
@@ -7174,10 +7159,7 @@ function fitHome(prev, out) {
 }
 async function screenEvent(args) {
   noteAdults(args);
-  const t0 = Date.now();
-  const out = fitHome(args.state || {}, await onEvent(args));
-  tlog(`event ${args.name} ${Date.now() - t0} ms`);
-  return out;
+  return fitHome(args.state || {}, await onEvent(args));
 }
 async function onEvent({ name, value, arg, state = {}, route }) {
   if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
