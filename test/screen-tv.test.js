@@ -5,6 +5,7 @@ import { checkScreenTree, countNodes } from "../sdk/screen.mjs";
 
 globalThis.kino = { log() {}, fetch: async () => { throw new Error("offline"); }, storage: { get: () => null, set() {}, remove() {} } };
 const { screen, screenEvent } = await import("../src/screen.js");
+{ const { noteAdults } = await import("../src/adultGate.js"); noteAdults({ adultsUnlocked: false }); } // un Kino que informa su bloqueo +18: el botón +18 se ofrece
 
 const item = (i, kind = "movie") => ({ id: "C" + i, ref: "v:C" + i + ":1", title: "Peli " + i, kind, poster: "https://img.test/" + i + ".jpg", year: "2022",
   ...(kind === "series" ? { backdrop: "https://img.test/h" + i + ".jpg" } : {}) });

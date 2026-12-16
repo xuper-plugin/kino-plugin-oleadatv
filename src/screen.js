@@ -1,5 +1,6 @@
 // Pantalla del plugin: paywall → activar trial anónimo → Home.
 // Sin credenciales: cada "Ingresar" crea un device con 3 días de trial.
+import { noteAdults, adultsSupported, adultsOpen } from "./adultGate.js";
 import { getSession, activate, resetSession, membershipExpired, daysLeft, connect } from "./auth.js";
 import { mintOnOpen } from "./relay/mint.js";
 import { currentBearer, notMemberActive } from "./relay/api.js";
@@ -89,7 +90,7 @@ function worldChips(hasLive) {
 const genreBtn = (key, label, labelEn, onPressed) => ({ type: "Button", variant: "secondary", key, labelText: label, labelTextEn: labelEn, onPressed });
 function genreChips(rows) {
   const chips = [...rows.filter((r) => !isLiveRow(r)).map((r) => genreBtn("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
-    genreBtn("genre-adult", "+18", "+18", "toAdult"), genreBtn("genre-filter", "Filtrar…", "Filter…", "toFilter")];
+    ...(adultsSupported() ? [genreBtn("genre-adult", "+18", "+18", "toAdult")] : []), genreBtn("genre-filter", "Filtrar…", "Filter…", "toFilter")];
   return [heading("Explorar por género", "Browse by genre"),
     { type: "Row", key: "genres", wrap: true, gap: 8, padding: { start: 16, end: 16 }, children: chips }];
 }
@@ -511,7 +512,7 @@ async function runFilter(filter) {
 // ── Adulto +18 ──
 
 function adultPage(state) {
-  if (parentalOn()) return adultLockedPage();
+  if (!adultsOpen()) return adultLockedPage();
   const cats = state.adultCats;
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
@@ -530,11 +531,13 @@ function adultPage(state) {
     return { type: "Card", key: "acat-" + c.id, flush: true, radius: "large", background: "surfaceVariant",
       onTap: { event: "openAdultCat", arg: c.id }, children: [{ type: "Stack", h: 96, children: kids }] };
   }) });
-  return page(bar("Adulto +18", "Adult +18", backBtn), body);
+  const out = page(bar("Adulto +18", "Adult +18", backBtn), body);
+  if (!cats && !Array.isArray(found)) out.every = { ms: 1000, event: "adultLoad" }; // recién desbloqueado (Kino redibujó): llegan solas
+  return out;
 }
 
 function adultCatPage(state, id, device) {
-  if (parentalOn()) return adultLockedPage();
+  if (!adultsOpen()) return adultLockedPage();
   const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
   const items = state.adultItems;
   const body = [];
@@ -545,21 +548,17 @@ function adultCatPage(state, id, device) {
   return (items && items.length ? gridPage : page)(bar(cat.name, cat.name, backBtn), body);
 }
 
-// +18: solo el ajuste "parental" decide. Lleva unlockWith "adultCode": apagarlo en el formulario de Kino pide el código +18 del
-// aparato (prenderlo, nunca). Kino reinicia el plugin al guardar un ajuste, así que kino.config ya trae el valor nuevo.
-// La marca "oltv:adultOk" (el desbloqueo sin código de 0.6.29 y antes) pesaba más que el ajuste y nunca se borraba: se borra.
+// +18: lo gobierna el bloqueo nativo de Kino (src/adultGate.js). La marca "oltv:adultOk" (el desbloqueo sin código de 0.6.29 y
+// antes) se borra; el ajuste "parental" de 0.6.30/0.6.31 ya no existe.
 const OLD_ADULT_FLAG = "oltv:adultOk";
 const forgetOldUnlock = () => { try { globalThis.kino?.storage?.remove?.(OLD_ADULT_FLAG); } catch (_) {} };
-const parentalOn = () => {
-  try { return globalThis.kino?.config?.get("parental") !== false; } catch (_) { return true; }
-};
-/** La sección +18 con el control activo: el aviso y el interruptor de Kino (que pide el código); al guardarlo, carga las categorías. */
+const UNLOCK = { go: { adultUnlock: true } }; // abre el pedido de código +18 nativo de Kino (solo desde un toque de la persona)
+/** La sección +18 con el contenido bloqueado en Kino: el aviso y "Desbloquear" (el código de Kino); al aceptarlo Kino redibuja. */
 function adultLockedPage() {
   return page(bar("Adulto +18", "Adult +18", backBtn), [
-    { type: "MaterialBanner", key: "adultLocked", role: "info", title: "Bloqueado por el control parental", titleEn: "Blocked by parental control",
-      text: "Desactiva el control parental: Kino te pedirá el código +18 de este aparato.",
-      textEn: "Turn parental control off: Kino will ask for this device's 18+ code." },
-    { type: "settings", key: "adultLockForm", keys: ["parental"], onSaved: "adultLoad" },
+    { type: "MaterialBanner", key: "adultLocked", role: "info", title: "Contenido +18 bloqueado", titleEn: "18+ content locked",
+      text: "Desbloquéalo con el código +18 de Kino para entrar.", textEn: "Unlock it with Kino's 18+ code to enter." },
+    { type: "ElevatedButton", key: "adultUnlockBtn", icon: "lock", labelText: "Desbloquear", labelTextEn: "Unlock", onPressed: UNLOCK },
   ]);
 }
 
@@ -567,6 +566,7 @@ function adultLockedPage() {
 
 // Mientras la bienvenida está a la vista (o ya se entró y falta carga), el tic "bgLoad" carga el home de fondo.
 export async function screen(args) {
+  noteAdults(args);
   const st = args.state;
   const tree = await screenTree(st ? { ...args, state: { ...st, home: mapItems(st.home, unpackItem), featured: mapList(st.featured, unpackItem) } } : args);
   if (args.state && args.state.bgLoad && tree && !tree.every) tree.every = { ms: 1200, event: "bgLoad" };
@@ -819,7 +819,7 @@ export function fitHome(prev, out) {
   return { ...out, state: { ...st, home } };
 }
 
-export async function screenEvent(args) { return fitHome(args.state || {}, await onEvent(args)); }
+export async function screenEvent(args) { noteAdults(args); return fitHome(args.state || {}, await onEvent(args)); }
 
 async function onEvent({ name, value, arg, state = {}, route }) {
   if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
@@ -938,12 +938,12 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     case "adultUnlock": {
       // "adultUnlock" es el botón del aviso de 0.6.29 y antes (una pantalla vieja aún puede mandarlo): hace lo mismo que entrar.
       forgetOldUnlock();
-      // Bloqueado: un aviso; "Desbloquear" lleva a la página con el interruptor de Kino, que pide el código +18 nativo del aparato
-      // (Kino no deja que un plugin abra ese pedido por sí mismo: sale al mover el ajuste en su formulario).
-      if (parentalOn()) return { dialog: {
+      if (!adultsSupported()) return null; // un Kino sin la función no muestra el botón; por si llega igual
+      // Bloqueado en Kino: un aviso; "Desbloquear" abre el pedido de código +18 nativo de Kino (adultGate).
+      if (!adultsOpen()) return { dialog: {
         title: "Contenido para adultos", titleEn: "Adult content",
-        body: "Para entrar, desbloquéalo con el código +18 de Kino.",
-        bodyEn: "To enter, unlock it with Kino's 18+ code.",
+        body: "Está bloqueado. Desbloquéalo con el código +18 de Kino para entrar.",
+        bodyEn: "It's locked. Unlock it with Kino's 18+ code to enter.",
         buttons: [
           { label: "Desbloquear", labelEn: "Unlock", event: "adultGate", variant: "primary" },
           { label: "Cancelar", labelEn: "Cancel", variant: "text" },
@@ -952,15 +952,15 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       try { return { route: { push: "adultos" }, state: { adultCats: await adultCategories(), adultError: null } }; }
       catch (e) { return { route: { push: "adultos" }, state: { adultCats: [], adultError: errorText(e) } }; }
     }
-    case "adultGate": // el botón del aviso: la página bloqueada, con el interruptor de Kino
-      return { route: { push: "adultos" } };
-    case "adultLoad": { // el interruptor de la página bloqueada se guardó: con el control apagado, las categorías
-      if (parentalOn()) return null;
+    case "adultGate": // "Desbloquear" del aviso: el código +18 de Kino; la sección se abre y Kino la redibuja al aceptarlo
+      return adultsOpen() ? { route: { push: "adultos" } } : { route: { push: "adultos" }, ...UNLOCK };
+    case "adultLoad": { // desbloqueado en Kino y sin categorías: se piden
+      if (!adultsOpen() || state.adultCats) return null;
       try { return { state: { adultCats: await adultCategories(), adultError: null } }; }
       catch (e) { return { state: { adultCats: [], adultError: errorText(e) } }; }
     }
     case "adultSearch": {
-      if (parentalOn()) return null;
+      if (!adultsOpen()) return null;
       const q = String((typeof value === "string" ? value : arg) ?? (state.inputs || {}).adultq ?? "").trim();
       if (!q) return null;
       try { return { state: { adultSearchItems: (await adultSearch(q)).items, adultError: null } }; }
@@ -970,7 +970,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return { state: { adultSearchItems: null, adultError: null } };
     case "openAdultCat": {
       const id = String(arg ?? value ?? ""); // arg string (como los tiles de género); Kino no entrega bien un arg objeto
-      if (!id || parentalOn()) return null; // con el control activo, nada del +18 se pide
+      if (!id || !adultsOpen()) return null; // bloqueado en Kino: nada del +18 se pide
       const route = { push: "adultos-cat", params: { id } };
       try { return { route, state: { adultItems: (await adultTitles(id)).items, adultError: null } }; }
       catch (e) { return { route, state: { adultItems: [], adultError: errorText(e) } }; }
