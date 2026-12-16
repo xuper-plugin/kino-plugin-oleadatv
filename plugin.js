@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.31";
+var PLUGIN_VERSION = "0.6.32";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5814,6 +5814,14 @@ function readLiveCache(maxAge = LIVE_MAX_AGE_MS) {
   }
 }
 
+// src/adultGate.js
+var kinoAdults = null;
+function noteAdults(args) {
+  if (args && typeof args.adultsUnlocked === "boolean") kinoAdults = args.adultsUnlocked;
+}
+var adultsSupported = () => kinoAdults !== null;
+var adultsOpen = () => kinoAdults === true;
+
 // src/relay/mint.js
 var FAIL_KEY = "oltv:relay:mintFail";
 var BACKOFF_MIN_MS = 3e4;
@@ -6240,7 +6248,8 @@ function menuBody(c) {
   return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side2, end: sp(8 + c.insets.right) }, children: [
     { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin2("M\xE1s", "More") },
     tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
-    tile("menu-adult", "lock", "+18", "+18", "toAdult")
+    ...adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []
+    // +18: solo si Kino informa su bloqueo
   ] };
 }
 function tvView(ctx, deps) {
@@ -6345,7 +6354,7 @@ var genreBtn = (key, label, labelEn, onPressed) => ({ type: "Button", variant: "
 function genreChips(rows) {
   const chips = [
     ...rows.filter((r) => !isLiveRow(r)).map((r) => genreBtn("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
-    genreBtn("genre-adult", "+18", "+18", "toAdult"),
+    ...adultsSupported() ? [genreBtn("genre-adult", "+18", "+18", "toAdult")] : [],
     genreBtn("genre-filter", "Filtrar\u2026", "Filter\u2026", "toFilter")
   ];
   return [
@@ -6821,7 +6830,7 @@ async function runFilter(filter) {
   }
 }
 function adultPage(state) {
-  if (parentalOn()) return adultLockedPage();
+  if (!adultsOpen()) return adultLockedPage();
   const cats = state.adultCats;
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
@@ -6848,10 +6857,12 @@ function adultPage(state) {
       children: [{ type: "Stack", h: 96, children: kids }]
     };
   }) });
-  return page(bar("Adulto +18", "Adult +18", backBtn), body);
+  const out = page(bar("Adulto +18", "Adult +18", backBtn), body);
+  if (!cats && !Array.isArray(found)) out.every = { ms: 1e3, event: "adultLoad" };
+  return out;
 }
 function adultCatPage(state, id, device) {
-  if (parentalOn()) return adultLockedPage();
+  if (!adultsOpen()) return adultLockedPage();
   const cat = (state.adultCats || []).find((c) => c.id === id) || { name: "Adulto +18" };
   const items = state.adultItems;
   const body = [];
@@ -6868,28 +6879,23 @@ var forgetOldUnlock = () => {
   } catch (_) {
   }
 };
-var parentalOn = () => {
-  try {
-    return globalThis.kino?.config?.get("parental") !== false;
-  } catch (_) {
-    return true;
-  }
-};
+var UNLOCK = { go: { adultUnlock: true } };
 function adultLockedPage() {
   return page(bar("Adulto +18", "Adult +18", backBtn), [
     {
       type: "MaterialBanner",
       key: "adultLocked",
       role: "info",
-      title: "Bloqueado por el control parental",
-      titleEn: "Blocked by parental control",
-      text: "Desactiva el control parental: Kino te pedir\xE1 el c\xF3digo +18 de este aparato.",
-      textEn: "Turn parental control off: Kino will ask for this device's 18+ code."
+      title: "Contenido +18 bloqueado",
+      titleEn: "18+ content locked",
+      text: "Desbloqu\xE9alo con el c\xF3digo +18 de Kino para entrar.",
+      textEn: "Unlock it with Kino's 18+ code to enter."
     },
-    { type: "settings", key: "adultLockForm", keys: ["parental"], onSaved: "adultLoad" }
+    { type: "ElevatedButton", key: "adultUnlockBtn", icon: "lock", labelText: "Desbloquear", labelTextEn: "Unlock", onPressed: UNLOCK }
   ]);
 }
 async function screen(args) {
+  noteAdults(args);
   const st = args.state;
   const tree = await screenTree(st ? { ...args, state: { ...st, home: mapItems(st.home, unpackItem), featured: mapList(st.featured, unpackItem) } } : args);
   if (args.state && args.state.bgLoad && tree && !tree.every) tree.every = { ms: 1200, event: "bgLoad" };
@@ -7138,6 +7144,7 @@ function fitHome(prev, out) {
   return { ...out, state: { ...st, home: home3 } };
 }
 async function screenEvent(args) {
+  noteAdults(args);
   return fitHome(args.state || {}, await onEvent(args));
 }
 async function onEvent({ name, value, arg, state = {}, route }) {
@@ -7279,11 +7286,12 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     case "toAdult":
     case "adultUnlock": {
       forgetOldUnlock();
-      if (parentalOn()) return { dialog: {
+      if (!adultsSupported()) return null;
+      if (!adultsOpen()) return { dialog: {
         title: "Contenido para adultos",
         titleEn: "Adult content",
-        body: "Para entrar, desbloqu\xE9alo con el c\xF3digo +18 de Kino.",
-        bodyEn: "To enter, unlock it with Kino's 18+ code.",
+        body: "Est\xE1 bloqueado. Desbloqu\xE9alo con el c\xF3digo +18 de Kino para entrar.",
+        bodyEn: "It's locked. Unlock it with Kino's 18+ code to enter.",
         buttons: [
           { label: "Desbloquear", labelEn: "Unlock", event: "adultGate", variant: "primary" },
           { label: "Cancelar", labelEn: "Cancel", variant: "text" }
@@ -7297,9 +7305,9 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       }
     }
     case "adultGate":
-      return { route: { push: "adultos" } };
+      return adultsOpen() ? { route: { push: "adultos" } } : { route: { push: "adultos" }, ...UNLOCK };
     case "adultLoad": {
-      if (parentalOn()) return null;
+      if (!adultsOpen() || state.adultCats) return null;
       try {
         return { state: { adultCats: await adultCategories(), adultError: null } };
       } catch (e) {
@@ -7307,7 +7315,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       }
     }
     case "adultSearch": {
-      if (parentalOn()) return null;
+      if (!adultsOpen()) return null;
       const q = String((typeof value === "string" ? value : arg) ?? (state.inputs || {}).adultq ?? "").trim();
       if (!q) return null;
       try {
@@ -7320,7 +7328,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return { state: { adultSearchItems: null, adultError: null } };
     case "openAdultCat": {
       const id = String(arg ?? value ?? "");
-      if (!id || parentalOn()) return null;
+      if (!id || !adultsOpen()) return null;
       const route2 = { push: "adultos-cat", params: { id } };
       try {
         return { route: route2, state: { adultItems: (await adultTitles(id)).items, adultError: null } };
