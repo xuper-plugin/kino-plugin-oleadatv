@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.26";
+var PLUGIN_VERSION = "0.6.27";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6044,7 +6044,10 @@ var heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ..
 var count = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count(x2), 0) : 0;
 var isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 var titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
-var cardItem = (c) => ({ id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || c.backdrop, ...c.year ? { year: c.year } : {} });
+var cardItem = (c) => {
+  const bd = c.backdrop || (typeof c.bd === "string" && c.bd ? c.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + c.bd : c.bd : "");
+  return { id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || bd, ...bd ? { backdrop: bd } : {}, ...c.year ? { year: c.year } : {} };
+};
 var lineOf = (c) => {
   const [es, en] = KIND[c.kind] || KIND.movie;
   return [[es, c.year, c.genre].filter(Boolean).join(" \xB7 "), [en, c.year, c.genre].filter(Boolean).join(" \xB7 ")];

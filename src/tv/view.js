@@ -25,8 +25,11 @@ const count = (n) => (Array.isArray(n) ? n.reduce((a, x) => a + count(x), 0)
 const isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 const titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
 
-/** Un título como ítem de tarjeta: sin `backdrop` (una fila mezcla películas sin él y series con él; Kino dibuja una fila en una sola forma). */
-const cardItem = (c) => ({ id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || c.backdrop, ...(c.year ? { year: c.year } : {}) });
+/** Un título como ítem de tarjeta, con su fondo horizontal (o el `bd` de TMDB): la tarjeta apaisada lo usa en vez de recortar el póster. */
+const cardItem = (c) => {
+  const bd = c.backdrop || (typeof c.bd === "string" && c.bd ? (c.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + c.bd : c.bd) : "");
+  return { id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || bd, ...(bd ? { backdrop: bd } : {}), ...(c.year ? { year: c.year } : {}) };
+};
 const lineOf = (c) => {
   const [es, en] = KIND[c.kind] || KIND.movie;
   return [[es, c.year, c.genre].filter(Boolean).join(" · "), [en, c.year, c.genre].filter(Boolean).join(" · ")];
