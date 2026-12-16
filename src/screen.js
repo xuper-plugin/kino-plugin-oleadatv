@@ -565,7 +565,15 @@ function adultLockedPage() {
 // ── Routing ──
 
 // Mientras la bienvenida está a la vista (o ya se entró y falta carga), el tic "bgLoad" carga el home de fondo.
+// shortcut: medición temporal de la demora de "Ingresar" (0.6.33); se quita cuando se sepa dónde se va el tiempo.
+const tlog = (m) => { try { globalThis.kino.log("t: " + m); } catch (_) { /* sin log */ } };
 export async function screen(args) {
+  const t0 = Date.now();
+  const tree = await screenTimed(args);
+  try { tlog(`screen ${(args.route && args.route.name) || "main"} ${Date.now() - t0} ms, ${JSON.stringify(tree).length} B, state ${JSON.stringify(args.state || {}).length} B`); } catch (_) {}
+  return tree;
+}
+async function screenTimed(args) {
   noteAdults(args);
   const st = args.state;
   const tree = await screenTree(st ? { ...args, state: { ...st, home: mapItems(st.home, unpackItem), featured: mapList(st.featured, unpackItem) } } : args);
@@ -819,7 +827,13 @@ export function fitHome(prev, out) {
   return { ...out, state: { ...st, home } };
 }
 
-export async function screenEvent(args) { noteAdults(args); return fitHome(args.state || {}, await onEvent(args)); }
+export async function screenEvent(args) {
+  noteAdults(args);
+  const t0 = Date.now();
+  const out = fitHome(args.state || {}, await onEvent(args));
+  tlog(`event ${args.name} ${Date.now() - t0} ms`);
+  return out;
+}
 
 async function onEvent({ name, value, arg, state = {}, route }) {
   if (name === "nav" && typeof value === "string") return screenEvent({ name: "nav." + value, arg, state, route });
