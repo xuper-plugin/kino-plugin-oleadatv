@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.6.36",
+  "version": "0.6.37",
   "apiVersion": 35,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -84,7 +84,7 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "b69ab866f356897e0e209ee3ae3129e94f0988ee016fd1430c4a7c8bde0ffbf5ec6d5c71b057861da8986730b80ae46c4533aacc8031cb2ea23faccc6f0f3b05"
+    "value": "dc68642ccd177610cfca7823c2a596ec028e855f9d9f83cc29b729d3161dac7e6036b17bce9d6b4024d483b815dc06cfe6c7b18bd21409b5565cab445aa1be04"
   },
   "bundles": [
     "kinotvapp/kino-plugin-imdb-api"
