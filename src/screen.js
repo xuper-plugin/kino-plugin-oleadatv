@@ -162,6 +162,9 @@ export const countNodes = (n) => (Array.isArray(n) ? n.reduce((a, x) => a + coun
 
 const PIN_KEY = "pin1";
 const askPin = (device) => device !== "tv" && (() => { try { return !globalThis.kino.storage.get(PIN_KEY); } catch (_) { return false; } })();
+// Kino atiende una llamada a la vez y descarta un go.addShortcut que llega más de 5 s después del toque: la tarjeta espera a
+// que el home no tenga tics de fondo pendientes, así "Agregar" nunca queda en fila detrás de uno.
+const homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.bgLoad));
 // plano a propósito (Column, sin Card): Kino limita la profundidad de nodos
 const pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
   { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
@@ -183,7 +186,7 @@ function homePage(state, caps = [], insets = {}, device) {
   // Botón redondo en surface (como el mockup); el IconButton va dentro para conservar etiqueta y foco.
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
 
-  const children = askPin(device) ? [pinInvite()] : [];
+  const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
   if (state.homeError) {
     children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el catálogo", titleEn: "Could not load the catalog", text: state.homeError });
     children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
@@ -999,7 +1002,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     case "pinYes":
     case "pinNo": { // tarjeta "agrega Oleada TV a tu pantalla de inicio": se pregunta una vez; Agregar fija el atajo de Kino
       try { globalThis.kino.storage.set(PIN_KEY, "1"); } catch (_) { /* sin storage: la tarjeta vuelve */ }
-      return name === "pinYes" ? { state: {}, go: { addShortcut: true } } : { state: {} };
+      return name === "pinYes" ? { state: { pinDone: 1 }, go: { addShortcut: true } } : { state: { pinDone: 1 } }; // un estado nuevo redibuja sin la tarjeta
     }
     case "toSettings":
       return { route: { push: "settings" } };

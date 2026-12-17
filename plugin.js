@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.38";
+var PLUGIN_VERSION = "0.6.39";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6502,6 +6502,7 @@ var askPin = (device) => device !== "tv" && (() => {
     return false;
   }
 })();
+var homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.bgLoad));
 var pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
   { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
     { type: "CircleAvatar", key: "home-pin-av", image: LOGO, radius: 20, labelText: "Oleada TV" },
@@ -6527,7 +6528,7 @@ function homePage(state, caps = [], insets = {}, device) {
   const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
   const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t2("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
-  const children = askPin(device) ? [pinInvite()] : [];
+  const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
   if (state.homeError) {
     children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el cat\xE1logo", titleEn: "Could not load the catalog", text: state.homeError });
     children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
@@ -7436,7 +7437,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
         globalThis.kino.storage.set(PIN_KEY, "1");
       } catch (_) {
       }
-      return name === "pinYes" ? { state: {}, go: { addShortcut: true } } : { state: {} };
+      return name === "pinYes" ? { state: { pinDone: 1 }, go: { addShortcut: true } } : { state: { pinDone: 1 } };
     }
     case "toSettings":
       return { route: { push: "settings" } };

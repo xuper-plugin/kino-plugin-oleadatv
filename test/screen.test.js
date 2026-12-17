@@ -629,12 +629,20 @@ test("invitación a la pantalla de inicio: teléfono una vez arriba del todo; la
   }
   assert.ok(!has(await screen({ state: homeState(), device: "tv" }), "home-pin"));
   const yes = await screenEvent({ name: "pinYes", state: homeState() });
-  assert.deepEqual(yes, { state: {}, go: { addShortcut: true } });
+  assert.deepEqual(yes, { state: { pinDone: 1 }, go: { addShortcut: true } });
   assert.equal(_store.get("pin1"), "1");
   assert.ok(!has(await screen({ state: homeState(), device: "phone" }), "home-pin"));
   _store.delete("pin1");
   assert.ok(has(await screen({ state: homeState() }), "home-pin"));
   const no = await screenEvent({ name: "pinNo", state: homeState() });
-  assert.deepEqual(no, { state: {} });
+  assert.deepEqual(no, { state: { pinDone: 1 } });
   assert.ok(!has(await screen({ state: homeState() }), "home-pin"));
+});
+
+test("invitación: no sale mientras el home tiene un tic de fondo pendiente (Kino descartaría el atajo de un toque en fila)", async () => {
+  _store.delete("pin1");
+  for (const busy of [{ livePending: true }, { homeRefreshPending: true }, { enrichPending: true }, { bgLoad: true }]) {
+    assert.ok(!has(await screen({ state: { ...homeState(), ...busy }, route: { name: "main" }, device: "phone" }), "home-pin"), JSON.stringify(busy));
+  }
+  assert.ok(has(await screen({ state: homeState(), route: { name: "main" }, device: "phone" }), "home-pin"));
 });
