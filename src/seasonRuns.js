@@ -44,3 +44,29 @@ export function pickSeasonRun(counts, total, portalSeason) {
   }
   return runs.length === 1 ? runs[0] : null;
 }
+
+/**
+ * A portal that splits ONE TMDB season into several seasons (Tokyo Revengers: portal 24/13/13/12, TMDB one season of 63): portal
+ * season k episode n is TMDB absolute episode offset(k)+n, offset = the counts of portal seasons 1..k-1. `portalSeasons` is
+ * `[{ number, count }]`; `tmdbCounts` is `[{ season, count }]` (seasons >= 1). → `{ offset, tmdbSeasons: [season numbers that overlap
+ * the own episodes] }`, or `null` when any guard fails (never attach a wrong still).
+ */
+export function absoluteRange(portalSeasons, ownNumber, tmdbCounts) {
+  if (!Array.isArray(portalSeasons) || portalSeasons.length < 2 || !Array.isArray(tmdbCounts) || tmdbCounts.length === 0) return null;
+  const sorted = [...portalSeasons].sort((a, b) => a.number - b.number);
+  if (!sorted.every((s, i) => s.number === i + 1 && Number.isInteger(s.count) && s.count > 0)) return null; // contiguous 1..N, counts known
+  const own = sorted.find((s) => s.number === ownNumber);
+  if (!own) return null;
+  const portalTotal = sorted.reduce((n, s) => n + s.count, 0);
+  const tmdbTotal = tmdbCounts.reduce((n, s) => n + s.count, 0);
+  const offset = sorted.filter((s) => s.number < ownNumber).reduce((n, s) => n + s.count, 0);
+  // +1 tolerates a double-length finale
+  if (portalTotal > tmdbTotal + 1 || offset + own.count > tmdbTotal + 1) return null;
+  const tmdbSeasons = [];
+  let start = 0;
+  for (const t of tmdbCounts) {
+    if (start < offset + own.count && start + t.count > offset) tmdbSeasons.push(t.season);
+    start += t.count;
+  }
+  return tmdbSeasons.length ? { offset, tmdbSeasons } : null;
+}

@@ -224,3 +224,15 @@ test("audio: la versión que arranca en español va primero (MP4 con español, o
   assert.equal(best[0].mediaCode, "SPA");
   assert.equal(audioLabel({ audio: ["por", "spa", "eng", "xyz"] }), "Portugués, Español, Inglés, XYZ");
 });
+
+test("enrichEpisodes: episodes without a still get the season's landscape art, never the icon", async () => {
+  const { enrichEpisodes } = await import("../src/vod.js");
+  const answer = { episodes: [{ number: 1, title: "Capítulo 1" }, { number: 2, title: "Capítulo 2", still: "https://x/own.jpg" }] };
+  const asset = { posterList: [{ fileType: "icon", fileUrl: "http://x/icon.jpg" }, { fileType: "stage", fileUrl: "http://x/stage.jpg" }] };
+  await enrichEpisodes(answer, asset, "S1", undefined);
+  assert.equal(answer.episodes[0].still, "https://x/stage.jpg");
+  assert.equal(answer.episodes[1].still, "https://x/own.jpg");
+  const only = { episodes: [{ number: 1, title: "x" }] };
+  await enrichEpisodes(only, { posterList: [{ fileType: "icon", fileUrl: "http://x/icon.jpg" }] }, "S1", undefined);
+  assert.equal(only.episodes[0].still, undefined);
+});

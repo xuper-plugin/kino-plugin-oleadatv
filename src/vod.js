@@ -5,7 +5,7 @@ import { withAuth, inRelay } from "./auth.js";
 import { relayEpisodes, relayResolveRef } from "./relay/catalog.js";
 import { decodeRef, episodeRef, itemRef } from "./refs.js";
 import { displaySeriesTitle, isGenericEpisodeName } from "./titleClean.js";
-import { detailInfo, posterFrom } from "./catalog.js";
+import { detailInfo, posterFrom, backdropFrom } from "./catalog.js";
 import { enrich, rawDetail, isGenericTitle } from "./episodeEnrich.js";
 import { makeTmdb } from "./tmdb.js";
 
@@ -290,10 +290,10 @@ const ENRICH_DEADLINE_MS = 15000; // TMDB termina a los 15 s, antes de los 20 s 
  * Imagen, nombre real, sinopsis, fecha y duración de cada capítulo desde TMDB (`kino.tmdb`, la llave de Kino), y los ids
  * de la serie. Portado de enrichEpisodes de Xuper. Best-effort: si falla, la lista queda como la dio el portal.
  */
-export async function enrichEpisodes(answer, asset, seriesId, deadline) {
+export async function enrichEpisodes(answer, asset, seriesId, deadline, detailOf) {
   try {
     const raw = rawDetail(asset, String(seriesId));
-    const { extra, series } = await enrich(raw, makeTmdb(), deadline);
+    const { extra, series } = await enrich(raw, makeTmdb(), deadline, detailOf);
     for (const ep of answer.episodes) {
       const t = extra.get(ep.number);
       if (!t) continue;
@@ -309,6 +309,9 @@ export async function enrichEpisodes(answer, asset, seriesId, deadline) {
       if (series.poster) answer.series.poster = series.poster;
       if (series.backdrop) answer.series.backdrop = series.backdrop;
     }
+    // Still-less episodes get the season's own landscape art (never the vertical icon).
+    const art = backdropFrom(asset && asset.posterList);
+    if (art) for (const ep of answer.episodes) if (!ep.still) ep.still = art;
   } catch (_) {
     // el enriquecimiento nunca tumba la lista de capítulos
   }
@@ -332,7 +335,11 @@ export async function episodes(ref, { fetchImpl } = {}) {
         );
         const out = mapEpisodes(ans.data, seriesId);
         if (out.episodes.length) {
-          await enrichEpisodes(out, ans.data && ans.data.assetData, seriesId, deadline);
+          const detailOf = async (id) => {
+            const r = await call(sess, "v4/getItemData", { contentId: id, language: "en", sortType: "", type }, { fetchImpl });
+            return r.data && r.data.assetData;
+          };
+          await enrichEpisodes(out, ans.data && ans.data.assetData, seriesId, deadline, detailOf);
           return out;
         }
       }

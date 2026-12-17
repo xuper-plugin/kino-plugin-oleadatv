@@ -97,3 +97,73 @@ test("isGenericTitle: numbers and file names are generic; real names are not", (
   for (const s of ["Capítulo 3", "Episode 7", "3", "", "One Piece T1_8"]) assert.equal(isGenericTitle(s), true, s);
   for (const s of ["El comienzo", "La batalla final"]) assert.equal(isGenericTitle(s), false, s);
 });
+
+// ── absolute TMDB mapping (portal splits one TMDB season) + season-art fallback ──
+const { absoluteRange } = await import("../src/seasonRuns.js");
+const TR = (s) => `https://image.tmdb.org/t/p/w300/s${s}.jpg`;
+const seasonBody = (from, n) => ({ episodes: Array.from({ length: n }, (_, i) => ({ episode_number: i + 1, name: `Batalla ${from + i}`, overview: "o", still_path: `/s${from + i}.jpg` })) });
+const portalSeasons = [{ id: "T1", number: 1, n: 24 }, { id: "T2", number: 2, n: 13 }, { id: "T3", number: 3, n: 13 }, { id: "T4", number: 4, n: 12 }];
+const asset = (id, listed) => {
+  const s = portalSeasons.find((x) => x.id === id);
+  return { volumnCount: String(s.n), sameSeasonSeriesList: portalSeasons.map((x) => ({ contentId: x.id, seasonNumber: x.number })),
+    keyWords: "tt1234567", simpleProgramList: Array.from({ length: listed ?? s.n }, (_, i) => ({ contentId: `${id}E${i + 1}`, seriesNumber: String(i + 1), name: String(i + 1) })) };
+};
+const detailOf = async (id) => asset(id);
+const tokyo = (tv = { seasons: [{ season_number: 0, episode_count: 5 }, { season_number: 1, episode_count: 63 }] }) =>
+  fakeTmdb({ find: { tv_results: [{ id: 42, name: "S" }] }, tv, season: { "1": seasonBody(1, 63) } });
+
+test("absoluteRange: offsets, overlap-only seasons and every guard", () => {
+  const p = (...c) => c.map((count, i) => ({ number: i + 1, count }));
+  assert.deepEqual(absoluteRange(p(24, 13, 13, 12), 4, [{ season: 1, count: 63 }]), { offset: 50, tmdbSeasons: [1] });
+  assert.deepEqual(absoluteRange(p(24, 13, 13, 13), 3, [{ season: 1, count: 24 }, { season: 2, count: 13 }, { season: 3, count: 13 }, { season: 4, count: 13 }]), { offset: 37, tmdbSeasons: [3] });
+  assert.equal(absoluteRange([{ number: 1, count: 24 }, { number: 2, count: 13 }, { number: 4, count: 12 }], 4, [{ season: 1, count: 63 }]), null); // gap
+  assert.equal(absoluteRange(p(24, 13, 13, 12), 4, [{ season: 1, count: 40 }]), null);   // portal bigger than TMDB
+  assert.equal(absoluteRange(p(24, 0, 13, 12), 4, [{ season: 1, count: 63 }]), null);    // unknown count
+  assert.equal(absoluteRange(p(63), 1, [{ season: 1, count: 63 }]), null);               // single season
+});
+
+test("enrich: absolute mapping (Tokyo Revengers T4 declared 12, 11 published)", async () => {
+  tokyo();
+  const raw = rawDetail(asset("T4", 11), "T4");
+  const { extra, series } = await enrich(raw, makeTmdb(), undefined, detailOf);
+  assert.equal(series.tmdbId, 42);
+  assert.equal(extra.get(1).still, TR(51));
+  assert.equal(extra.get(11).still, TR(61));
+  assert.equal(extra.get(1).title, "Batalla 51");
+});
+
+test("enrich: T1 (24 of 63) maps 1..24 and T2 episode 1 is absolute 25", async () => {
+  tokyo();
+  const t1 = await enrich(rawDetail(asset("T1"), "T1"), makeTmdb(), undefined, detailOf);
+  assert.equal(t1.extra.get(1).still, TR(1));
+  assert.equal(t1.extra.get(24).still, TR(24));
+  assert.equal(t1.extra.has(25), false);
+  const t2 = await enrich(rawDetail(asset("T2"), "T2"), makeTmdb(), undefined, detailOf);
+  assert.equal(t2.extra.get(1).still, TR(25));
+});
+
+test("enrich: absolute mapping guards attach nothing", async () => {
+  tokyo();
+  const gap = rawDetail({ ...asset("T4"), sameSeasonSeriesList: [1, 2, 4].map((n) => ({ contentId: `T${n}`, seasonNumber: n })) }, "T4");
+  assert.equal((await enrich(gap, makeTmdb(), undefined, detailOf)).extra.size, 0);
+  tokyo({ seasons: [{ season_number: 1, episode_count: 40 }] });
+  assert.equal((await enrich(rawDetail(asset("T4"), "T4"), makeTmdb(), undefined, detailOf)).extra.size, 0);
+  tokyo();
+  const failing = async (id) => { if (id === "T2") throw new Error("down"); return asset(id); };
+  assert.equal((await enrich(rawDetail(asset("T4"), "T4"), makeTmdb(), undefined, failing)).extra.size, 0);
+  assert.equal((await enrich(rawDetail(asset("T4"), "T4"), makeTmdb())).extra.size, 0); // no detail fetcher
+});
+
+test("enrich: the direct season match still wins and asks only its own season", async () => {
+  const asked = [];
+  globalThis.kino.tmdb = async (path) => {
+    if (path.startsWith("/find/")) return { tv_results: [{ id: 42, name: "S" }] };
+    if (/^\/tv\/\d+$/.test(path)) return { seasons: [1, 2, 3, 4].map((s) => ({ season_number: s, episode_count: s === 1 ? 24 : 13 })) };
+    const m = /season\/(\d+)$/.exec(path); asked.push(m[1]);
+    return seasonBody(1, 13);
+  };
+  const raw = rawDetail({ ...asset("T3"), volumnCount: "13" }, "T3");
+  const { extra } = await enrich(raw, makeTmdb(), undefined, async () => { throw new Error("must not be called"); });
+  assert.equal(extra.get(1).still, TR(1));
+  assert.deepEqual([...new Set(asked)], ["3"]);
+});

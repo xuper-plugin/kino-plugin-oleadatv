@@ -4723,6 +4723,24 @@ function pickSeasonRun(counts, total, portalSeason) {
   }
   return runs.length === 1 ? runs[0] : null;
 }
+function absoluteRange(portalSeasons, ownNumber, tmdbCounts) {
+  if (!Array.isArray(portalSeasons) || portalSeasons.length < 2 || !Array.isArray(tmdbCounts) || tmdbCounts.length === 0) return null;
+  const sorted = [...portalSeasons].sort((a, b) => a.number - b.number);
+  if (!sorted.every((s, i2) => s.number === i2 + 1 && Number.isInteger(s.count) && s.count > 0)) return null;
+  const own = sorted.find((s) => s.number === ownNumber);
+  if (!own) return null;
+  const portalTotal = sorted.reduce((n, s) => n + s.count, 0);
+  const tmdbTotal = tmdbCounts.reduce((n, s) => n + s.count, 0);
+  const offset = sorted.filter((s) => s.number < ownNumber).reduce((n, s) => n + s.count, 0);
+  if (portalTotal > tmdbTotal + 1 || offset + own.count > tmdbTotal + 1) return null;
+  const tmdbSeasons = [];
+  let start = 0;
+  for (const t3 of tmdbCounts) {
+    if (start < offset + own.count && start + t3.count > offset) tmdbSeasons.push(t3.season);
+    start += t3.count;
+  }
+  return tmdbSeasons.length ? { offset, tmdbSeasons } : null;
+}
 
 // src/episodeEnrich.js
 var IMDB = /^tt\d{7,}$/;
@@ -4772,7 +4790,7 @@ function rawDetail(detail, seriesId) {
   }));
   const s = parseSeasonList(d.sameSeasonSeriesList, seriesId);
   const title = [d.name, d.viewPoint, d.alias].find((v) => typeof v === "string" && v.trim() !== "") ?? "";
-  return { items, imdb: str(d.keyWords), season: s.own, declared: toIntOrNull(d.volumnCount), seasons: s.all, title };
+  return { id: seriesId, items, imdb: str(d.keyWords), season: s.own, declared: toIntOrNull(d.volumnCount), seasons: s.all, title };
 }
 async function acrossTmdbSeasons(tmdb, tvId, portalSeason, expected, deadline) {
   if (typeof tmdb.seriesSeasons !== "function") return null;
@@ -4791,7 +4809,39 @@ async function acrossTmdbSeasons(tmdb, tvId, portalSeason, expected, deadline) {
     return null;
   }
 }
-async function enrich(raw, tmdb, deadline) {
+function portalCount(d) {
+  const declared = toIntOrNull(d && d.volumnCount);
+  if (declared !== null && declared > 0) return declared;
+  const list = d && (Array.isArray(d.simpleProgramList) ? d.simpleProgramList : d.programList);
+  return Array.isArray(list) ? list.length : 0;
+}
+async function absoluteTmdbEpisodes(tmdb, tvId, raw, detailOf2, deadline) {
+  if (typeof tmdb.seriesSeasons !== "function" || typeof detailOf2 !== "function" || raw.seasons.length < 2) return null;
+  try {
+    const counts = await tmdb.seriesSeasons(tvId, deadline);
+    if (!counts) return null;
+    const ownCount = raw.declared !== null && raw.declared > 0 ? raw.declared : raw.items.length;
+    const fetched = await Promise.all(raw.seasons.map(async (s) => ({ number: s.number, count: s.number === raw.season ? ownCount : portalCount(await detailOf2(s.id)) })));
+    const range = absoluteRange(fetched, raw.season, counts);
+    if (range === null) return null;
+    let start = counts.filter((c) => c.season < range.tmdbSeasons[0]).reduce((n, c) => n + c.count, 0);
+    const out = [];
+    for (const season of range.tmdbSeasons) {
+      const eps = await tmdb.seasonEpisodes(tvId, season, void 0, deadline);
+      const count2 = counts.find((c) => c.season === season).count;
+      if (!eps || eps.length !== count2) return null;
+      eps.forEach((e, i2) => {
+        const n = start + i2 + 1 - range.offset;
+        if (n >= 1 && n <= ownCount) out.push({ ...e, episode: n });
+      });
+      start += count2;
+    }
+    return out.length ? out : null;
+  } catch (_) {
+    return null;
+  }
+}
+async function enrich(raw, tmdb, deadline, detailOf2) {
   const none = { extra: /* @__PURE__ */ new Map(), series: null };
   if (!tmdb || !raw || raw.season === null || raw.season === void 0) return none;
   const viaImdb = IMDB.test(raw.imdb || "");
@@ -4811,11 +4861,11 @@ async function enrich(raw, tmdb, deadline) {
     const series = viaImdb ? await tmdb.seriesByImdb(raw.imdb, deadline) : byTitle;
     if (!series) return none;
     let fromTmdb = await tmdb.seasonEpisodes(series.tmdbId, raw.season, void 0, deadline);
-    if (!fromTmdb) return { extra: /* @__PURE__ */ new Map(), series };
     let acrossSeasons = false;
     const expected = raw.declared !== null && raw.declared > 0 ? raw.declared : raw.items.length;
-    if (expected !== fromTmdb.length) {
-      const merged = fromTmdb.length < expected ? await acrossTmdbSeasons(tmdb, series.tmdbId, raw.season, expected, deadline) : null;
+    if (!fromTmdb || expected !== fromTmdb.length) {
+      let merged = fromTmdb && fromTmdb.length < expected ? await acrossTmdbSeasons(tmdb, series.tmdbId, raw.season, expected, deadline) : null;
+      if (merged === null) merged = await absoluteTmdbEpisodes(tmdb, series.tmdbId, raw, detailOf2, deadline);
       if (merged === null) return { extra: /* @__PURE__ */ new Map(), series };
       fromTmdb = merged;
       acrossSeasons = true;
@@ -5257,10 +5307,10 @@ function mapEpisodes(data, seriesId) {
   return out;
 }
 var ENRICH_DEADLINE_MS = 15e3;
-async function enrichEpisodes(answer, asset, seriesId, deadline) {
+async function enrichEpisodes(answer, asset, seriesId, deadline, detailOf2) {
   try {
     const raw = rawDetail(asset, String(seriesId));
-    const { extra, series } = await enrich(raw, makeTmdb(), deadline);
+    const { extra, series } = await enrich(raw, makeTmdb(), deadline, detailOf2);
     for (const ep of answer.episodes) {
       const t3 = extra.get(ep.number);
       if (!t3) continue;
@@ -5275,6 +5325,10 @@ async function enrichEpisodes(answer, asset, seriesId, deadline) {
       answer.series.ids = { ...answer.series.ids || {}, tmdb: series.tmdbId };
       if (series.poster) answer.series.poster = series.poster;
       if (series.backdrop) answer.series.backdrop = series.backdrop;
+    }
+    const art = backdropFrom(asset && asset.posterList);
+    if (art) {
+      for (const ep of answer.episodes) if (!ep.still) ep.still = art;
     }
   } catch (_) {
   }
@@ -5297,7 +5351,11 @@ async function episodes(ref, { fetchImpl } = {}) {
         );
         const out = mapEpisodes(ans.data, seriesId);
         if (out.episodes.length) {
-          await enrichEpisodes(out, ans.data && ans.data.assetData, seriesId, deadline);
+          const detailOf2 = async (id) => {
+            const r = await call(sess, "v4/getItemData", { contentId: id, language: "en", sortType: "", type }, { fetchImpl });
+            return r.data && r.data.assetData;
+          };
+          await enrichEpisodes(out, ans.data && ans.data.assetData, seriesId, deadline, detailOf2);
           return out;
         }
       }
@@ -5425,7 +5483,10 @@ async function relayEpisodes(ref) {
     const detail = data && data.detail;
     const out = mapEpisodes({ assetData: detail }, seriesId);
     if (out.episodes.length) {
-      await enrichEpisodes(out, detail, seriesId, Date.now() + 15e3);
+      await enrichEpisodes(out, detail, seriesId, Date.now() + 15e3, async (id) => {
+        const r = await itemData(id, type);
+        return r && r.detail;
+      });
       return out;
     }
   }
