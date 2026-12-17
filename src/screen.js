@@ -160,7 +160,19 @@ const NODE_BUDGET = 560;
 export const countNodes = (n) => (Array.isArray(n) ? n.reduce((a, x) => a + countNodes(x), 0)
   : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x) => a + countNodes(x), 0) : 0);
 
-function homePage(state, caps = [], insets = {}) {
+const PIN_KEY = "pin1";
+const askPin = (device) => device !== "tv" && (() => { try { return !globalThis.kino.storage.get(PIN_KEY); } catch (_) { return false; } })();
+// plano a propósito (Column, sin Card): Kino limita la profundidad de nodos
+const pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
+  { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
+    { type: "CircleAvatar", key: "home-pin-av", image: LOGO, radius: 20, labelText: "Oleada TV" },
+    t("Agrega Oleada TV a tu pantalla de inicio", "Add Oleada TV to your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1 })] },
+  t("Ábrelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.", { key: "home-pin-s", style: "caption", color: "muted" }),
+  { type: "Row", key: "home-pin-b", fill: true, justify: "end", gap: 8, children: [
+    { type: "TextButton", key: "home-pin-no", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } },
+    { type: "Button", variant: "primary", key: "home-pin-yes", icon: "add", labelText: "Agregar", labelTextEn: "Add", onPressed: { event: "pinYes" } }] }] });
+
+function homePage(state, caps = [], insets = {}, device) {
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured = Array.isArray(state.featured) ? state.featured : [];
   const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
@@ -171,7 +183,7 @@ function homePage(state, caps = [], insets = {}) {
   // Botón redondo en surface (como el mockup); el IconButton va dentro para conservar etiqueta y foco.
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
 
-  const children = [];
+  const children = askPin(device) ? [pinInvite()] : [];
   if (state.homeError) {
     children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el catálogo", titleEn: "Could not load the catalog", text: state.homeError });
     children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
@@ -614,7 +626,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   const capList = Array.isArray(caps) ? caps : [];
-  const phone = () => homePage(state, capList, insets || {});
+  const phone = () => homePage(state, capList, insets || {}, device);
   // En la TV (solo ahí): el menú de texto + inicio con foco / secciones (src/tv); el teléfono dibuja lo de siempre.
   const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone }) : phone();
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
@@ -983,6 +995,11 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       const route = { push: "adultos-cat", params: { id } };
       try { return { route, state: { adultItems: (await adultTitles(id)).items, adultError: null } }; }
       catch (e) { return { route, state: { adultItems: [], adultError: errorText(e) } }; }
+    }
+    case "pinYes":
+    case "pinNo": { // tarjeta "agrega Oleada TV a tu pantalla de inicio": se pregunta una vez; Agregar fija el atajo de Kino
+      try { globalThis.kino.storage.set(PIN_KEY, "1"); } catch (_) { /* sin storage: la tarjeta vuelve */ }
+      return name === "pinYes" ? { state: {}, go: { addShortcut: true } } : { state: {} };
     }
     case "toSettings":
       return { route: { push: "settings" } };

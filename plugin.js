@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.37";
+var PLUGIN_VERSION = "0.6.38";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6494,7 +6494,26 @@ function wideRow(r) {
 }
 var NODE_BUDGET2 = 560;
 var countNodes = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + countNodes(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + countNodes(x2), 0) : 0;
-function homePage(state, caps = [], insets = {}) {
+var PIN_KEY = "pin1";
+var askPin = (device) => device !== "tv" && (() => {
+  try {
+    return !globalThis.kino.storage.get(PIN_KEY);
+  } catch (_) {
+    return false;
+  }
+})();
+var pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
+  { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
+    { type: "CircleAvatar", key: "home-pin-av", image: LOGO, radius: 20, labelText: "Oleada TV" },
+    t2("Agrega Oleada TV a tu pantalla de inicio", "Add Oleada TV to your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1 })
+  ] },
+  t2("\xC1brelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.", { key: "home-pin-s", style: "caption", color: "muted" }),
+  { type: "Row", key: "home-pin-b", fill: true, justify: "end", gap: 8, children: [
+    { type: "TextButton", key: "home-pin-no", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } },
+    { type: "Button", variant: "primary", key: "home-pin-yes", icon: "add", labelText: "Agregar", labelTextEn: "Add", onPressed: { event: "pinYes" } }
+  ] }
+] });
+function homePage(state, caps = [], insets = {}, device) {
   const rows = Array.isArray(state.home) ? state.home : null;
   const featured2 = Array.isArray(state.featured) ? state.featured : [];
   const search3 = {
@@ -6508,7 +6527,7 @@ function homePage(state, caps = [], insets = {}) {
   const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
   const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t2("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
-  const children = [];
+  const children = askPin(device) ? [pinInvite()] : [];
   if (state.homeError) {
     children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el cat\xE1logo", titleEn: "Could not load the catalog", text: state.homeError });
     children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
@@ -7011,7 +7030,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   }
   if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   const capList = Array.isArray(caps) ? caps : [];
-  const phone = () => homePage(state, capList, insets || {});
+  const phone = () => homePage(state, capList, insets || {}, device);
   const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone }) : phone();
   if (tree.every) {
   } else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
@@ -7410,6 +7429,14 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       } catch (e) {
         return { route: route2, state: { adultItems: [], adultError: errorText(e) } };
       }
+    }
+    case "pinYes":
+    case "pinNo": {
+      try {
+        globalThis.kino.storage.set(PIN_KEY, "1");
+      } catch (_) {
+      }
+      return name === "pinYes" ? { state: {}, go: { addShortcut: true } } : { state: {} };
     }
     case "toSettings":
       return { route: { push: "settings" } };

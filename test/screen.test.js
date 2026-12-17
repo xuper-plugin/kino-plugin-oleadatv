@@ -40,7 +40,7 @@ const { screen, screenEvent } = await import("../src/plugin.js");
 
 const { setShuffleRng, orderRows } = await import("../src/screen.js");
 const { resetArtCache, cachedArt } = await import("../src/artCache.js");
-beforeEach(() => { _store.clear(); _store.set("welcomed", "{}"); resetArtCache(); setShuffleRng(() => 0.9999999); resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
+beforeEach(() => { _store.clear(); _store.set("welcomed", "{}"); _store.set("pin1", "1"); resetArtCache(); setShuffleRng(() => 0.9999999); resetSession(); rowsAns = ROWS; featAns = []; failTrial = false; });
 
 test("accountMeta: exp del JWT y fin de la membresía activa", () => {
   const data = { jwtToken: JWT, remainingDays: 5, authInfoList: [{ status: "1", invalidTime: "2030-12-13 18:11:20" }, { status: "0", invalidTime: "2027-01-01 00:00:00" }] };
@@ -617,4 +617,24 @@ test("bienvenida: Ingresar pulsado mientras open carga (pwEnter antes de que ope
   const open = await pending;
   assert.equal(open.state.welcomed, true);
   assert.equal(open.focus, undefined);
+});
+
+test("invitación a la pantalla de inicio: teléfono una vez arriba del todo; la TV nunca; Agregar fija el atajo, Ahora no solo guarda", async () => {
+  _store.delete("pin1");
+  for (const caps of [[], ["immersive"]]) {
+    const tree = await screen({ state: homeState(), route: { name: "main" }, caps, device: "phone" });
+    const kids = JSON.parse(JSON.stringify(tree)).body.children;
+    assert.equal(kids[caps.length ? 1 : 0].key, "home-pin"); // bajo la cabecera, antes de todo lo demás
+    assert.equal(JSON.stringify(tree).split('"home-pin"').length - 1, 1);
+  }
+  assert.ok(!has(await screen({ state: homeState(), device: "tv" }), "home-pin"));
+  const yes = await screenEvent({ name: "pinYes", state: homeState() });
+  assert.deepEqual(yes, { state: {}, go: { addShortcut: true } });
+  assert.equal(_store.get("pin1"), "1");
+  assert.ok(!has(await screen({ state: homeState(), device: "phone" }), "home-pin"));
+  _store.delete("pin1");
+  assert.ok(has(await screen({ state: homeState() }), "home-pin"));
+  const no = await screenEvent({ name: "pinNo", state: homeState() });
+  assert.deepEqual(no, { state: {} });
+  assert.ok(!has(await screen({ state: homeState() }), "home-pin"));
 });

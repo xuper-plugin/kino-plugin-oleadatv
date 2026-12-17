@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.6.37",
+  "version": "0.6.38",
   "apiVersion": 35,
   "entry": "plugin.js",
   "icon": "icon.png",
