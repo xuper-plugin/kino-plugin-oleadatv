@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.6.42";
+var PLUGIN_VERSION = "0.6.43";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6105,16 +6105,16 @@ function paywallView(ctx) {
   ];
   return {
     type: "Scaffold",
-    // TV: no close X (BACK closes). Kino < 1.1.2 drops the D-pad focus when «Ingresar» turns busy and it lands on the first
-    // stop; with the X there a second OK closed the plugin. Without it the focus comes back to «Ingresar».
-    appBar: {
+    // TV: no app bar of the plugin's (Kino's own bar, with its close, is shown instead). Kino < 1.1.2 drops the D-pad focus
+    // when «Ingresar» turns busy and it lands on the screen's first stop: with the plugin's X there a second OK closed it.
+    ...tv ? {} : { appBar: {
       type: "AppBar",
       title: "Oleada TV",
       titleEn: "Oleada TV",
       mergeWithKinoBar: true,
       dense: true,
-      ...tv ? {} : { leading: { type: "IconButton", icon: "close", labelText: "Cerrar", labelTextEn: "Close", onPressed: { close: true } } }
-    },
+      leading: { type: "IconButton", icon: "close", labelText: "Cerrar", labelTextEn: "Close", onPressed: { close: true } }
+    } },
     body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children: tv ? tvKids : children }] }
   };
 }
