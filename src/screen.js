@@ -23,6 +23,7 @@ import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
 import { MOMENTS, momentAt, readMoment, momentsStale, refreshMoments } from "./momentos.js";
 import { momentPage, menuButton, pinRow, brand as momentBrand } from "./ui/momentos.js";
+import { momentTvView } from "./ui/momentosTv.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
 
@@ -189,10 +190,8 @@ function homePage(state, caps = [], insets = {}, device) {
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
 
   // Con momentos.json (solo teléfono): el Inicio según la hora; sin él, todo lo de abajo sigue igual.
-  const date = new Date(), current = momentAt(date.getHours()); // hora local del teléfono
-  const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
-  const data = device !== "tv" && !state.homeError && rows && rows.length ? readMoment(chosen) : null;
-  if (data) return momentsHome(state, { chosen, current, data, date }, { immersive, insets, device, search });
+  const when = device !== "tv" ? momentWhen(state) : null; // la TV sin filas cae aquí: pinta la de siempre
+  if (when) return momentsHome(state, when, { immersive, insets, device, search });
 
   const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
   if (state.homeError) {
@@ -229,6 +228,15 @@ function homePage(state, caps = [], insets = {}, device) {
     return { type: "Scaffold", immersive: true, body };
   }
   return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search] }, body };
+}
+
+/** El momento a pintar y sus datos, o null: sin momentos.json (o sin el catálogo de hoy) se pinta el Inicio de siempre. */
+function momentWhen(state) {
+  if (state.homeError || !Array.isArray(state.home) || !state.home.length) return null;
+  const date = new Date(), current = momentAt(date.getHours()); // hora local del aparato
+  const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
+  const data = readMoment(chosen);
+  return data ? { chosen, current, data, date } : null;
 }
 
 function momentsHome(state, when, { immersive, insets, device, search }) {
@@ -656,13 +664,18 @@ async function screenTree({ state, route, caps, insets, device }) {
   const capList = Array.isArray(caps) ? caps : [];
   const phone = () => homePage(state, capList, insets || {}, device);
   // En la TV (solo ahí): el menú de texto + inicio con foco / secciones (src/tv); el teléfono dibuja lo de siempre.
-  const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone }) : phone();
+  const tvWhen = device === "tv" ? momentWhen(state) : null;
+  const momentsTv = tvWhen && (() => {
+    const live = state.home.find(isLiveRow);
+    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard) });
+  });
+  const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone, momentsTv }) : phone();
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
   else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
-  else if (device !== "tv" && state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
-  else if (device === "tv" && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" }; // logos del título de fondo
+  else if (state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
+  else if (device === "tv" && !momentsTv && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" }; // logos del título de fondo
   return tree;
 }
 

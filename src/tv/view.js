@@ -164,11 +164,13 @@ const scroll = (children, side) => ({ type: "SingleChildScrollView", key: "tvSec
 // Mundos paginados: Column sin scroll para que el titleGrid (flex:1) sea una LazyVerticalGrid y pida más con el D-pad.
 const gridCol = (children, side) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side, end: side }, children });
 
-function menuBody(c) {
+function menuBody(c, moments) {
   const side = sp(8 + c.insets.left);
   const tile = (key, icon, es, en, onTap) => ({ type: "ListTile", key, leading: { type: "Icon", key: key + "-icon", name: icon }, ...twin(es, en, "title"), onTap });
   return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side, end: sp(8 + c.insets.right) }, children: [
     { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin("Más", "More") },
+    // la barra del Inicio "según la hora" no lleva Kids ni Explorar: quedan aquí
+    ...(moments ? [tile("menu-kids", "movie", "Kids", "Kids", "nav.kids"), tile("menu-explore", "search", "Explorar", "Explore", "nav.explore")] : []),
     tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
     ...(adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []), // +18: solo si Kino informa su bloqueo
   ] };
@@ -187,8 +189,9 @@ export function tvView(ctx, deps) {
   const sec = SECTIONS.find((s) => s.id === section);
   const frame = (body, extra = {}) => ({ ...tvShell(ctx, { section, body, root }), ...extra });
 
+  if (section === "home" && deps.momentsTv) return deps.momentsTv();
   if (section === "home") return Array.isArray(state.home) && state.home.some((r) => r.items && r.items.length) ? homeView(ctx, state, deps) : deps.homeFallback();
-  if (section === "menu") return frame(menuBody(c));
+  if (section === "menu") return frame(menuBody(c, !!deps.momentsTv));
   if (section === "explore") {
     const tree = frame(scroll([gridHead("Explorar", "Explore"), ...deps.filterBody(state, 6)], side));
     if (state.filterEnrichPending && Array.isArray(state.filterResults) && state.filterResults.length) tree.every = { ms: 1200, event: "filterEnrich" };

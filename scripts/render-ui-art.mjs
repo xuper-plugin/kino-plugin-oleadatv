@@ -132,7 +132,7 @@ const MOMENT_ART = {
   trasnocho: { bg: "#05040d", sky: [[0, "#2a1450"], [1, "#05040d"]], crescent: { x: 364, y: 76, r: 22, dx: -12, dy: 6, color: "#dfe6ff" },
     stars: [[250, 40, 0.9], [300, 84, 0.6], [352, 46, 1], [334, 128, 0.7], [376, 98, 0.5], [282, 142, 0.8], [226, 96, 0.5], [366, 160, 0.8], [198, 30, 0.6]] },
 };
-const DECO = { w: 220, h: 180, s: 2, left: 412 - 220 }; // the box of sun/moon/stars, against the right edge
+const DECO = { w: 220, h: 180, s: 2, left: 412 - 220, top: 0 }; // the box of sun/moon/stars, against the right edge
 
 /** A vertical gradient, one colour per line: 1024 x 256, so `cover` keeps the whole ramp in any box narrower than 4:1. */
 function sky(stops) {
@@ -155,24 +155,24 @@ function glowOf(r, blur) {
   return (d) => table[Math.round(d * 2)] ?? 0;
 }
 
-function deco({ orb, crescent, stars = [] }) {
+function deco({ orb, crescent, stars = [] }, box = DECO, levels = 64) {
   const main = orb || crescent, color = hex(main.color), glow = orb ? hex(orb.glow) : color;
   const halo = orb ? glowOf(orb.r, orb.blur) : () => 0;
-  const cover = (d, r) => Math.max(0, Math.min(1, (r - d) * DECO.s + 0.5)); // anti-aliased disk
+  const cover = (d, r) => Math.max(0, Math.min(1, (r - d) * box.s + 0.5)); // anti-aliased disk
   const palette = [], seen = new Map();
   const index = (rgb, a) => {
     const k = a ? `${rgb},${a}` : "0";
     if (!seen.has(k)) { seen.set(k, palette.length); palette.push(a ? [...rgb, a] : [0, 0, 0, 0]); }
     return seen.get(k);
   };
-  const w = DECO.w * DECO.s, h = DECO.h * DECO.s, cells = new Uint8Array(w * h);
+  const w = box.w * box.s, h = box.h * box.s, cells = new Uint8Array(w * h);
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-    const x = DECO.left + (px + 0.5) / DECO.s, y = (py + 0.5) / DECO.s;
+    const x = box.left + (px + 0.5) / box.s, y = box.top + (py + 0.5) / box.s;
     const d = Math.hypot(x - main.x, y - main.y);
     let f = cover(d, main.r);
     if (crescent) f = Math.min(cover(Math.hypot(x - main.x - crescent.dx, y - main.y - crescent.dy), main.r), 1 - f); // CSS shadow: outside its own circle
     f = Math.round(f * 4) / 4;
-    const g = (Math.round(halo(d) * 64) / 64) * (1 - f), a = f + g;
+    const g = (Math.round(halo(d) * levels) / levels) * (1 - f), a = f + g;
     let rgb = color.map((c, k) => (a ? Math.round((c * f + glow[k] * g) / a) : 0)), alpha = Math.round(a * 255);
     for (const [sx, sy, op] of stars) {
       const s = cover(Math.hypot(x - sx - 1.5, y - sy - 1.5), 1.5);
@@ -181,6 +181,30 @@ function deco({ orb, crescent, stars = [] }) {
     cells[py * w + px] = index(rgb, alpha);
   }
   return png(w, h, palette, (x, y) => cells[y * w + x]);
+}
+
+// ---- the same Home on the TV (src/ui/momentosTv.js), in the drawing's 960 x 540 dp ----
+// The sun or moon is 104 dp in the middle of a 252 dp box (its halo fades out before the edge); the crescent's bite grows with it.
+const TV_ORB = { w: 252, h: 252, s: 1.5, left: -126, top: -126 };
+const TV_MOONS = {
+  manana: { orb: { x: 0, y: 0, r: 52, color: "#ffe08a", glow: "#ffd060", blur: 80 } },
+  tarde: { orb: { x: 0, y: 0, r: 52, color: "#ff8a4a", glow: "#ff7a3c", blur: 80 } },
+  noche: { orb: { x: 0, y: 0, r: 52, color: "#eaf3ff", glow: "#9cc7ff", blur: 70 } },
+  trasnocho: { crescent: { x: 0, y: 0, r: 52, dx: -28, dy: 14, color: "#dfe6ff" } },
+};
+/** The drawing's sixty stars over the top 250 dp of the screen, in one picture. */
+function stars() {
+  const W = 1440, H = 375, cells = new Uint8Array(W * H), levels = [0];
+  for (let i = 0; i < 60; i++) {
+    const r = ((1 + (i % 3)) / 2) * 1.5, cx = ((i * 173) % 960) * 1.5 + r, cy = ((i * 97) % 250) * 1.5 + r, a = 0.35 + (i % 5) / 9;
+    for (let y = Math.floor(cy - r); y < cy + r + 1 && y < H; y++) for (let x = Math.floor(cx - r); x < cx + r + 1 && x < W; x++) {
+      const v = Math.round(Math.max(0, Math.min(1, r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5)) * a * 8) / 8;
+      if (!v) continue;
+      if (!levels.includes(v)) levels.push(v);
+      cells[y * W + x] = levels.indexOf(v);
+    }
+  }
+  return png(W, H, levels.map((a) => [255, 255, 255, Math.round(a * 255)]), (x, y) => cells[y * W + x]);
 }
 
 /** What src/ui/momentosArt.js holds. */
@@ -198,6 +222,13 @@ export function momentArt() {
     "export const ART = {",
     ...moments,
     "};",
+    "export const TV_ORB = {",
+    ...Object.entries(TV_MOONS).map(([key, m]) => `  ${key}: ${JSON.stringify(dataUrl(deco(m, TV_ORB, 32)))},`),
+    "};",
+    // the TV drawing's morning has a pink band the phone's does not
+    `export const TV_MORNING = ${JSON.stringify(dataUrl(sky([[0, "#f7a64b"], [0.34, "#e8799a"], [0.68, "#2a3f86"], [1, "#0b1433"]])))};`,
+    `export const TV_STARS = ${JSON.stringify(dataUrl(stars()))};`,
+    `export const TV_SHADE = ${JSON.stringify(dataUrl(ramp(1024, 256, [[0, 0], [0.25, 0], [1, 0xdd / 255]], false, [0, 0, 0])))};`,
     "",
   ].join("\n");
 }

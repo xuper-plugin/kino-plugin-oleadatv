@@ -124,20 +124,18 @@ test("Maratón de fin de semana: de lunes a jueves es 'Para seguir entre semana'
   assert.equal(byKey(await phone(state()), "mhead-r1").text, "Maratón de fin de semana");
 });
 
-test("sin el archivo, el Inicio de hoy; y la TV no cambia aunque exista", async () => {
+test("sin el archivo, el Inicio de hoy, en el teléfono y en la TV", async () => {
   const today = await phone(state());
   assert.ok(byKey(today, "worlds") && !byKey(today, "momentPage"));
-  const tv = JSON.stringify(await phone(state(), undefined, "tv"));
-  const tvEmpty = JSON.stringify(await phone(state({ home: [] }), undefined, "tv"));
-  await load();
-  assert.equal(JSON.stringify(await phone(state(), undefined, "tv")), tv);
-  assert.equal(JSON.stringify(await phone(state({ home: [] }), undefined, "tv")), tvEmpty);
+  const tv = await phone(state(), undefined, "tv");
+  assert.ok(byKey(tv, "tvTabs") && !byKey(tv, "mtvTop"));
+  assert.ok(!byKey(await phone(state({ section: "menu" }), undefined, "tv"), "menu-kids"));
 });
 
-test("el tic momentsLoad baja el archivo sin bloquear el dibujo (solo teléfono)", async () => {
+test("el tic momentsLoad baja el archivo sin bloquear el dibujo, también en la TV", async () => {
   const st = state({ momentsPending: true });
   assert.deepEqual((await phone(st)).every, { ms: 1500, event: "momentsLoad" });
-  assert.equal((await phone(st, ["immersive"], "tv")).every?.event === "momentsLoad", false);
+  assert.deepEqual((await phone(st, ["immersive"], "tv")).every, { ms: 1500, event: "momentsLoad" });
   assert.deepEqual(calls, []);
   const f = file();
   net = () => f;

@@ -24,10 +24,10 @@ function parseMoment(m) {
     const keys = [i.id, ...(i.ids?.tmdb ? [`${i.kind}:${i.ids.tmdb}`] : [])];
     if (keys.some((k) => seen.has(k))) return null;
     keys.forEach((k) => seen.add(k));
-    return packItem({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, ...extra });
+    return packItem({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, ...(i.year ? { year: i.year } : {}), ...extra });
   };
-  const hero = m.hero.map((i) => take(i, { ...(pair(i?.tag) ? { tag: pair(i.tag) } : {}), ...(pair(i?.genre) ? { genre: pair(i.genre) } : {}) }))
-    .filter(Boolean).slice(0, 3);
+  const hero = m.hero.map((i) => take(i, { ...(i?.backdrop ? { backdrop: i.backdrop } : {}), ...(pair(i?.tag) ? { tag: pair(i.tag) } : {}), ...(pair(i?.genre) ? { genre: pair(i.genre) } : {}) }))
+    .filter(Boolean).slice(0, 4); // cuatro: la portada de la TV (el teléfono pinta tres)
   const rows = m.rows.filter((r) => r && typeof r.id === "string" && r.id && typeof r.title === "string" && r.title && Array.isArray(r.items))
     .slice(0, 5)
     .map((r) => ({ id: r.id, title: r.title, titleEn: r.titleEn || r.title, ...(r.wide ? { wide: true } : {}),

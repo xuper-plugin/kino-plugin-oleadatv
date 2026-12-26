@@ -15,13 +15,13 @@ const place = (x, y, w, h, W, H) => ({ left: pct(x / W), top: pct(y / H), width:
 /** El dibujo es de un teléfono: en una tablet, o acostado, el hero se queda de ese ancho y en el centro. */
 const PHONE = { alignSelf: "center", maxWidth: { medium: 480, expanded: 480 } };
 
-const PILLS = { manana: ["Mañana", "Morning"], tarde: ["Tarde", "Afternoon"], noche: ["Noche", "Night"], trasnocho: ["Trasnocho", "Late night"] };
+export const PILLS = { manana: ["Mañana", "Morning"], tarde: ["Tarde", "Afternoon"], noche: ["Noche", "Night"], trasnocho: ["Trasnocho", "Late night"] };
 const NOW = { manana: ["Buenos días", "Good morning"], tarde: ["Buenas tardes", "Good afternoon"], noche: ["Buenas noches", "Good evening"], trasnocho: ["Buenas noches", "Good evening"] };
 const LATER = { manana: ["Para la mañana", "For the morning"], tarde: ["Para la tarde", "For the afternoon"], noche: ["Para la noche", "For the evening"], trasnocho: ["Para el trasnocho", "For late night"] };
-const PHRASE = {
+export const PHRASE = {
   manana: ["con los niños en la casa", "with the kids at home"], tarde: ["anime y acción", "anime and action"],
   noche: ["para quedarse despierto", "a night to stay up"], trasnocho: ["con la luz apagada", "with the lights off"] };
-const DAYS = [["Domingo", "Sunday"], ["Lunes", "Monday"], ["Martes", "Tuesday"], ["Miércoles", "Wednesday"], ["Jueves", "Thursday"], ["Viernes", "Friday"], ["Sábado", "Saturday"]];
+export const DAYS = [["Domingo", "Sunday"], ["Lunes", "Monday"], ["Martes", "Tuesday"], ["Miércoles", "Wednesday"], ["Jueves", "Thursday"], ["Viernes", "Friday"], ["Sábado", "Saturday"]];
 const WEEKEND_TITLE = "Maratón de fin de semana"; // de lunes a jueves el teléfono la llama "Para seguir entre semana"
 
 export const brand = (key) => ({ type: "Row", key: "brand", gap: 4, crossAxisAlignment: "center", children: [
@@ -68,9 +68,12 @@ function hero(items, art, goTitle) {
 }
 
 // 236x134 (w 240 menos 4 de padding) y 108x162 (w 120 menos 12): Kino no admite 236 ni 108 como tamaño.
-function row(r, goTitle, weekday) {
-  const es = r.title === WEEKEND_TITLE && weekday ? "Para seguir entre semana" : r.title;
-  const en = es !== r.title ? "Keep watching this week" : r.titleEn;
+/** El título de una fila en el día `date`: [es, en]. */
+export const rowTitle = (r, date) => (r.title === WEEKEND_TITLE && date.getDay() >= 1 && date.getDay() <= 4
+  ? ["Para seguir entre semana", "Keep watching this week"] : [r.title, r.titleEn]);
+
+function row(r, goTitle, date) {
+  const [es, en] = rowTitle(r, date);
   const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, radius: r.wide ? "large" : "medium", onTap: goTitle(c), children: [
     picture((r.wide && c.backdrop) || c.poster, { aspect: r.wide ? "236:134" : "2:3", radius: r.wide ? "large" : "medium", alt: c.title, altEn: c.title })] });
   return [t(es, en, { key: "mhead-" + r.id, style: "h3", bold: true, maxLines: 1, padding: { top: 24, bottom: 8, ...PAD } }),
@@ -91,7 +94,7 @@ export const pinRow = (logo) => ({ type: "Row", key: "home-pin", background: "su
  * `budget(nodos)` recibe lo fijo y devuelve cuántos nodos quedan para las filas.
  */
 export function momentPage({ chosen, current, data, date, header, top, bottom, middle, hasLive, adults, goTitle, budget }) {
-  const art = ART[chosen], day = date.getDay(), weekday = day >= 1 && day <= 4;
+  const art = ART[chosen], day = date.getDay();
   const [es, en] = chosen === current ? NOW[chosen] : LATER[chosen];
   const head = [
     ...header,
@@ -104,7 +107,7 @@ export function momentPage({ chosen, current, data, date, header, top, bottom, m
     ...middle,
     menu(hasLive, adults),
   ];
-  const rows = data.rows.map((r) => row(r, goTitle, weekday));
+  const rows = data.rows.map((r) => row(r, goTitle, date));
   const room = budget(head);
   let used = rows.reduce((n, r) => n + room.count(r), 0);
   while (used > room.max && rows.length) used -= room.count(rows.pop()); // Kino corta en silencio: mejor una fila menos
