@@ -604,10 +604,10 @@ test("bienvenida: Ingresar ocupado (loading) mientras el home carga detrás; lib
   const enter = (tree) => { let hit; const walk = (n) => { if (!n || typeof n !== "object" || hit) return; if (n.key === "pwEnter") { hit = n; return; } Object.values(n).forEach(walk); }; walk(tree); return hit; };
   const first = await screen({ state: {}, device: "tv" });
   assert.equal(enter(first).loading, undefined, "primer cuadro: enfocable (un botón con loading no toma el foco)");
-  assert.equal(enter(first).labelText, "Cargando…");
+  assert.equal(enter(first).children[0].text, "Cargando…");
   const open = await screenEvent({ name: "open", state: {} });
   assert.equal(enter(await screen({ state: open.state, device: "tv" })).loading, undefined, "home listo: se puede pulsar");
-  assert.equal(enter(await screen({ state: open.state, device: "tv" })).labelText, "Ingresar a Oleada");
+  assert.equal(enter(await screen({ state: open.state, device: "tv" })).children[0].text, "Subirme a la ola");
 });
 
 test("bienvenida: Ingresar pulsado mientras open carga (pwEnter antes de que open termine): open no vuelve a mostrar la bienvenida", async () => {
