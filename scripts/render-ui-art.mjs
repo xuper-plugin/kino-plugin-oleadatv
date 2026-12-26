@@ -3,6 +3,7 @@
 //   SCRIM_TOP    1024 x 64     vertical ramp, #070D24 (0.88) at the top to transparent at the bottom (TV: behind the top nav)
 //   SCRIM_RIGHT  64 x 256    horizontal ramp, #070D24 at the left to transparent at the right (TV backdrop)
 //   NUMBERS      "1" to "10" outlined digits (outline #3E7FA3, fill #070D24), for the Top 10
+// Also src/ui/momentosArt.js: the phone Home "by time of day" (sky, page colour, hero scrim and sun/moon/stars per moment).
 // Node built-ins only (zlib). Run `node scripts/render-ui-art.mjs` to rewrite src/tv/art.js; the test compares it with this output.
 // The scrims are wide (or tall) on purpose: Kino's Image has `cover` and `contain` but no stretch, and a ramp whose lines are all
 // the same looks the same however `cover` crops it, so it fills any box.
@@ -49,7 +50,7 @@ function png(w, h, palette, pixel) {
 const dataUrl = (buf) => "data:image/png;base64," + buf.toString("base64");
 
 /** A ramp of alpha over `stops` ([[position 0..1, alpha 0..1], ...]) in colour BG. `across`: along x (else along y). */
-function ramp(w, h, stops, across) {
+function ramp(w, h, stops, across, color = BG) {
   const at = (t) => {
     for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const [a, p] = stops[i - 1], [b, q] = stops[i]; return p + ((q - p) * (t - a)) / (b - a || 1); }
     return stops[stops.length - 1][1];
@@ -57,7 +58,7 @@ function ramp(w, h, stops, across) {
   const n = across ? w : h;
   const alphas = Array.from({ length: n }, (_, i) => Math.round(at(n === 1 ? 0 : i / (n - 1)) * 255));
   const levels = [...new Set(alphas)].sort((a, b) => a - b);
-  return png(w, h, levels.map((a) => [...BG, a]), (x, y) => levels.indexOf(alphas[across ? x : y]));
+  return png(w, h, levels.map((a) => [...color, a]), (x, y) => levels.indexOf(alphas[across ? x : y]));
 }
 
 // ---- the digits: strokes (centre lines in a 40 x 80 box) thickened to a rounded stroke, with an outline around ----
@@ -122,6 +123,84 @@ function moreArt(w, h) {
 /** «Ver todo» PNGs (Kino only shows https posters, never data:): served from this repo's assets/ through raw.githubusercontent.com. */
 export const moreArtFiles = () => ({ "more-poster.png": moreArt(200, 300), "more-backdrop.png": moreArt(320, 180) });
 
+// ---- phone Home by time of day (src/ui/momentos.js): colours and positions of the approved drawing, in dp of a 412 dp phone ----
+const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+const MOMENT_ART = {
+  manana: { bg: "#0b2148", sky: [[0, "#f0a03c"], [0.55, "#3f6fb0"], [1, "#0b2148"]], orb: { x: 347, y: 83, r: 31, color: "#ffd45e", glow: "#ffc93c", blur: 60 } },
+  tarde: { bg: "#141a40", sky: [[0, "#c2502f"], [0.58, "#5a3570"], [1, "#141a40"]], orb: { x: 350, y: 94, r: 32, color: "#ff8a4a", glow: "#ff7a3c", blur: 60 } },
+  noche: { bg: "#070D24", sky: [[0, "#1b3f86"], [1, "#070D24"]], orb: { x: 347, y: 83, r: 31, color: "#eaf3ff", glow: "#9cc7ff", blur: 50 } },
+  trasnocho: { bg: "#05040d", sky: [[0, "#2a1450"], [1, "#05040d"]], crescent: { x: 346, y: 80, r: 22, dx: -12, dy: 6, color: "#dfe6ff" },
+    stars: [[250, 40, 0.9], [300, 84, 0.6], [352, 46, 1], [334, 128, 0.7], [376, 98, 0.5], [282, 142, 0.8], [226, 96, 0.5], [366, 160, 0.8], [198, 30, 0.6]] },
+};
+const DECO = { w: 220, h: 180, s: 2, left: 412 - 220 }; // the box of sun/moon/stars, against the right edge
+
+/** A vertical gradient, one colour per line: 1024 x 256, so `cover` keeps the whole ramp in any box narrower than 4:1. */
+function sky(stops) {
+  const at = (t) => {
+    const i = Math.max(1, stops.findIndex(([p]) => t <= p));
+    const [a, c] = stops[i - 1], [b, d] = stops[i], from = hex(c), to = hex(d);
+    return from.map((v, k) => Math.round(v + ((to[k] - v) * (t - a)) / (b - a)));
+  };
+  return png(1024, 256, Array.from({ length: 256 }, (_, y) => [...at(y / 255), 255]), (x, y) => y);
+}
+
+/** CSS `box-shadow: 0 0 blur` of a circle of radius r: the disk under a gaussian (sigma = blur/2), by distance from its centre. */
+function glowOf(r, blur) {
+  const s = blur / 2;
+  const table = Array.from({ length: 2 * (r + blur) + 1 }, (_, n) => {
+    let sum = 0;
+    for (let x = -r + 0.5; x < r; x++) for (let y = -r + 0.5; y < r; y++) if (x * x + y * y <= r * r) sum += Math.exp(-((x - n / 2) ** 2 + y * y) / (2 * s * s));
+    return Math.min(1, sum / (2 * Math.PI * s * s));
+  });
+  return (d) => table[Math.round(d * 2)] ?? 0;
+}
+
+function deco({ orb, crescent, stars = [] }) {
+  const main = orb || crescent, color = hex(main.color), glow = orb ? hex(orb.glow) : color;
+  const halo = orb ? glowOf(orb.r, orb.blur) : () => 0;
+  const cover = (d, r) => Math.max(0, Math.min(1, (r - d) * DECO.s + 0.5)); // anti-aliased disk
+  const palette = [], seen = new Map();
+  const index = (rgb, a) => {
+    const k = a ? `${rgb},${a}` : "0";
+    if (!seen.has(k)) { seen.set(k, palette.length); palette.push(a ? [...rgb, a] : [0, 0, 0, 0]); }
+    return seen.get(k);
+  };
+  const w = DECO.w * DECO.s, h = DECO.h * DECO.s, cells = new Uint8Array(w * h);
+  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+    const x = DECO.left + (px + 0.5) / DECO.s, y = (py + 0.5) / DECO.s;
+    const d = Math.hypot(x - main.x, y - main.y);
+    let f = cover(d, main.r);
+    if (crescent) f = Math.min(cover(Math.hypot(x - main.x - crescent.dx, y - main.y - crescent.dy), main.r), 1 - f); // CSS shadow: outside its own circle
+    f = Math.round(f * 4) / 4;
+    const g = (Math.round(halo(d) * 64) / 64) * (1 - f), a = f + g;
+    let rgb = color.map((c, k) => (a ? Math.round((c * f + glow[k] * g) / a) : 0)), alpha = Math.round(a * 255);
+    for (const [sx, sy, op] of stars) {
+      const s = cover(Math.hypot(x - sx - 1.5, y - sy - 1.5), 1.5);
+      if (s > 0) { rgb = [255, 255, 255]; alpha = Math.round((Math.round(s * 4) / 4) * op * 255); }
+    }
+    cells[py * w + px] = index(rgb, alpha);
+  }
+  return png(w, h, palette, (x, y) => cells[y * w + x]);
+}
+
+/** What src/ui/momentosArt.js holds. */
+export function momentArt() {
+  const moments = Object.entries(MOMENT_ART).map(([key, m]) => `  ${key}: ${JSON.stringify({
+    bg: dataUrl(png(8, 8, [[...hex(m.bg), 255]], () => 0)),
+    sky: dataUrl(sky(m.sky)),
+    scrim: dataUrl(ramp(1024, 256, [[0, 0], [0.35, 0], [1, 0xf2 / 255]], false, hex(m.bg))),
+    deco: dataUrl(deco(m)),
+  })},`);
+  return [
+    "// Generated by scripts/render-ui-art.mjs (node scripts/render-ui-art.mjs). Do not edit by hand.",
+    `export const VEIL = ${JSON.stringify(dataUrl(png(8, 8, [[255, 255, 255, 0x24]], () => 0)))};`,
+    "export const ART = {",
+    ...moments,
+    "};",
+    "",
+  ].join("\n");
+}
+
 /** What src/tv/art.js holds. */
 export function art() {
   const scrimDown = dataUrl(ramp(1024, 64, [[0, 0], [0.7, 1], [1, 1]], false));
@@ -143,5 +222,6 @@ export function art() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "tv", "art.js"), art());
+  writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "ui", "momentosArt.js"), momentArt());
   for (const [name, buf] of Object.entries(moreArtFiles())) writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "assets", name), buf);
 }
