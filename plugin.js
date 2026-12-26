@@ -6602,7 +6602,8 @@ function heroCard(i2, n, scrim, goTitle2) {
   ] };
 }
 function hero(items, art, goTitle2) {
-  return { type: "Column", key: "hero", padding: PAD, crossAxisAlignment: "stretch", children: [
+  return { type: "Column", key: "hero", fill: true, padding: PAD, crossAxisAlignment: "stretch", children: [
+    // fill: sin él PHONE no tiene dónde centrar
     { type: "Stack", key: "hero-box", fill: true, ...PHONE, children: [
       picture(CLEAR, { key: "hero-size", aspect: "1:1" }),
       ...items.slice(0, 3).map((i2, n) => heroCard(i2, n, art.scrim, goTitle2))
