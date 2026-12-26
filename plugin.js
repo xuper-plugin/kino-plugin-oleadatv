@@ -6846,12 +6846,14 @@ var pill2 = (k, selected, autofocus) => ({
   type: "Stack",
   key: "moment-" + k,
   radius: "full",
-  ...selected ? { background: "primary" } : {},
   ...autofocus ? { autofocus: true } : {},
   onTap: press("moment-" + k, { event: "moment", arg: k }),
   children: [
-    ...selected ? [] : [img2("moment-" + k + "-v", VEIL, "1:1", "", { h: 32, positioned: FILL4 })],
-    t3("moment-" + k + "-t", ...PILLS[k], { style: "caption", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, start: 16, end: 16 } })
+    // sin `aspect`: con él, el velo sale como un cuadro en el centro
+    { type: "Image", key: "moment-" + k + "-v", url: VEIL, fit: "cover", h: 32, alt: "", altEn: "", positioned: FILL4 },
+    { type: "Row", key: "moment-" + k + "-b", radius: "full", ...selected ? { background: "primary" } : {}, children: [
+      t3("moment-" + k + "-t", ...PILLS[k], { style: "caption", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, start: 16, end: 16 } })
+    ] }
   ]
 });
 function match(m) {

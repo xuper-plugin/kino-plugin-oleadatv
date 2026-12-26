@@ -59,7 +59,7 @@ test("los cuatro momentos, y el de la hora al abrir", async (t) => {
     at(t, `2026-12-26T${hour}:00:00`);
     const tree = await tv(state());
     assert.equal(byKey(tree, "mtvHello").text, hello);
-    assert.deepEqual(byKey(tree, "moments").children.filter((n) => n.background === "primary").map((n) => n.key), ["moment-" + k]);
+    assert.deepEqual(byKey(tree, "moments").children.filter((n) => n.children.some((x) => x.background === "primary")).map((n) => n.key), ["moment-" + k]);
     assert.equal(!!byKey(tree, "mtvStars"), k === "noche" || k === "trasnocho");
     const chosen = await tv(state({ moment: "manana" }));
     assert.equal(byKey(chosen, "mtvHello").text, "Buenos días");
@@ -75,6 +75,8 @@ test("foco: un solo autofocus, en la portada grande; al pulsar una píldora se q
   assert.deepEqual(press, { event: "moment", arg: "manana", ui: [{ focus: "moment-manana" }] });
   const ans = await screenEvent({ name: press.event, arg: press.arg, state: state() });
   assert.deepEqual(focused(await tv(state(ans.state))), ["moment-manana"]);
+  // Kino rehace (y le quita el foco) un Stack que gana o pierde su último hijo `positioned`
+  assert.ok(byKey(await tv(state(ans.state)), "moments").children.every((n) => n.children.some((x) => x.positioned)));
 });
 
 test("foco: cada parada es una caja con onTap, radio y clave propia; las de una fila, hijas de un Row; lo que abre algo deja el foco en ella", async (t) => {
