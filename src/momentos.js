@@ -6,7 +6,7 @@ export const MOMENTS_URL = "https://github.com/xuper-plugin/kino-plugin-oleadatv
 export const MOMENTS_RAW_URL = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/data/momentos.json";
 export const MOMENTS = ["manana", "tarde", "noche", "trasnocho"];
 const KEY = "oltv:moments", TTL_MS = 2 * 3600 * 1000, MAX_AGE_MS = 12 * 3600 * 1000, TIMEOUT_MS = 4000;
-const MAX_STORED = 64 * 1024; // el storage del plugin topa en 256 KB, compartidos con homeSnap (80 KB) y el arte
+const MAX_STORED = 80 * 1024; // cinco filas por momento son ~64 KB; el storage del plugin topa en 256 KB, compartidos con homeSnap (80 KB) y el arte
 
 /** El momento de una hora local: 5-11 mañana, 12-17 tarde, 18-22 noche, 23-4 trasnocho. */
 export const momentAt = (h) => (h >= 5 && h < 12 ? "manana" : h >= 12 && h < 18 ? "tarde" : h >= 18 && h < 23 ? "noche" : "trasnocho");

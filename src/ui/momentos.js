@@ -1,13 +1,19 @@
 // Inicio del teléfono "según la hora": cielo, saludo, píldoras, hero de revista y filas. Vista pura: los datos llegan ya leídos.
-// Medidas del diseño (412 dp de ancho); Kino solo admite su escala de tamaños y espacios, así que lo que no está en ella se
-// logra con `positioned` (cualquier dp), `aspect` o un padding alrededor de la imagen.
+// Medidas del diseño (412 dp de ancho). Kino solo admite su escala de tamaños y espacios: lo que no está en ella se logra con
+// `positioned` en porcentajes, que crece con el ancho del teléfono, y con el `aspect` de cada imagen. Una imagen sin `aspect` ni
+// `h` sale 16:9 dentro de cualquier hueco, por más que se la posicione a los cuatro lados: aquí todas llevan uno de los dos.
 import { MOMENTS } from "../momentos.js";
-import { ART, VEIL } from "./momentosArt.js";
+import { ART, VEIL, CLEAR } from "./momentosArt.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
 const picture = (url, extra) => ({ type: "Image", url, fit: "cover", alt: "", altEn: "", ...extra });
 const FILL = { top: 0, left: 0, right: 0, bottom: 0 };
 const PAD = { start: 16, end: 16 };
+const pct = (v) => `${Math.min(100, Math.round(v * 1e6) / 1e4)}%`;
+/** El sitio x, y, w, h (en dp del dibujo) dentro de un Stack que dibuja W x H de él. */
+const place = (x, y, w, h, W, H) => ({ left: pct(x / W), top: pct(y / H), width: pct(w / W), height: pct(h / H) });
+/** El dibujo es de un teléfono: en una tablet, o acostado, el hero se queda de ese ancho y en el centro. */
+const PHONE = { alignSelf: "center", maxWidth: { medium: 480, expanded: 480 } };
 
 const PILLS = { manana: ["Mañana", "Morning"], tarde: ["Tarde", "Afternoon"], noche: ["Noche", "Night"], trasnocho: ["Trasnocho", "Late night"] };
 const NOW = { manana: ["Buenos días", "Good morning"], tarde: ["Buenas tardes", "Good afternoon"], noche: ["Buenas noches", "Good evening"], trasnocho: ["Buenas noches", "Good evening"] };
@@ -38,25 +44,27 @@ function menu(hasLive, adults) {
 // El velo blanco va primero (debajo del texto): Kino no tiene un color translúcido.
 const pill = (k, selected) => ({ type: "Stack", key: "moment-" + k, radius: "full", ...(selected ? { background: "primary" } : {}),
   onTap: { event: "moment", arg: k }, children: [
-    ...(selected ? [] : [picture(VEIL, { positioned: FILL })]),
-    t(...PILLS[k], { style: "label", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, ...PAD } })] });
+    ...(selected ? [] : [picture(VEIL, { h: 48, positioned: FILL })]),
+    t(...PILLS[k], { style: "p", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, ...PAD } })] });
 
-// Tarjeta de revista: el póster da el alto (a 412 dp, 380 la grande y 186 cada pequeña), el degradado y el texto van encima.
-function heroCard(i, big, scrim, goTitle, extra) {
-  return { type: "Stack", key: "hero-" + i.id, radius: "large", onTap: goTitle(i), ...extra, children: [
-    picture(i.poster, { aspect: big ? "219:380" : "153:186", alt: i.title, altEn: i.title }),
-    picture(scrim, { positioned: FILL }),
-    { type: "Column", gap: 4, positioned: { left: 13, right: 10, bottom: 11 }, children: [
-      ...(big && i.tag ? [{ type: "Badge", text: i.tag.es, textEn: i.tag.en, color: "primary" }] : []),
+// Portada de revista, 380 x 380 del dibujo: la grande (219 x 380) y dos pequeñas (151 x 185) a 10 de distancia.
+const HERO = 380, SPOTS = [[0, 0, 219, 380], [229, 0, 151, 185], [229, 195, 151, 185]];
+function heroCard(i, n, scrim, goTitle) {
+  const [x, y, w, h] = SPOTS[n], big = n === 0, aspect = `${w}:${h}`;
+  return { type: "Stack", key: "hero-" + i.id, radius: "large", onTap: goTitle(i), positioned: place(x, y, w, h, HERO, HERO), children: [
+    picture(i.poster, { aspect, alt: i.title, altEn: i.title }),
+    picture(scrim, { aspect, positioned: FILL }),
+    { type: "Column", key: "hero-t-" + i.id, gap: 4, positioned: { left: 13, right: 10, bottom: 11 }, children: [
+      ...(big && i.tag ? [{ type: "Row", key: "hero-tag", alignSelf: "start", background: "primary", radius: "full", padding: { x: 8, y: 4 }, children: [
+        t(i.tag.es, i.tag.en, { style: "caption", bold: true, maxLines: 1 })] }] : []),
       t(i.title, i.title, { style: big ? "h2" : "h4", bold: true, maxLines: 2 }),
-      ...(i.genre ? [t(i.genre.es, i.genre.en, { style: "p", maxLines: 1, opacity: 0.8 })] : [])] }] };
+      ...(i.genre ? [t(i.genre.es, i.genre.en, { style: "caption", maxLines: 1, opacity: 0.8 })] : [])] }] };
 }
 
-function hero(items, scrim, goTitle) {
-  const [first, ...rest] = items;
-  return { type: "Row", key: "hero", gap: 8, padding: PAD, children: [
-    heroCard(first, true, scrim, goTitle, { flex: 10 }),
-    { type: "Column", key: "hero-side", flex: 7, gap: 8, children: rest.map((i) => heroCard(i, false, scrim, goTitle)) }] };
+function hero(items, art, goTitle) {
+  return { type: "Column", key: "hero", padding: PAD, crossAxisAlignment: "stretch", children: [
+    { type: "Stack", key: "hero-box", fill: true, ...PHONE, children: [
+      picture(CLEAR, { key: "hero-size", aspect: "1:1" }), ...items.slice(0, 3).map((i, n) => heroCard(i, n, art.scrim, goTitle))] }] };
 }
 
 // 236x134 (w 240 menos 4 de padding) y 108x162 (w 120 menos 12): Kino no admite 236 ni 108 como tamaño.
@@ -68,6 +76,14 @@ function row(r, goTitle, weekday) {
   return [t(es, en, { key: "mhead-" + r.id, style: "h3", bold: true, maxLines: 1, padding: { top: 24, bottom: 8, ...PAD } }),
     { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card) }];
 }
+
+/** La invitación a la pantalla de inicio en una sola fila (al dueño la tarjeta le quedaba grande, 2026-12-26). */
+export const pinRow = (logo) => ({ type: "Row", key: "home-pin", background: "surface", radius: "large", margin: { top: 16, start: 16, end: 16 }, padding: { top: 8, bottom: 8, start: 12, end: 4 },
+  gap: 8, crossAxisAlignment: "center", children: [
+    { type: "Image", key: "home-pin-av", url: logo, aspect: "1:1", fit: "contain", w: 32, h: 32, radius: "medium", alt: "", altEn: "" },
+    t("Ponla en tu pantalla de inicio", "Put it on your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1, maxLines: 2 }),
+    { type: "TextButton", key: "home-pin-yes", labelText: "Agregar", labelTextEn: "Add", onPressed: { event: "pinYes" } },
+    { type: "IconButton", key: "home-pin-no", icon: "close", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } }] });
 
 /**
  * El árbol de la página: `chosen` el momento elegido, `current` el de la hora, `data` = { hero, rows }, `date` la hora local,
@@ -84,7 +100,7 @@ export function momentPage({ chosen, current, data, date, header, top, bottom, m
       t(`${DAYS[day][0]}, ${PHRASE[chosen][0]}`, `${DAYS[day][1]}, ${PHRASE[chosen][1]}`, { style: "label" })] },
     { type: "SingleChildScrollView", key: "moments", direction: "horizontal", gap: 8, padding: { bottom: 16, ...PAD },
       children: MOMENTS.map((k) => pill(k, k === chosen)) },
-    hero(data.hero, art.scrim, goTitle),
+    hero(data.hero, art, goTitle),
     ...middle,
     menu(hasLive, adults),
   ];
@@ -93,8 +109,9 @@ export function momentPage({ chosen, current, data, date, header, top, bottom, m
   let used = rows.reduce((n, r) => n + room.count(r), 0);
   while (used > room.max && rows.length) used -= room.count(rows.pop()); // Kino corta en silencio: mejor una fila menos
   return { type: "SingleChildScrollView", key: "momentScroll", children: [{ type: "Stack", key: "momentStack", children: [
-    picture(art.bg, { positioned: FILL }),
-    picture(art.sky, { positioned: { top: 0, left: 0, right: 0, height: 340 + top } }),
+    // el color de la página: el tema de Kino es uno solo, así que se cubre con cuatro franjas de 640 dp (alcanzan 2.560)
+    ...[0, 25, 50, 75].map((y) => picture(art.bg, { key: "bg" + y, h: 640, positioned: { top: `${y}%`, left: 0, right: 0 } })),
+    picture(art.sky, { key: "sky", aspect: `412:${340 + top}`, positioned: { top: 0, left: 0, right: 0 } }),
     picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
     { type: "Column", key: "momentPage", fill: true, padding: { bottom }, children: [...head, ...rows.flat()] },
   ] }] };

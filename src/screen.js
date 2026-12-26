@@ -22,7 +22,7 @@ import { tvView } from "./tv/view.js";
 import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
 import { MOMENTS, momentAt, readMoment, momentsStale, refreshMoments } from "./momentos.js";
-import { momentPage, menuButton, brand as momentBrand } from "./ui/momentos.js";
+import { momentPage, menuButton, pinRow, brand as momentBrand } from "./ui/momentos.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
 
@@ -239,7 +239,7 @@ function momentsHome(state, when, { immersive, insets, device, search }) {
     children: [{ ...momentBrand(when.chosen), flex: 1 }, search, menuButton] }] : [];
   const [liveHead, liveList] = live ? liveNow(live) : [];
   const middle = [
-    ...(askPin(device) && !homeBusy(state) ? [{ ...pinInvite(), margin: { top: 16, start: 16, end: 16 } }] : []),
+    ...(askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : []),
     ...(live ? [{ ...liveHead, margin: { top: 16 } }, liveList] : [])];
   const body = momentPage({ ...when, header, top, middle, goTitle, hasLive: !!live, adults: adultsSupported(),
     bottom: immersive ? SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 : 24,

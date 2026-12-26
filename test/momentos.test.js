@@ -82,13 +82,17 @@ test("orden del Inicio: cielo, marca con buscar y menú, saludo, píldoras, hero
   assert.deepEqual(byKey(tree, "header").children.map((n) => n.key), ["brand", undefined, "momentMenuBtn"]);
   assert.deepEqual(byKey(tree, "greeting").children.map((n) => n.text), ["Buenas noches", "Sábado, para quedarse despierto"]);
   assert.deepEqual(byKey(tree, "moments").children.filter((n) => n.background === "primary").map((n) => n.key), ["moment-noche"]);
-  const hero = byKey(tree, "hero");
-  const big = hero.children[0], small = hero.children[1].children;
-  assert.equal(small.length, 2);
+  const [size, big, ...small] = byKey(tree, "hero-box").children;
+  assert.deepEqual([size.aspect, small.length], ["1:1", 2]);
+  assert.deepEqual([big, ...small].map((n) => n.positioned), [ // 219 x 380 y dos de 151 x 185, a 10 dp, en partes de 380
+    { left: "0%", top: "0%", width: "57.6316%", height: "100%" }, { left: "60.2632%", top: "0%", width: "39.7368%", height: "48.6842%" },
+    { left: "60.2632%", top: "51.3158%", width: "39.7368%", height: "48.6842%" }]);
   assert.equal(big.onTap.go.title.ref.startsWith("v:"), true);
-  assert.equal(nodes(big).some((n) => n.type === "Badge" && n.text === "Para todos"), true);
+  assert.equal(nodes(big).some((n) => n.key === "hero-tag" && n.children[0].text === "Para todos"), true);
   assert.equal(byKey(tree, "mrow-r0").children[0].w, 240);
   assert.equal(byKey(tree, "mrow-r1").children[0].w, 120);
+  // una imagen sin aspect ni h sale 16:9 dentro de cualquier hueco: el cielo, el fondo y los degradados llevan uno
+  assert.deepEqual(nodes(byKey(tree, "momentStack")).filter((n) => n.type === "Image" && !n.aspect && !n.h).map((n) => n.key || n.url.slice(0, 40)), []);
   assert.deepEqual(byKey(tree, "momentMenu").items.map((i) => i.label), ["Películas", "Series", "Kids", "Anime", "En vivo", "Filtrar", "+18", "Ajustes"]);
 });
 
@@ -100,7 +104,7 @@ test("tocar otro momento cambia saludo, hero y filas sin pedir red", async (t) =
   assert.deepEqual(ans, { state: { moment: "manana" } });
   const tree = await phone(state(ans.state));
   assert.equal(byKey(tree, "greeting").children[0].text, "Para la mañana");
-  assert.notEqual(byKey(tree, "hero").children[0].key, byKey(before, "hero").children[0].key);
+  assert.notEqual(byKey(tree, "hero-box").children[1].key, byKey(before, "hero-box").children[1].key);
   assert.deepEqual(calls, []);
   assert.equal(await screenEvent({ name: "moment", arg: "x", state: state() }), null);
 });
