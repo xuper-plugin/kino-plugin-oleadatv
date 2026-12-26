@@ -239,16 +239,16 @@ var inflt = function(dat, st, buf, dict) {
       var type = bits(dat, pos + 1, 3);
       pos += 3;
       if (!type) {
-        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t3 = s + l;
-        if (t3 > sl) {
+        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t4 = s + l;
+        if (t4 > sl) {
           if (fst)
             err(0);
           break;
         }
         if (resize)
           cbuf(bt + l);
-        buf.set(dat.subarray(s, Math.min(t3, s + buf.length - bt)), bt);
-        st.b = bt += l, st.p = pos = t3 * 8, st.f = final;
+        buf.set(dat.subarray(s, Math.min(t4, s + buf.length - bt)), bt);
+        st.b = bt += l, st.p = pos = t4 * 8, st.f = final;
         continue;
       } else if (type == 1)
         lm = flrm, dm = fdrm, lbt = 9, dbt = 5;
@@ -961,13 +961,13 @@ function tonelliShanks(P) {
       throw new Error("Cannot find square root");
     let M = S2;
     let c = F.mul(F.ONE, cc);
-    let t3 = F.pow(n, Q);
+    let t4 = F.pow(n, Q);
     let R = F.pow(n, Q1div2);
-    while (!F.eql(t3, F.ONE)) {
-      if (F.is0(t3))
+    while (!F.eql(t4, F.ONE)) {
+      if (F.is0(t4))
         throw new Error("Cannot find square root: probably non-prime P");
       let i2 = 1;
-      let t_tmp = F.sqr(t3);
+      let t_tmp = F.sqr(t4);
       while (!F.eql(t_tmp, F.ONE)) {
         i2++;
         t_tmp = F.sqr(t_tmp);
@@ -978,7 +978,7 @@ function tonelliShanks(P) {
       const b = F.pow(c, exponent);
       M = i2;
       c = F.sqr(b);
-      t3 = F.mul(t3, c);
+      t4 = F.mul(t4, c);
       R = F.mul(R, b);
     }
     return R;
@@ -1298,10 +1298,10 @@ function getWindowSize(P) {
 }
 function oddMultiples(p, size) {
   const dbl = p.double();
-  const t3 = [p];
+  const t4 = [p];
   for (let j = 1; j < size; j++)
-    t3.push(t3[j - 1].add(dbl));
-  return t3;
+    t4.push(t4[j - 1].add(dbl));
+  return t4;
 }
 function wnafDigits(n, W) {
   const size = 2 ** W;
@@ -2026,8 +2026,8 @@ function montgomery(curveDef) {
     let x_3 = u;
     let z_3 = _1n5;
     const kx = k ^ k >> _1n5;
-    for (let t3 = BigInt(montgomeryBits - 1); t3 >= _0n5; t3--) {
-      const mask2 = cmask(P, kx >> t3);
+    for (let t4 = BigInt(montgomeryBits - 1); t4 >= _0n5; t4--) {
+      const mask2 = cmask(P, kx >> t4);
       ({ x_2, x_3 } = swap(mask2, x_2, x_3));
       ({ x_2: z_2, x_3: z_3 } = swap(mask2, z_2, z_3));
       const A = x_2 + z_2;
@@ -2437,17 +2437,17 @@ function mul(a, b) {
   return res;
 }
 var sbox = /* @__PURE__ */ (() => {
-  const t3 = new Uint8Array(256);
+  const t4 = new Uint8Array(256);
   for (let i2 = 0, x2 = 1; i2 < 256; i2++, x2 ^= mul2(x2))
-    t3[i2] = x2;
+    t4[i2] = x2;
   const box = new Uint8Array(256);
   box[0] = 99;
   for (let i2 = 0; i2 < 255; i2++) {
-    let x2 = t3[255 - i2];
+    let x2 = t4[255 - i2];
     x2 |= x2 << 8;
-    box[t3[i2]] = (x2 ^ x2 >> 4 ^ x2 >> 5 ^ x2 >> 6 ^ x2 >> 7 ^ 99) & 255;
+    box[t4[i2]] = (x2 ^ x2 >> 4 ^ x2 >> 5 ^ x2 >> 6 ^ x2 >> 7 ^ 99) & 255;
   }
-  clean(t3);
+  clean(t4);
   return box;
 })();
 var invSbox = /* @__PURE__ */ (() => {
@@ -2459,30 +2459,30 @@ var invSbox = /* @__PURE__ */ (() => {
 var rotr32_8 = (n) => n << 24 | n >>> 8;
 var rotl32_8 = (n) => n << 8 | n >>> 24;
 var genEncT = (shift) => {
-  const t3 = new Int32Array(256);
+  const t4 = new Int32Array(256);
   for (let i2 = 0; i2 < 256; i2++) {
     const s = sbox[i2];
     let v = mul(s, 3) << 24 | s << 16 | s << 8 | mul(s, 2);
     for (let k = 0; k < shift; k++)
       v = rotl32_8(v);
-    t3[i2] = v;
+    t4[i2] = v;
   }
-  return t3;
+  return t4;
 };
 var TE0 = /* @__PURE__ */ genEncT(0);
 var TE1 = /* @__PURE__ */ genEncT(1);
 var TE2 = /* @__PURE__ */ genEncT(2);
 var TE3 = /* @__PURE__ */ genEncT(3);
 var genDecT = (shift) => {
-  const t3 = new Int32Array(256);
+  const t4 = new Int32Array(256);
   for (let i2 = 0; i2 < 256; i2++) {
     const s = invSbox[i2];
     let v = mul(s, 11) << 24 | mul(s, 13) << 16 | mul(s, 9) << 8 | mul(s, 14);
     for (let k = 0; k < shift; k++)
       v = rotl32_8(v);
-    t3[i2] = v;
+    t4[i2] = v;
   }
-  return t3;
+  return t4;
 };
 var TD0 = /* @__PURE__ */ genDecT(0);
 var TD1 = /* @__PURE__ */ genDecT(1);
@@ -2515,12 +2515,12 @@ function expandKeyInto(key, out) {
   for (let i2 = 0, p = 0; i2 < nk; i2++, p += 4)
     out[i2] = le32(key, p);
   for (let i2 = nk; i2 < totalWords; i2++) {
-    let t3 = out[i2 - 1];
+    let t4 = out[i2 - 1];
     if (i2 % nk === 0)
-      t3 = subWord(rotr32_8(t3)) ^ xPowers[i2 / nk - 1];
+      t4 = subWord(rotr32_8(t4)) ^ xPowers[i2 / nk - 1];
     else if (nk > 6 && (i2 & 7) === 4)
-      t3 = subWord(t3);
-    out[i2] = out[i2 - nk] ^ t3;
+      t4 = subWord(t4);
+    out[i2] = out[i2 - nk] ^ t4;
   }
   return totalWords;
 }
@@ -2547,25 +2547,25 @@ function aesEncBlockXK(s0, s1, s2, s3, totalWords) {
   s1 ^= XK[1];
   s2 ^= XK[2];
   s3 ^= XK[3];
-  let t0 = 0, t1 = 0, t22 = 0, t3 = 0;
+  let t0 = 0, t1 = 0, t22 = 0, t32 = 0;
   for (let k = 4; k < rkEnd - 4; k += 8) {
     t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ XK[k];
     t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ XK[k + 1];
     t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ XK[k + 2];
-    t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ XK[k + 3];
-    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ XK[k + 4];
-    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ XK[k + 5];
-    s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ XK[k + 6];
-    s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ XK[k + 7];
+    t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ XK[k + 3];
+    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ XK[k + 4];
+    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ XK[k + 5];
+    s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ XK[k + 6];
+    s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ XK[k + 7];
   }
   t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ XK[rkEnd - 4];
   t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ XK[rkEnd - 3];
   t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ XK[rkEnd - 2];
-  t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ XK[rkEnd - 1];
-  BLK[0] = (sbox[t0 & 255] | sbox[t1 >>> 8 & 255] << 8 | sbox[t22 >>> 16 & 255] << 16 | sbox[t3 >>> 24] << 24) ^ XK[rkEnd];
-  BLK[1] = (sbox[t1 & 255] | sbox[t22 >>> 8 & 255] << 8 | sbox[t3 >>> 16 & 255] << 16 | sbox[t0 >>> 24] << 24) ^ XK[rkEnd + 1];
-  BLK[2] = (sbox[t22 & 255] | sbox[t3 >>> 8 & 255] << 8 | sbox[t0 >>> 16 & 255] << 16 | sbox[t1 >>> 24] << 24) ^ XK[rkEnd + 2];
-  BLK[3] = (sbox[t3 & 255] | sbox[t0 >>> 8 & 255] << 8 | sbox[t1 >>> 16 & 255] << 16 | sbox[t22 >>> 24] << 24) ^ XK[rkEnd + 3];
+  t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ XK[rkEnd - 1];
+  BLK[0] = (sbox[t0 & 255] | sbox[t1 >>> 8 & 255] << 8 | sbox[t22 >>> 16 & 255] << 16 | sbox[t32 >>> 24] << 24) ^ XK[rkEnd];
+  BLK[1] = (sbox[t1 & 255] | sbox[t22 >>> 8 & 255] << 8 | sbox[t32 >>> 16 & 255] << 16 | sbox[t0 >>> 24] << 24) ^ XK[rkEnd + 1];
+  BLK[2] = (sbox[t22 & 255] | sbox[t32 >>> 8 & 255] << 8 | sbox[t0 >>> 16 & 255] << 16 | sbox[t1 >>> 24] << 24) ^ XK[rkEnd + 2];
+  BLK[3] = (sbox[t32 & 255] | sbox[t0 >>> 8 & 255] << 8 | sbox[t1 >>> 16 & 255] << 16 | sbox[t22 >>> 24] << 24) ^ XK[rkEnd + 3];
 }
 var MAX_ALIGNED_CHUNK = 1073741824;
 function validateBlockDecrypt(data, dst) {
@@ -2639,67 +2639,67 @@ function cbcEncLoop(c0, c1, c2, c3, src32, dst32, n32, o) {
   const m36 = XK[o + 36], m37 = XK[o + 37], m38 = XK[o + 38], m39 = XK[o + 39];
   for (let p = 0; p < n32; p += 4) {
     let s0 = c0 ^ src32[p] ^ k0, s1 = c1 ^ src32[p + 1] ^ k1, s2 = c2 ^ src32[p + 2] ^ k2, s3 = c3 ^ src32[p + 3] ^ k3;
-    let t0 = 0, t1 = 0, t22 = 0, t3 = 0;
+    let t0 = 0, t1 = 0, t22 = 0, t32 = 0;
     if (o > 4) {
       t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ k4;
       t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ k5;
       t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ k6;
-      t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ k7;
-      s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ k8;
-      s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ k9;
-      s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ k10;
-      s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ k11;
+      t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ k7;
+      s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ k8;
+      s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ k9;
+      s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ k10;
+      s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ k11;
       if (o > 12) {
         t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ k12;
         t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ k13;
         t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ k14;
-        t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ k15;
-        s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ k16;
-        s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ k17;
-        s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ k18;
-        s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ k19;
+        t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ k15;
+        s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ k16;
+        s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ k17;
+        s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ k18;
+        s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ k19;
       }
     }
     t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ m0;
     t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ m1;
     t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ m2;
-    t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m3;
-    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ m4;
-    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m5;
-    s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m6;
-    s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m7;
+    t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m3;
+    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ m4;
+    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m5;
+    s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m6;
+    s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m7;
     t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ m8;
     t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ m9;
     t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ m10;
-    t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m11;
-    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ m12;
-    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m13;
-    s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m14;
-    s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m15;
+    t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m11;
+    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ m12;
+    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m13;
+    s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m14;
+    s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m15;
     t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ m16;
     t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ m17;
     t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ m18;
-    t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m19;
-    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ m20;
-    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m21;
-    s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m22;
-    s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m23;
+    t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m19;
+    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ m20;
+    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m21;
+    s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m22;
+    s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m23;
     t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ m24;
     t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ m25;
     t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ m26;
-    t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m27;
-    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t3 >>> 24] ^ m28;
-    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t3 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m29;
-    s2 = TE0[t22 & 255] ^ TE1[t3 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m30;
-    s3 = TE0[t3 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m31;
+    t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m27;
+    s0 = TE0[t0 & 255] ^ TE1[t1 >>> 8 & 255] ^ TE2[t22 >>> 16 & 255] ^ TE3[t32 >>> 24] ^ m28;
+    s1 = TE0[t1 & 255] ^ TE1[t22 >>> 8 & 255] ^ TE2[t32 >>> 16 & 255] ^ TE3[t0 >>> 24] ^ m29;
+    s2 = TE0[t22 & 255] ^ TE1[t32 >>> 8 & 255] ^ TE2[t0 >>> 16 & 255] ^ TE3[t1 >>> 24] ^ m30;
+    s3 = TE0[t32 & 255] ^ TE1[t0 >>> 8 & 255] ^ TE2[t1 >>> 16 & 255] ^ TE3[t22 >>> 24] ^ m31;
     t0 = TE0[s0 & 255] ^ TE1[s1 >>> 8 & 255] ^ TE2[s2 >>> 16 & 255] ^ TE3[s3 >>> 24] ^ m32;
     t1 = TE0[s1 & 255] ^ TE1[s2 >>> 8 & 255] ^ TE2[s3 >>> 16 & 255] ^ TE3[s0 >>> 24] ^ m33;
     t22 = TE0[s2 & 255] ^ TE1[s3 >>> 8 & 255] ^ TE2[s0 >>> 16 & 255] ^ TE3[s1 >>> 24] ^ m34;
-    t3 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m35;
-    dst32[p] = c0 = (sbox[t0 & 255] | sbox[t1 >>> 8 & 255] << 8 | sbox[t22 >>> 16 & 255] << 16 | sbox[t3 >>> 24] << 24) ^ m36;
-    dst32[p + 1] = c1 = (sbox[t1 & 255] | sbox[t22 >>> 8 & 255] << 8 | sbox[t3 >>> 16 & 255] << 16 | sbox[t0 >>> 24] << 24) ^ m37;
-    dst32[p + 2] = c2 = (sbox[t22 & 255] | sbox[t3 >>> 8 & 255] << 8 | sbox[t0 >>> 16 & 255] << 16 | sbox[t1 >>> 24] << 24) ^ m38;
-    dst32[p + 3] = c3 = (sbox[t3 & 255] | sbox[t0 >>> 8 & 255] << 8 | sbox[t1 >>> 16 & 255] << 16 | sbox[t22 >>> 24] << 24) ^ m39;
+    t32 = TE0[s3 & 255] ^ TE1[s0 >>> 8 & 255] ^ TE2[s1 >>> 16 & 255] ^ TE3[s2 >>> 24] ^ m35;
+    dst32[p] = c0 = (sbox[t0 & 255] | sbox[t1 >>> 8 & 255] << 8 | sbox[t22 >>> 16 & 255] << 16 | sbox[t32 >>> 24] << 24) ^ m36;
+    dst32[p + 1] = c1 = (sbox[t1 & 255] | sbox[t22 >>> 8 & 255] << 8 | sbox[t32 >>> 16 & 255] << 16 | sbox[t0 >>> 24] << 24) ^ m37;
+    dst32[p + 2] = c2 = (sbox[t22 & 255] | sbox[t32 >>> 8 & 255] << 8 | sbox[t0 >>> 16 & 255] << 16 | sbox[t1 >>> 24] << 24) ^ m38;
+    dst32[p + 3] = c3 = (sbox[t32 & 255] | sbox[t0 >>> 8 & 255] << 8 | sbox[t1 >>> 16 & 255] << 16 | sbox[t22 >>> 24] << 24) ^ m39;
   }
   BLK[0] = c0;
   BLK[1] = c1;
@@ -2725,67 +2725,67 @@ function cbcDecLoop(c0, c1, c2, c3, src32, dst32, n32, o) {
   for (let p = 0; p < n32; p += 4) {
     const n0 = src32[p], n1 = src32[p + 1], n2 = src32[p + 2], n3 = src32[p + 3];
     let s0 = n0 ^ k0, s1 = n1 ^ k1, s2 = n2 ^ k2, s3 = n3 ^ k3;
-    let t0 = 0, t1 = 0, t22 = 0, t3 = 0;
+    let t0 = 0, t1 = 0, t22 = 0, t32 = 0;
     if (o > 4) {
       t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ k4;
       t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ k5;
       t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ k6;
-      t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ k7;
-      s0 = TD0[t0 & 255] ^ TD1[t3 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ k8;
-      s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t3 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ k9;
-      s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t3 >>> 24] ^ k10;
-      s3 = TD0[t3 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ k11;
+      t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ k7;
+      s0 = TD0[t0 & 255] ^ TD1[t32 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ k8;
+      s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t32 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ k9;
+      s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t32 >>> 24] ^ k10;
+      s3 = TD0[t32 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ k11;
       if (o > 12) {
         t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ k12;
         t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ k13;
         t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ k14;
-        t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ k15;
-        s0 = TD0[t0 & 255] ^ TD1[t3 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ k16;
-        s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t3 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ k17;
-        s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t3 >>> 24] ^ k18;
-        s3 = TD0[t3 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ k19;
+        t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ k15;
+        s0 = TD0[t0 & 255] ^ TD1[t32 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ k16;
+        s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t32 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ k17;
+        s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t32 >>> 24] ^ k18;
+        s3 = TD0[t32 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ k19;
       }
     }
     t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ m0;
     t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ m1;
     t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ m2;
-    t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m3;
-    s0 = TD0[t0 & 255] ^ TD1[t3 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m4;
-    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t3 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m5;
-    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t3 >>> 24] ^ m6;
-    s3 = TD0[t3 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m7;
+    t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m3;
+    s0 = TD0[t0 & 255] ^ TD1[t32 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m4;
+    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t32 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m5;
+    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t32 >>> 24] ^ m6;
+    s3 = TD0[t32 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m7;
     t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ m8;
     t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ m9;
     t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ m10;
-    t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m11;
-    s0 = TD0[t0 & 255] ^ TD1[t3 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m12;
-    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t3 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m13;
-    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t3 >>> 24] ^ m14;
-    s3 = TD0[t3 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m15;
+    t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m11;
+    s0 = TD0[t0 & 255] ^ TD1[t32 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m12;
+    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t32 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m13;
+    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t32 >>> 24] ^ m14;
+    s3 = TD0[t32 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m15;
     t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ m16;
     t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ m17;
     t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ m18;
-    t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m19;
-    s0 = TD0[t0 & 255] ^ TD1[t3 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m20;
-    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t3 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m21;
-    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t3 >>> 24] ^ m22;
-    s3 = TD0[t3 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m23;
+    t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m19;
+    s0 = TD0[t0 & 255] ^ TD1[t32 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m20;
+    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t32 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m21;
+    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t32 >>> 24] ^ m22;
+    s3 = TD0[t32 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m23;
     t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ m24;
     t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ m25;
     t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ m26;
-    t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m27;
-    s0 = TD0[t0 & 255] ^ TD1[t3 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m28;
-    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t3 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m29;
-    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t3 >>> 24] ^ m30;
-    s3 = TD0[t3 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m31;
+    t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m27;
+    s0 = TD0[t0 & 255] ^ TD1[t32 >>> 8 & 255] ^ TD2[t22 >>> 16 & 255] ^ TD3[t1 >>> 24] ^ m28;
+    s1 = TD0[t1 & 255] ^ TD1[t0 >>> 8 & 255] ^ TD2[t32 >>> 16 & 255] ^ TD3[t22 >>> 24] ^ m29;
+    s2 = TD0[t22 & 255] ^ TD1[t1 >>> 8 & 255] ^ TD2[t0 >>> 16 & 255] ^ TD3[t32 >>> 24] ^ m30;
+    s3 = TD0[t32 & 255] ^ TD1[t22 >>> 8 & 255] ^ TD2[t1 >>> 16 & 255] ^ TD3[t0 >>> 24] ^ m31;
     t0 = TD0[s0 & 255] ^ TD1[s3 >>> 8 & 255] ^ TD2[s2 >>> 16 & 255] ^ TD3[s1 >>> 24] ^ m32;
     t1 = TD0[s1 & 255] ^ TD1[s0 >>> 8 & 255] ^ TD2[s3 >>> 16 & 255] ^ TD3[s2 >>> 24] ^ m33;
     t22 = TD0[s2 & 255] ^ TD1[s1 >>> 8 & 255] ^ TD2[s0 >>> 16 & 255] ^ TD3[s3 >>> 24] ^ m34;
-    t3 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m35;
-    dst32[p] = (invSbox[t0 & 255] | invSbox[t3 >>> 8 & 255] << 8 | invSbox[t22 >>> 16 & 255] << 16 | invSbox[t1 >>> 24] << 24) ^ m36 ^ c0;
-    dst32[p + 1] = (invSbox[t1 & 255] | invSbox[t0 >>> 8 & 255] << 8 | invSbox[t3 >>> 16 & 255] << 16 | invSbox[t22 >>> 24] << 24) ^ m37 ^ c1;
-    dst32[p + 2] = (invSbox[t22 & 255] | invSbox[t1 >>> 8 & 255] << 8 | invSbox[t0 >>> 16 & 255] << 16 | invSbox[t3 >>> 24] << 24) ^ m38 ^ c2;
-    dst32[p + 3] = (invSbox[t3 & 255] | invSbox[t22 >>> 8 & 255] << 8 | invSbox[t1 >>> 16 & 255] << 16 | invSbox[t0 >>> 24] << 24) ^ m39 ^ c3;
+    t32 = TD0[s3 & 255] ^ TD1[s2 >>> 8 & 255] ^ TD2[s1 >>> 16 & 255] ^ TD3[s0 >>> 24] ^ m35;
+    dst32[p] = (invSbox[t0 & 255] | invSbox[t32 >>> 8 & 255] << 8 | invSbox[t22 >>> 16 & 255] << 16 | invSbox[t1 >>> 24] << 24) ^ m36 ^ c0;
+    dst32[p + 1] = (invSbox[t1 & 255] | invSbox[t0 >>> 8 & 255] << 8 | invSbox[t32 >>> 16 & 255] << 16 | invSbox[t22 >>> 24] << 24) ^ m37 ^ c1;
+    dst32[p + 2] = (invSbox[t22 & 255] | invSbox[t1 >>> 8 & 255] << 8 | invSbox[t0 >>> 16 & 255] << 16 | invSbox[t32 >>> 24] << 24) ^ m38 ^ c2;
+    dst32[p + 3] = (invSbox[t32 & 255] | invSbox[t22 >>> 8 & 255] << 8 | invSbox[t1 >>> 16 & 255] << 16 | invSbox[t0 >>> 24] << 24) ^ m39 ^ c3;
     c0 = n0;
     c1 = n1;
     c2 = n2;
@@ -3322,8 +3322,8 @@ function nativeText(txt, keyD) {
     const k2 = globalThis.kino.crypto;
     if (typeof k2.gunzip !== "function") return null;
     try {
-      const t3 = k2.gunzip(b64);
-      return typeof t3 === "string" ? t3 : null;
+      const t4 = k2.gunzip(b64);
+      return typeof t4 === "string" ? t4 : null;
     } catch (_) {
       return null;
     }
@@ -3331,8 +3331,8 @@ function nativeText(txt, keyD) {
   const k = globalThis.kino.crypto;
   if (typeof k.convert === "function") {
     try {
-      const t3 = k.convert(b64, "base64", "utf8");
-      if (typeof t3 === "string") return t3;
+      const t4 = k.convert(b64, "base64", "utf8");
+      if (typeof t4 === "string") return t4;
     } catch (_) {
     }
   }
@@ -3458,10 +3458,10 @@ function getText(key) {
   }
 }
 function getJson(key) {
-  const t3 = getText(key);
-  if (t3 === null) return null;
+  const t4 = getText(key);
+  if (t4 === null) return null;
   try {
-    return JSON.parse(t3);
+    return JSON.parse(t4);
   } catch (_) {
     remove(key);
     return null;
@@ -3688,20 +3688,20 @@ async function connect({ fetchImpl, direct = false } = {}) {
 }
 async function getSession({ fetchImpl } = {}) {
   if (_cached && !stale(_cached)) return _cached;
-  const stored = loadStored();
-  if (stored && !stale(stored)) {
-    _cached = stored;
-    return stored;
+  const stored2 = loadStored();
+  if (stored2 && !stale(stored2)) {
+    _cached = stored2;
+    return stored2;
   }
-  if (stored) {
+  if (stored2) {
     try {
-      const hd = (await call(stored, "v5/heartbeat", {}, { fetchImpl })).data || {};
+      const hd = (await call(stored2, "v5/heartbeat", {}, { fetchImpl })).data || {};
       if (hd.userToken) {
-        stored.userToken = hd.userToken;
-        stored.meta = { ...stored.meta || {}, loginAt: (stored.meta || {}).loginAt || Date.now(), tokenExp: Date.now() + (Number(hd.availableTime) || 28800) * 1e3 };
-        _cached = stored;
-        saveStored(stored);
-        return stored;
+        stored2.userToken = hd.userToken;
+        stored2.meta = { ...stored2.meta || {}, loginAt: (stored2.meta || {}).loginAt || Date.now(), tokenExp: Date.now() + (Number(hd.availableTime) || 28800) * 1e3 };
+        _cached = stored2;
+        saveStored(stored2);
+        return stored2;
       }
     } catch (_) {
     }
@@ -4555,10 +4555,10 @@ function liveRef(channelCode) {
 }
 var B64_ALPH = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 function b64ToStr(s) {
-  const t3 = String(s).replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/]/g, "");
+  const t4 = String(s).replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/]/g, "");
   let out = "", buf = 0, bits2 = 0;
-  for (let k = 0; k < t3.length; k++) {
-    buf = buf << 6 | B64_ALPH.indexOf(t3[k]);
+  for (let k = 0; k < t4.length; k++) {
+    buf = buf << 6 | B64_ALPH.indexOf(t4[k]);
     bits2 += 6;
     if (bits2 >= 8) {
       bits2 -= 8;
@@ -4613,8 +4613,8 @@ var SEASON = new RegExp(SEASON_SOURCE, "giu");
 var BRACKETS = /[([{][^)\]}]*[)\]}]/g;
 function cleanSeriesTitle(title) {
   if (typeof title !== "string") return "";
-  const t3 = title.replace(BRACKETS, " ").replace(SEASON, " ").replace(LANGUAGE, " ").replace(/[\s_.:;,|/\\-]+/g, " ").trim();
-  return t3.length >= 2 ? t3 : "";
+  const t4 = title.replace(BRACKETS, " ").replace(SEASON, " ").replace(LANGUAGE, " ").replace(/[\s_.:;,|/\\-]+/g, " ").trim();
+  return t4.length >= 2 ? t4 : "";
 }
 var ENDS_IN_DIGIT = /[0-9]\s*$/;
 var tails = null;
@@ -4677,11 +4677,11 @@ function collapseSeasons(items, read) {
   });
 }
 function isGenericEpisodeName(name) {
-  const t3 = String(name || "").trim();
-  const cut = t3.lastIndexOf("_");
+  const t4 = String(name || "").trim();
+  const cut = t4.lastIndexOf("_");
   if (cut < 0) return false;
-  const rest = t3.slice(cut + 1).trim();
-  return /^\d+$/.test(rest) || rest.replace(/[\s_-]*\d+$/, "").trim() === t3.slice(0, cut).trim();
+  const rest = t4.slice(cut + 1).trim();
+  return /^\d+$/.test(rest) || rest.replace(/[\s_-]*\d+$/, "").trim() === t4.slice(0, cut).trim();
 }
 
 // src/seasonRuns.js
@@ -4735,9 +4735,9 @@ function absoluteRange(portalSeasons, ownNumber, tmdbCounts) {
   if (portalTotal > tmdbTotal + 1 || offset + own.count > tmdbTotal + 1) return null;
   const tmdbSeasons = [];
   let start = 0;
-  for (const t3 of tmdbCounts) {
-    if (start < offset + own.count && start + t3.count > offset) tmdbSeasons.push(t3.season);
-    start += t3.count;
+  for (const t4 of tmdbCounts) {
+    if (start < offset + own.count && start + t4.count > offset) tmdbSeasons.push(t4.season);
+    start += t4.count;
   }
   return tmdbSeasons.length ? { offset, tmdbSeasons } : null;
 }
@@ -4750,19 +4750,19 @@ var TRAILING_NUMBER = /[\s._-]*\d+$/;
 var plainTitle = (s) => s.toLowerCase().normalize("NFD").replace(/\p{Mn}+/gu, "").replace(/\s+/g, " ").trim();
 function isGenericTitle(s) {
   if (typeof s !== "string") return true;
-  const t3 = plainTitle(s);
-  if (GENERIC_TITLE.test(t3)) return true;
-  const cut = t3.lastIndexOf("_");
+  const t4 = plainTitle(s);
+  if (GENERIC_TITLE.test(t4)) return true;
+  const cut = t4.lastIndexOf("_");
   if (cut < 0) return false;
-  const series = t3.slice(0, cut).trim();
-  const rest = t3.slice(cut + 1).trim();
+  const series = t4.slice(0, cut).trim();
+  const rest = t4.slice(cut + 1).trim();
   return GENERIC_TITLE.test(rest) || TRAILING_NUMBER.test(rest) && rest.replace(TRAILING_NUMBER, "").trim() === series;
 }
 var str = (v) => typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 function toIntOrNull(v) {
-  const t3 = typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
-  if (t3 === null || !INT.test(t3.trim())) return null;
-  const n = Number(t3.trim());
+  const t4 = typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
+  if (t4 === null || !INT.test(t4.trim())) return null;
+  const n = Number(t4.trim());
   return n >= -2147483648 && n <= 2147483647 ? n || 0 : null;
 }
 function parseSeasonList(list, ownId) {
@@ -4872,14 +4872,14 @@ async function enrich(raw, tmdb, deadline, detailOf2) {
     }
     const rows = /* @__PURE__ */ new Map();
     for (const c of fromTmdb) {
-      const row = {
+      const row2 = {
         still: c.still.trim() !== "" ? c.still : null,
         title: !isGenericTitle(c.name) ? c.name : null,
         overview: c.overview.trim() !== "" ? c.overview : null,
         airDate: c.airDate || null,
         runtimeMinutes: c.runtimeMinutes > 0 ? c.runtimeMinutes : null
       };
-      if (Object.values(row).some((v) => v !== null)) rows.set(c.episode, row);
+      if (Object.values(row2).some((v) => v !== null)) rows.set(c.episode, row2);
     }
     const missing = new Set([...rows].filter(([, r]) => r.overview === null).map(([n]) => n));
     if (missing.size === 0 || acrossSeasons) return { extra: rows, series };
@@ -4916,7 +4916,7 @@ function optInt(v) {
   return 0;
 }
 var imageUrl = (path2, size) => typeof path2 !== "string" || blank(path2) || path2 === "null" ? "" : `${IMG}/${size}${path2}`;
-var plainWords = (t3) => String(t3).toLowerCase().normalize("NFD").replace(/\p{Mn}+/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var plainWords = (t4) => String(t4).toLowerCase().normalize("NFD").replace(/\p{Mn}+/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 function parseSeriesByImdb(body) {
   const o = isObj2(body) ? body : null;
   const tv = o && Array.isArray(o.tv_results) && isObj2(o.tv_results[0]) ? o.tv_results[0] : null;
@@ -4950,9 +4950,9 @@ function pickRaw(body, title, nameKey, origKey, exactOnly = false) {
 }
 var EN_WORDS = /\b(the|of|and|to|for|with|from|my|your|his|her|their|is|are|was|when|how|what|who|into|you|we|they|after|before|under|over)\b/i;
 function esTitle(portal, tmdbEs) {
-  const p = text(portal).trim(), t3 = text(tmdbEs).trim();
-  if (!t3 || !/\p{Script=Latin}/u.test(t3) || plainWords(p) === plainWords(t3)) return p || t3;
-  return !/\p{Script=Latin}/u.test(p) || EN_WORDS.test(p) ? t3 : p;
+  const p = text(portal).trim(), t4 = text(tmdbEs).trim();
+  if (!t4 || !/\p{Script=Latin}/u.test(t4) || plainWords(p) === plainWords(t4)) return p || t4;
+  return !/\p{Script=Latin}/u.test(p) || EN_WORDS.test(p) ? t4 : p;
 }
 function pickSeriesByTitle(body, title) {
   const r = pickRaw(body, title, "name", "original_name");
@@ -5312,13 +5312,13 @@ async function enrichEpisodes(answer, asset, seriesId, deadline, detailOf2) {
     const raw = rawDetail(asset, String(seriesId));
     const { extra, series } = await enrich(raw, makeTmdb(), deadline, detailOf2);
     for (const ep of answer.episodes) {
-      const t3 = extra.get(ep.number);
-      if (!t3) continue;
-      if (t3.title && isGenericTitle(ep.title)) ep.title = t3.title;
-      if (t3.still && !ep.still) ep.still = t3.still;
-      if (t3.overview && !ep.overview) ep.overview = t3.overview;
-      if (t3.airDate) ep.airDate = t3.airDate;
-      if (t3.runtimeMinutes) ep.runtimeMinutes = t3.runtimeMinutes;
+      const t4 = extra.get(ep.number);
+      if (!t4) continue;
+      if (t4.title && isGenericTitle(ep.title)) ep.title = t4.title;
+      if (t4.still && !ep.still) ep.still = t4.still;
+      if (t4.overview && !ep.overview) ep.overview = t4.overview;
+      if (t4.airDate) ep.airDate = t4.airDate;
+      if (t4.runtimeMinutes) ep.runtimeMinutes = t4.runtimeMinutes;
     }
     if (series && series.tmdbId > 0) {
       answer.series = answer.series || {};
@@ -5697,8 +5697,8 @@ async function liveSearch({ query } = {}, { fetchImpl } = {}) {
     };
     const todo = () => cols.flatMap((c) => missing(c).filter((n) => !tried.has(c + ":" + n)).map((n) => [c, n]));
     let err2;
-    for (let t3; (t3 = todo().slice(0, PARALLEL)).length && Date.now() - t0 < START_MS; ) {
-      await Promise.all(t3.map(async ([c, n]) => {
+    for (let t4; (t4 = todo().slice(0, PARALLEL)).length && Date.now() - t0 < START_MS; ) {
+      await Promise.all(t4.map(async ([c, n]) => {
         tried.add(c + ":" + n);
         const s = st(c);
         try {
@@ -5716,8 +5716,8 @@ async function liveSearch({ query } = {}, { fetchImpl } = {}) {
     if (err2 && !main.pages.size) throw err2;
     const banned = new Set(ix.cols.flatMap((c) => [...st(c).pages.values()].flat().map((i2) => i2.id)));
     const rank = (title) => {
-      const t3 = fold(title);
-      return t3 === q ? 0 : t3.startsWith(q) ? 1 : t3.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(q)) ? 2 : t3.includes(q) ? 3 : -1;
+      const t4 = fold(title);
+      return t4 === q ? 0 : t4.startsWith(q) ? 1 : t4.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(q)) ? 2 : t4.includes(q) ? 3 : -1;
     };
     const hits = [...main.pages.keys()].sort((a, b) => a - b).flatMap((n) => main.pages.get(n)).filter((i2) => !banned.has(i2.id)).map((i2) => [rank(i2.title), i2]).filter(([r]) => r >= 0);
     return { items: hits.sort((a, b) => a[0] - b[0]).slice(0, MAX_HITS).map(([, i2]) => i2) };
@@ -6182,7 +6182,7 @@ function tvNav(section3, c) {
   const tabs = [...SECTIONS2, { id: "menu", label: "M\xE1s", labelEn: "More" }].map((s) => ({ value: s.id, label: s.label, labelEn: s.labelEn }));
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
     { type: "Image", key: "tvWordmark", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "Oleada TV", altEn: "Oleada TV" },
-    { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...tabs.some((t3) => t3.value === section3) ? { value: section3 } : {} },
+    { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...tabs.some((t4) => t4.value === section3) ? { value: section3 } : {} },
     { type: "IconButton", key: "nav-search", icon: "search", ...twin("Buscar", "Search"), ...twin("Buscar", "Search", "tooltip"), onPressed: search3 }
   ] };
 }
@@ -6243,13 +6243,13 @@ var moreCard = (key, onTap, size = "medium") => ({
   onTap,
   item: { id: key + "-more", ref: key + "-more", title: "Ver todo", kind: "movie", poster: MORE_POSTER, backdrop: MORE_BACKDROP }
 });
-function railNode(row, items, focus) {
-  const key = "rail-" + slug(row.id);
-  const titleEn = row.titleEn || row.title;
+function railNode(row2, items, focus) {
+  const key = "rail-" + slug(row2.id);
+  const titleEn = row2.titleEn || row2.title;
   const cards2 = items.map(cardItem);
-  if (!focus) return { type: "titleRail", key, title: row.title, titleEn, ...row.ref ? { ref: row.ref } : {}, items: cards2 };
+  if (!focus) return { type: "titleRail", key, title: row2.title, titleEn, ...row2.ref ? { ref: row2.ref } : {}, items: cards2 };
   return { type: "Column", key, gap: 8, children: [
-    { type: "Text", key: key + "-title", style: "h5", bold: true, ...twin2(row.title, titleEn) },
+    { type: "Text", key: key + "-title", style: "h5", bold: true, ...twin2(row2.title, titleEn) },
     { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
       ...cards2.map((it, i2) => ({
         type: "titleCard",
@@ -6258,7 +6258,7 @@ function railNode(row, items, focus) {
         size: "medium",
         focusData: focus(items[i2])
       })),
-      ...row.ref ? [moreCard(key, { event: "openGenre", arg: row.id })] : []
+      ...row2.ref ? [moreCard(key, { event: "openGenre", arg: row2.id })] : []
     ] }
   ] };
 }
@@ -6300,13 +6300,13 @@ function moodsNode(rows) {
     { type: "SingleChildScrollView", key: "moodsRow", direction: "horizontal", gap: 8, children: rows.map(tile) }
   ] };
 }
-function liveNode(row, liveCard2) {
+function liveNode(row2, liveCard2) {
   return { type: "Column", key: "tvLive", gap: 8, children: [
     { type: "Row", key: "tvLive-head", gap: 8, crossAxisAlignment: "center", children: [
       { type: "Text", key: "tvLive-title", style: "h5", bold: true, flex: 1, ...twin2("En vivo ahora", "Live now") },
       { type: "TextButton", key: "tvLive-more", ...twin2("Ver canales", "See channels", "labelText"), onPressed: "nav.live" }
     ] },
-    { type: "SingleChildScrollView", key: "tvLive-row", direction: "horizontal", gap: 12, children: row.items.slice(0, 8).map((m) => {
+    { type: "SingleChildScrollView", key: "tvLive-row", direction: "horizontal", gap: 12, children: row2.items.slice(0, 8).map((m) => {
       const { margin, ...card } = liveCard2(m);
       return { ...card, w: 320 };
     }) }
@@ -6407,8 +6407,8 @@ function tvView(ctx, deps) {
     return tree2;
   }
   if (section3 === "live") {
-    const row = (state.home || []).find(isLive);
-    const items = state.catId === "en-vivo-ahora" && Array.isArray(state.catItems) ? state.catItems : row ? row.items : null;
+    const row2 = (state.home || []).find(isLive);
+    const items = state.catId === "en-vivo-ahora" && Array.isArray(state.catItems) ? state.catItems : row2 ? row2.items : null;
     return frame(scroll([gridHead("En vivo", "Live"), !items ? { type: "Skeleton", key: "tvLoad", lines: 4 } : items.length ? { type: "titleGrid", key: "tv-live", items, columns: 6 } : { type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin canales ahora", "No channels now") }], side2));
   }
   const res = state.filter && Number(state.filter.columnId) === sec.columnId ? state.filterResults : null;
@@ -6426,14 +6426,225 @@ function tvView(ctx, deps) {
 // src/fitState.js
 var STATE_BUDGET = 6e4;
 var gridItem = (i2) => i2.kind === "live" ? i2 : { id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster || i2.backdrop, ...i2.year ? { year: i2.year } : {} };
-function fitList(state, key, items, row = 6) {
+function fitList(state, key, items, row2 = 6) {
   let list = items.map(gridItem);
-  while (list.length > row && utf8Encode(JSON.stringify({ ...state, [key]: list })).length > STATE_BUDGET) list = list.slice(row);
+  while (list.length > row2 && utf8Encode(JSON.stringify({ ...state, [key]: list })).length > STATE_BUDGET) list = list.slice(row2);
   return list;
 }
 
-// src/screen.js
+// src/momentos.js
+var MOMENTS_URL = "https://github.com/xuper-plugin/kino-plugin-oleadatv/releases/download/home/momentos.json";
+var MOMENTS_RAW_URL = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/data/momentos.json";
+var MOMENTS = ["manana", "tarde", "noche", "trasnocho"];
+var KEY4 = "oltv:moments";
+var TTL_MS = 2 * 3600 * 1e3;
+var MAX_AGE_MS2 = 12 * 3600 * 1e3;
+var TIMEOUT_MS = 4e3;
+var MAX_STORED = 64 * 1024;
+var momentAt = (h) => h >= 5 && h < 12 ? "manana" : h >= 12 && h < 18 ? "tarde" : h >= 18 && h < 23 ? "noche" : "trasnocho";
+var okItem2 = (i2) => !!(i2 && /^[0-9A-Fa-f]{32}$/.test(i2.id) && typeof i2.ref === "string" && i2.ref && typeof i2.title === "string" && i2.title && typeof i2.poster === "string" && i2.poster.startsWith("https://"));
+var pair = (p) => p && typeof p.es === "string" && p.es ? { es: p.es, en: typeof p.en === "string" && p.en ? p.en : p.es } : void 0;
+function parseMoment(m) {
+  if (!m || !Array.isArray(m.hero) || !Array.isArray(m.rows)) return null;
+  const seen = /* @__PURE__ */ new Set();
+  const take = (i2, extra) => {
+    if (!okItem2(i2)) return null;
+    const keys = [i2.id, ...i2.ids?.tmdb ? [`${i2.kind}:${i2.ids.tmdb}`] : []];
+    if (keys.some((k) => seen.has(k))) return null;
+    keys.forEach((k) => seen.add(k));
+    return packItem({ id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster, ...extra });
+  };
+  const hero2 = m.hero.map((i2) => take(i2, { ...pair(i2?.tag) ? { tag: pair(i2.tag) } : {}, ...pair(i2?.genre) ? { genre: pair(i2.genre) } : {} })).filter(Boolean).slice(0, 3);
+  const rows = m.rows.filter((r) => r && typeof r.id === "string" && r.id && typeof r.title === "string" && r.title && Array.isArray(r.items)).slice(0, 5).map((r) => ({
+    id: r.id,
+    title: r.title,
+    titleEn: r.titleEn || r.title,
+    ...r.wide ? { wide: true } : {},
+    items: r.items.map((i2) => take(i2, r.wide && i2?.backdrop ? { backdrop: i2.backdrop } : {})).filter(Boolean).slice(0, 15)
+  })).filter((r) => r.items.length);
+  return hero2.length && rows.length ? { hero: hero2, rows } : null;
+}
+function parseMoments(j, now = Date.now()) {
+  const at = Date.parse(j?.generatedAt);
+  if (j?.v !== 1 || !Number.isFinite(at) || now - at > MAX_AGE_MS2) return null;
+  const moments = {};
+  for (const k of MOMENTS) if (!(moments[k] = parseMoment(j.moments?.[k]))) return null;
+  return moments;
+}
+var mem2 = null;
+var storedRaw = () => {
+  try {
+    return globalThis.kino.storage.get(KEY4) || null;
+  } catch (_) {
+    return null;
+  }
+};
+function stored() {
+  const raw = storedRaw();
+  if (!raw) return mem2 && mem2.raw === null ? mem2.value : null;
+  if (mem2 && mem2.raw === raw) return mem2.value;
+  try {
+    const s = JSON.parse(raw);
+    if (!MOMENTS.every((k) => s.moments[k].hero.length && s.moments[k].rows.length)) return null;
+    mem2 = { raw, value: { at: s.at, moments: s.moments } };
+    return mem2.value;
+  } catch (_) {
+    return null;
+  }
+}
+function readMoment(key) {
+  const m = stored()?.moments[key];
+  return m ? { hero: m.hero.map(unpackItem), rows: m.rows.map((r) => ({ ...r, items: r.items.map(unpackItem) })) } : null;
+}
+var momentsStale = (now = Date.now()) => {
+  const s = stored();
+  return !s || !(now - s.at < TTL_MS);
+};
+async function fetchFrom(url) {
+  try {
+    const res = await globalThis.kino.fetch(url, { method: "GET", cookies: false, timeoutMs: TIMEOUT_MS });
+    const st = Number(res?.status) || 0;
+    if (st && (st < 200 || st >= 300)) return null;
+    return parseMoments(JSON.parse(typeof res?.text === "function" ? await res.text() : String(res?.body || "")));
+  } catch (_) {
+    return null;
+  }
+}
+async function refreshMoments() {
+  if (!momentsStale()) return false;
+  const moments = await fetchFrom(MOMENTS_RAW_URL) || await fetchFrom(MOMENTS_URL);
+  if (!moments) return false;
+  const at = Date.now();
+  let raw = JSON.stringify({ at, moments });
+  try {
+    if (raw.length > MAX_STORED) throw new Error("big");
+    globalThis.kino.storage.set(KEY4, raw);
+  } catch (_) {
+    raw = null;
+  }
+  mem2 = { raw, value: { at, moments } };
+  return true;
+}
+
+// src/ui/momentosArt.js
+var VEIL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAAA1BMVEX///+nxBvIAAAAAXRSTlMkfOU8twAAAAxJREFUeNpjYGBCgQAAgAAPRKCaagAAAABJRU5ErkJggg==";
+var ART2 = {
+  manana: { "bg": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAAA1BMVEULIUhftw56AAAAAXRSTlP/beQ36wAAAAxJREFUeNpjYGBCgQAAgAAPRKCaagAAAABJRU5ErkJggg==", "sky": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAEACAMAAAAa+/QWAAADAFBMVEXwoDzvoD3tnz7snz7rnz/qnkDonkHnnkLmnUPlnUPjnUTinEXhnEbgm0fem0jdm0jcmknbmkrZmkvYmUzXmU3VmU3UmE7TmE/SmFDQl1HPl1LOl1LNllPLllTKllXJlVbIlVbGlFfFlFjElFnDk1rBk1vAk1u/kly+kl28kl67kV+6kWC4kWC3kGG2kGK1kGOzj2Syj2Wxj2WwjmaujmetjWisjWmrjWmpjGqojGunjGymi22ki26ji26iim+ginCfinGeiXKdiXObiXOaiHSZiHWYiHaWh3eVh3iUhniThnmRhnqQhXuPhXyOhX2MhH2LhH6KhH+Jg4CHg4GGg4GFgoKDgoOCgoSBgYWAgYZ+gYZ9gId8gIh7gIl5f4p4f4t3fot2fox0fo1zfY5yfY9xfZBvfJBufJFtfJJre5Nqe5Rpe5RoepVmepZlepdkeZhjeZlheZlgeJpfeJted5xcd51bd55adp5Zdp9XdqBWdaFVdaJUdaNSdKNRdKRQdKVOc6ZNc6dMc6hLcqhJcqlIcqpHcatGcaxEcKxDcK1CcK5Bb68/b7A/bq8+bq4+ba49bK09bKw8a6s8aqo7aqk7aag7aKc6aKY6Z6U5ZqQ5ZqQ4ZaM4ZKI3ZKE3Y6A3Yp82Yp42YZ01YJw1YJs0X5o0XpozXZkzXZgyXJcyW5YyW5UxWpQxWZMwWZIwWJEvV5EvV5AuVo8uVY4tVY0tVIwtU4ssU4osUokrUYgrUYcqUIcqT4YpT4UpToQoTYMoTYIoTIEnS4AnSn8mSn4mSX0lSH0lSHwkR3skRnojRnkjRXgjRHciRHYiQ3UhQnQhQnQgQXMgQHIfQHEfP3AePm8ePm4ePW0dPGwdPGscO2ocOmobOWkbOWgaOGcaN2YaN2UZNmQZNWMYNWIYNGEXM2AXM2AWMl8WMV4VMV0VMFwVL1sUL1oULlkTLVgTLVcSLFcSK1YRK1URKlQQKVMQKFIQKFEPJ1APJk8OJk4OJU0NJE0NJEwMI0sMIkoLIkkLIUh5WCRtAAABAHRSTlP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fvXoqAAAA6NJREFUeNrtwQMCAAgAA6Cdbdu2bdu2bdu2bdu2bdu2jYesSoBeAwC1MiBQKwMBtTIwUCuDALUyKFArgwG1MjhQK0MAtTIkUCtDAbUyNFArwwC1MixQK8MBtTI8UCsjALUyIlArIwG1MjJQK6MAtTIqUCujAbUyOlArYwC1MiZQK2MBtTI2UCvjALUyLlAr4wG1Mj5QKxMAtTIhUCsTAbUyMVArkwC1MilQK5MBtTI5UCtTALUyJVArUwG1MjVQK9MAtTItUCvTAbUyPVArMwC1MiNQKzMBtTIzUCuzALUyK1ArswG1MjtQK3MAtTInUCtzAbUyN1Ar8wC1Mi9QK/MBtTI/UCsLALWyIFArCwG1sjBQK4sAtbIoUCuLAbWyOFArSwC1siRQK0sBtbI0UCvLALWyLFArywG1sjxQKysAtbIiUCsrAbWyMlArqwC1sipQK6sBtbI6UCtrALWyJlArawG1sjZQK+sAtbIuUCvrAbWyPlArGwC1siFQKxsBtbIxUCubALWyKVArmwG1sjlQK1sAtbIlUCtbAbWyNVAr2wC1si1QK9sBtbI9UCs7ALWyI1ArOwG1sjNQK7sAtbIrUCu7AbWyO1ArewC1sidQK3sBtbI3UCv7ALWyL1Ar+wG1sj9QKwcAtXIgUCsHAbVyMFArhwC1cihQK4cBtXI4UCtHALVyJFArRwG1cjRQK8cAtXIsUCvHAbVyPFArJwC1ciJQKycBtXIyUCunALVyKlArpwG1cjpQK2cAtXImUCtnAbVyNlAr5wC1ci5QK+cBtXI+UCsXALVyIVArFwG1cjFQK5cAtXIpUCuXAbVyOVArVwC1ciVQK1cBtXI1UCvXALVyLVAr1wG1cj1QKzcAtXIjUCs3AbVyM1ArtwC1citQK7cBtXI7UCt3ALVyJ1ArdwG1cjdQK/cAtXIvUCv3AbVyP1ArDwC18iBQKw8BtfIwUCuPALXyKFArjwG18jhQK08AtfIkUCtPAbXyNFArzwC18ixQK88BtfI8UCsvALXyIlArLwG18jJQK68AtfIqUCuvAbXyOlArbwC18iZQK28BtfI2UCvvALXyLlAr7wG18j5QKx8AtfIhUCsfAbXyMVArnwC18ilQK58BtfI5UCtfALXyJVArXwG18jVQK98AtfItUCvfAbXyPVArPwC18iNQKz8BtfIzUCu/ALXyK1ArvwG18jtQK38AtfInUCt/AbXyN1Ar/wC18i9QK/8Btf4HW3Ed4/WI0HYAAAAASUVORK5CYII=", "scrim": "data:image/png;base64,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", "deco": "data:image/png;base64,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" },
+  tarde: { "bg": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAAA1BMVEUUGkB6pI09AAAAAXRSTlP/beQ36wAAAAxJREFUeNpjYGBCgQAAgAAPRKCaagAAAABJRU5ErkJggg==", "sky": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAEACAMAAAAa+/QWAAADAFBMVEXCUC/BUC/BUDDATzC/TzG+TzG+TzK9TzK8TzO8TjO7TjO6TjS6TjS5TjW4TTW3TTa3TTa2TTa1TTe1TTe0TDizTDizTDmyTDmxTDqwSzqwSzqvSzuuSzuuSzytSzysSj2rSj2rSj6qSj6pSj6pST+oST+nSUCnSUCmSUGlSUGkSEGkSEKjSEKiSEOiSEOhR0SgR0SgR0WfR0WeR0WdR0adRkacRkebRkebRkiaRkiZRUiZRUmYRUmXRUqWRUqWREuVREuUREyUREyTREySRE2RQ02RQ06QQ06PQ0+PQ0+OQlCNQlCNQlCMQlGLQlGKQlKKQVKJQVOIQVOIQVOHQVSGQFSGQFWFQFWEQFaDQFaDQFeCP1eBP1eBP1iAP1h/P1l+Pll+Plp9Plp8Plt8Plt7Plt6PVx6PVx5PV14PV13PV53PF52PF51PF91PF90PGBzPGBzO2FyO2FxO2JwO2JwO2JvOmNuOmNuOmRtOmRsOmVsOmVrOWVqOWZpOWZpOWdoOWdnOGhnOGhmOGllOGlkOGlkOGpjN2piN2tiN2thN2xgN2xgNm1fNm1eNm1dNm5dNm5cNm9bNW9bNXBaNXBZNXBZNG9YNG9XNG5XNG5WM21VM21VM2xUM2xTMmtTMmtSMmtRMmpRMWpQMWlPMWlPMWhOMGhOMGdNMGdMMGdML2ZLL2ZKL2VKL2VJLmRILmRILmNHLmNGLWNGLWJFLWJELWFELGFDLGBCLGBCLF9BK19AK15AK14/K14+Kl0+Kl09Klw9Klw8KVs7KVs7KVo6KVo5KFo5KFk4KFk3KFg3J1g2J1c1J1c1J1Y0JlYzJlYzJlUyJlUxJVQxJVQwJVMvJVMvJFIuJFItJFEtJFEsI1EsI1ArI1AqI08qIk8pIk4oIk4oIk0nIU0mIU0mIUwlIUwkIEskIEsjIEoiIEoiH0khH0kgH0kgH0gfHkgeHkceHkcdHkYcHUYcHUUbHUUbHUQaHEQZHEQZHEMYHEMXG0IXG0IWG0EVG0EVGkAUGkB2zgxWAAABAHRSTlP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fvXoqAAAA6NJREFUeNrtwQMCAAgAA6Cdbdu2bdu2bdu2bdu2bdu2jYesSoBeAwC1MiBQKwMBtTIwUCuDALUyKFArgwG1MjhQK0MAtTIkUCtDAbUyNFArwwC1MixQK8MBtTI8UCsjALUyIlArIwG1MjJQK6MAtTIqUCujAbUyOlArYwC1MiZQK2MBtTI2UCvjALUyLlAr4wG1Mj5QKxMAtTIhUCsTAbUyMVArkwC1MilQK5MBtTI5UCtTALUyJVArUwG1MjVQK9MAtTItUCvTAbUyPVArMwC1MiNQKzMBtTIzUCuzALUyK1ArswG1MjtQK3MAtTInUCtzAbUyN1Ar8wC1Mi9QK/MBtTI/UCsLALWyIFArCwG1sjBQK4sAtbIoUCuLAbWyOFArSwC1siRQK0sBtbI0UCvLALWyLFArywG1sjxQKysAtbIiUCsrAbWyMlArqwC1sipQK6sBtbI6UCtrALWyJlArawG1sjZQK+sAtbIuUCvrAbWyPlArGwC1siFQKxsBtbIxUCubALWyKVArmwG1sjlQK1sAtbIlUCtbAbWyNVAr2wC1si1QK9sBtbI9UCs7ALWyI1ArOwG1sjNQK7sAtbIrUCu7AbWyO1ArewC1sidQK3sBtbI3UCv7ALWyL1Ar+wG1sj9QKwcAtXIgUCsHAbVyMFArhwC1cihQK4cBtXI4UCtHALVyJFArRwG1cjRQK8cAtXIsUCvHAbVyPFArJwC1ciJQKycBtXIyUCunALVyKlArpwG1cjpQK2cAtXImUCtnAbVyNlAr5wC1ci5QK+cBtXI+UCsXALVyIVArFwG1cjFQK5cAtXIpUCuXAbVyOVArVwC1ciVQK1cBtXI1UCvXALVyLVAr1wG1cj1QKzcAtXIjUCs3AbVyM1ArtwC1citQK7cBtXI7UCt3ALVyJ1ArdwG1cjdQK/cAtXIvUCv3AbVyP1ArDwC18iBQKw8BtfIwUCuPALXyKFArjwG18jhQK08AtfIkUCtPAbXyNFArzwC18ixQK88BtfI8UCsvALXyIlArLwG18jJQK68AtfIqUCuvAbXyOlArbwC18iZQK28BtfI2UCvvALXyLlAr7wG18j5QKx8AtfIhUCsfAbXyMVArnwC18ilQK58BtfI5UCtfALXyJVArXwG18jVQK98AtfItUCvfAbXyPVArPwC18iNQKz8BtfIzUCu/ALXyK1ArvwG18jtQK38AtfInUCt/AbXyN1Ar/wC18i9QK/8Btf4HW3Ed4/WI0HYAAAAASUVORK5CYII=", "scrim": "data:image/png;base64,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", "deco": "data:image/png;base64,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" },
+  noche: { "bg": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAAA1BMVEUHDSQrmLHDAAAAAXRSTlP/beQ36wAAAAxJREFUeNpjYGBCgQAAgAAPRKCaagAAAABJRU5ErkJggg==", "sky": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAEACAMAAAAa+/QWAAADAFBMVEUbP4YbP4YbP4UbPoUbPoQbPoQbPoQaPoMaPYMaPYMaPYIaPYIaPYEaPIEaPIEaPIAaPIAaPH8aO38aO38ZO34ZO34ZO34ZOn0ZOn0ZOnwZOnwZOnwZOnsZOXsZOXoZOXoYOXoYOXkYOHkYOHkYOHgYOHgYOHcYN3cYN3cYN3YYN3YYN3UYNnUXNnUXNnQXNnQXNnQXNXMXNXMXNXIXNXIXNXIXNHEXNHEXNHAXNHAWNHAWM28WM28WM28WM24WM24WMm0WMm0WMm0WMmwWMmwWMWsWMWsVMWsVMWoVMWoVMGoVMGkVMGkVMGgVMGgVMGgVL2cVL2cVL2YUL2YUL2YULmUULmUULmUULmQULmQULWMULWMULWMULWIULWIULGETLGETLGETLGATLGATK2ATK18TK18TK14TK14TKl4TKl0TKl0TKlwSKlwSKVwSKVsSKVsSKVsSKVoSKFoSKFkSKFkSKFkSKFgSJ1gSJ1cRJ1cRJ1cRJ1YRJlYRJlYRJlURJlURJlQRJlQRJVQRJVMRJVMQJVMQJVIQJFIQJFEQJFEQJFEQJFAQI1AQI08QI08QI08QI04QIk4PIk4PIk0PIk0PIkwPIUwPIUwPIUsPIUsPIUoPIEoPIEoPIEkPIEkOIEkOH0gOH0gOH0cOH0cOH0cOHkYOHkYOHkUOHkUOHkUOHUQOHUQNHUQNHUMNHUMNHEINHEINHEINHEENHEENHEANG0ANG0ANGz8MGz8MGz8MGj4MGj4MGj0MGj0MGj0MGTwMGTwMGTsMGTsMGTsMGDoLGDoLGDoLGDkLGDkLFzgLFzgLFzgLFzcLFzcLFjYLFjYLFjYLFjUKFjUKFTUKFTQKFTQKFTMKFTMKFDMKFDIKFDIKFDEKFDEKEzEKEzAJEzAJEzAJEy8JEi8JEi4JEi4JEi4JEi0JEi0JESwJESwJESwIESsIESsIECsIECoIECoIECkIECkIDykIDygIDygIDycIDycIDicHDiYHDiYHDiYHDiUHDSUHDSQHDSSfj7gLAAABAHRSTlP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fvXoqAAAA6NJREFUeNrtwQMCAAgAA6Cdbdu2bdu2bdu2bdu2bdu2jYesSoBeAwC1MiBQKwMBtTIwUCuDALUyKFArgwG1MjhQK0MAtTIkUCtDAbUyNFArwwC1MixQK8MBtTI8UCsjALUyIlArIwG1MjJQK6MAtTIqUCujAbUyOlArYwC1MiZQK2MBtTI2UCvjALUyLlAr4wG1Mj5QKxMAtTIhUCsTAbUyMVArkwC1MilQK5MBtTI5UCtTALUyJVArUwG1MjVQK9MAtTItUCvTAbUyPVArMwC1MiNQKzMBtTIzUCuzALUyK1ArswG1MjtQK3MAtTInUCtzAbUyN1Ar8wC1Mi9QK/MBtTI/UCsLALWyIFArCwG1sjBQK4sAtbIoUCuLAbWyOFArSwC1siRQK0sBtbI0UCvLALWyLFArywG1sjxQKysAtbIiUCsrAbWyMlArqwC1sipQK6sBtbI6UCtrALWyJlArawG1sjZQK+sAtbIuUCvrAbWyPlArGwC1siFQKxsBtbIxUCubALWyKVArmwG1sjlQK1sAtbIlUCtbAbWyNVAr2wC1si1QK9sBtbI9UCs7ALWyI1ArOwG1sjNQK7sAtbIrUCu7AbWyO1ArewC1sidQK3sBtbI3UCv7ALWyL1Ar+wG1sj9QKwcAtXIgUCsHAbVyMFArhwC1cihQK4cBtXI4UCtHALVyJFArRwG1cjRQK8cAtXIsUCvHAbVyPFArJwC1ciJQKycBtXIyUCunALVyKlArpwG1cjpQK2cAtXImUCtnAbVyNlAr5wC1ci5QK+cBtXI+UCsXALVyIVArFwG1cjFQK5cAtXIpUCuXAbVyOVArVwC1ciVQK1cBtXI1UCvXALVyLVAr1wG1cj1QKzcAtXIjUCs3AbVyM1ArtwC1citQK7cBtXI7UCt3ALVyJ1ArdwG1cjdQK/cAtXIvUCv3AbVyP1ArDwC18iBQKw8BtfIwUCuPALXyKFArjwG18jhQK08AtfIkUCtPAbXyNFArzwC18ixQK88BtfI8UCsvALXyIlArLwG18jJQK68AtfIqUCuvAbXyOlArbwC18iZQK28BtfI2UCvvALXyLlAr7wG18j5QKx8AtfIhUCsfAbXyMVArnwC18ilQK58BtfI5UCtfALXyJVArXwG18jVQK98AtfItUCvfAbXyPVArPwC18iNQKz8BtfIzUCu/ALXyK1ArvwG18jtQK38AtfInUCt/AbXyN1Ar/wC18i9QK/8Btf4HW3Ed4/WI0HYAAAAASUVORK5CYII=", "scrim": "data:image/png;base64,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", "deco": "data:image/png;base64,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" },
+  trasnocho: { "bg": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAAA1BMVEUFBA27bEaIAAAAAXRSTlP/beQ36wAAAAxJREFUeNpjYGBCgQAAgAAPRKCaagAAAABJRU5ErkJggg==", "sky": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAEACAMAAAAa+/QWAAADAFBMVEUqFFAqFFAqFE8qFE8pFE8pFE8pFE4pFE4pE04pE04pE00oE00oE00oE00oE0woE0woE0woE0wnE0snE0snE0snE0onE0onE0onEkomEkkmEkkmEkkmEkkmEkgmEkgmEkglEkglEkclEkclEkclEkclEkYkEkYkEkYkEUUkEUUkEUUkEUUkEUQjEUQjEUQjEUQjEUMjEUMjEUMjEUMiEUIiEUIiEUIiEUIiEEEiEEEiEEEhEEAhEEAhEEAhEEAhED8hED8hED8gED8gED4gED4gED4gED4gED0gDz0fDz0fDz0fDzwfDzwfDzwfDzwfDzseDzseDzseDzoeDzoeDzoeDzoeDzkdDzkdDjkdDjkdDjgdDjgdDjgdDjgcDjccDjccDjccDjccDjYcDjYbDjYbDjUbDjUbDjUbDTUbDTQbDTQaDTQaDTQaDTMaDTMaDTMaDTMaDTIZDTIZDTIZDTIZDTEZDTEZDTEZDDAYDDAYDDAYDDAYDC8YDC8YDC8YDC8XDC4XDC4XDC4XDC4XDC0XDC0XDC0WDC0WCywWCywWCywWCysWCysWCysVCysVCyoVCyoVCyoVCyoVCykVCykUCykUCykUCygUCigUCigUCigUCicTCicTCicTCiYTCiYTCiYTCiYSCiUSCiUSCiUSCiUSCiQSCiQSCSQRCSQRCSMRCSMRCSMRCSMRCSIRCSIQCSIQCSEQCSEQCSEQCSEQCSAQCSAPCSAPCCAPCB8PCB8PCB8PCB8PCB4OCB4OCB4OCB4OCB0OCB0OCB0OCB0NCBwNCBwNCBwNBxsNBxsNBxsNBxsMBxoMBxoMBxoMBxoMBxkMBxkMBxkLBxkLBxgLBxgLBxgLBxgLBhcLBhcKBhcKBhYKBhYKBhYKBhYKBhUJBhUJBhUJBhUJBhQJBhQJBhQJBhQIBhMIBRMIBRMIBRMIBRIIBRIIBRIHBREHBREHBREHBREHBRAHBRAHBRAGBRAGBQ8GBQ8GBA8GBA8GBA4GBA4FBA4FBA4FBA0FBA1qeySOAAABAHRSTlP/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fvXoqAAAA6NJREFUeNrtwQMCAAgAA6Cdbdu2bdu2bdu2bdu2bdu2jYesSoBeAwC1MiBQKwMBtTIwUCuDALUyKFArgwG1MjhQK0MAtTIkUCtDAbUyNFArwwC1MixQK8MBtTI8UCsjALUyIlArIwG1MjJQK6MAtTIqUCujAbUyOlArYwC1MiZQK2MBtTI2UCvjALUyLlAr4wG1Mj5QKxMAtTIhUCsTAbUyMVArkwC1MilQK5MBtTI5UCtTALUyJVArUwG1MjVQK9MAtTItUCvTAbUyPVArMwC1MiNQKzMBtTIzUCuzALUyK1ArswG1MjtQK3MAtTInUCtzAbUyN1Ar8wC1Mi9QK/MBtTI/UCsLALWyIFArCwG1sjBQK4sAtbIoUCuLAbWyOFArSwC1siRQK0sBtbI0UCvLALWyLFArywG1sjxQKysAtbIiUCsrAbWyMlArqwC1sipQK6sBtbI6UCtrALWyJlArawG1sjZQK+sAtbIuUCvrAbWyPlArGwC1siFQKxsBtbIxUCubALWyKVArmwG1sjlQK1sAtbIlUCtbAbWyNVAr2wC1si1QK9sBtbI9UCs7ALWyI1ArOwG1sjNQK7sAtbIrUCu7AbWyO1ArewC1sidQK3sBtbI3UCv7ALWyL1Ar+wG1sj9QKwcAtXIgUCsHAbVyMFArhwC1cihQK4cBtXI4UCtHALVyJFArRwG1cjRQK8cAtXIsUCvHAbVyPFArJwC1ciJQKycBtXIyUCunALVyKlArpwG1cjpQK2cAtXImUCtnAbVyNlAr5wC1ci5QK+cBtXI+UCsXALVyIVArFwG1cjFQK5cAtXIpUCuXAbVyOVArVwC1ciVQK1cBtXI1UCvXALVyLVAr1wG1cj1QKzcAtXIjUCs3AbVyM1ArtwC1citQK7cBtXI7UCt3ALVyJ1ArdwG1cjdQK/cAtXIvUCv3AbVyP1ArDwC18iBQKw8BtfIwUCuPALXyKFArjwG18jhQK08AtfIkUCtPAbXyNFArzwC18ixQK88BtfI8UCsvALXyIlArLwG18jJQK68AtfIqUCuvAbXyOlArbwC18iZQK28BtfI2UCvvALXyLlAr7wG18j5QKx8AtfIhUCsfAbXyMVArnwC18ilQK58BtfI5UCtfALXyJVArXwG18jVQK98AtfItUCvfAbXyPVArPwC18iNQKz8BtfIzUCu/ALXyK1ArvwG18jtQK38AtfInUCt/AbXyN1Ar/wC18i9QK/8Btf4HW3Ed4/WI0HYAAAAASUVORK5CYII=", "scrim": "data:image/png;base64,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", "deco": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAbgAAAFoBAMAAADX2vOvAAAAMFBMVEUAAAD////////////////////////f5v/f5v/f5v/f5v////////////////////9fv5WUAAAAEHRSTlMATZlz5oD/QIC//0BZs2bMYrBGZwAAA25JREFUeNrt3DFyUlEUBmDUcQLRcRx3ICuwcAeyABtsrKVOl0hllwmVnQmVXcKtbOzdgDuQGXfgDsQhRHwQzMgYAvz5zg6+vP+c8y5vcmu14LoLBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB7dxdaf5OBf3pPk0F9dsNvWcWBooSs/BwcHBwcHBwcHBbXTdaz3LxT1vvcjFtVotPSeWBoqyxOHg4G5l3e+8zMW96rzJxXU6HT0nlgaKPQcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB6cmtbOfSzsqe6m2g345S7UdlVLehdp6pcQ+uLGtvM+0vR3bQsdJ/dyWmcqdfslN5XnDhaZyEsrQVF48uI+JtsbElrnB+xe44I7LbLmLjiunwQ8ucst1S/A8+T1OElf4NJWD5FSeJafyNDiViS9fuyV4E/SScVNb4Jr703KBa66RjOsm4/7Mk8DTXD8Yt1OCcfVkXCMZt5uMq2yCla0CH/xXvObylnhlzeW9OFdxEUee6oXKcbjqVdgVW8bPDNUb2qu402TcWXIsB2kDpYqLW3QzuLRFV10Fcb/t9ePG5d9waV9CejNNF3yei5sos7iw7zy7JbjpGiV4jddncVmbbqck57KfnMteci67ybmcG5dZe3xuXIY9ujlc1kiZmyjrOfc8aH+6gRewNXXd5/brG2m6tXRdu92+kTW+lke3Mlx3HjfYi4nl5VwuE8xrmgSrGigLclk+rP9PvrJcLtF2K2uW1eXy33Ubj7u0x8d1GBLLhY+uHO+tdxKscKSMN8JhLaIaZWENjvf3xhcabPkxqFeuqG0/BdWvwm39+bWX++Cm/0q9qPECTq/12FDWptcX/Mdr5va1XczvRb1g2+Syl9lXsFpQHfQT37+mG+Fo2Tfn7eIdnPRLGZwcxt4idb3lOjo4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4uNtaD4dfcnFfh99yccPhUM+JpYFiz8HBwcHBwcHBwcHBwcHBwcHBqbl6NPqei/sx+pmLG41Gek4sDZRbVZY4HBwcHBwcHBwcHBwcHBwcHBwcHBwcHJzajPKdfVtrue/sek4sDRR7Dg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ObgvrF1gXUfqEV08bAAAAAElFTkSuQmCC" }
+};
+
+// src/ui/momentos.js
 var t2 = (text2, textEn, extra) => ({ type: "Text", text: text2, textEn, ...extra });
+var picture = (url, extra) => ({ type: "Image", url, fit: "cover", alt: "", altEn: "", ...extra });
+var FILL2 = { top: 0, left: 0, right: 0, bottom: 0 };
+var PAD = { start: 16, end: 16 };
+var PILLS = { manana: ["Ma\xF1ana", "Morning"], tarde: ["Tarde", "Afternoon"], noche: ["Noche", "Night"], trasnocho: ["Trasnocho", "Late night"] };
+var NOW = { manana: ["Buenos d\xEDas", "Good morning"], tarde: ["Buenas tardes", "Good afternoon"], noche: ["Buenas noches", "Good evening"], trasnocho: ["Buenas noches", "Good evening"] };
+var LATER = { manana: ["Para la ma\xF1ana", "For the morning"], tarde: ["Para la tarde", "For the afternoon"], noche: ["Para la noche", "For the evening"], trasnocho: ["Para el trasnocho", "For late night"] };
+var PHRASE = {
+  manana: ["con los ni\xF1os en la casa", "with the kids at home"],
+  tarde: ["anime y acci\xF3n", "anime and action"],
+  noche: ["para quedarse despierto", "a night to stay up"],
+  trasnocho: ["con la luz apagada", "with the lights off"]
+};
+var DAYS = [["Domingo", "Sunday"], ["Lunes", "Monday"], ["Martes", "Tuesday"], ["Mi\xE9rcoles", "Wednesday"], ["Jueves", "Thursday"], ["Viernes", "Friday"], ["S\xE1bado", "Saturday"]];
+var WEEKEND_TITLE = "Marat\xF3n de fin de semana";
+var brand = (key) => ({ type: "Row", key: "brand", gap: 4, crossAxisAlignment: "center", children: [
+  t2("Oleada", "Oleada", { style: "h3", bold: true }),
+  t2("TV", "TV", { style: "h3", bold: true, ...key === "noche" || key === "trasnocho" ? { color: "primary" } : {} })
+] });
+var menuButton = { type: "IconButton", key: "momentMenuBtn", icon: "more_vert", labelText: "Men\xFA", labelTextEn: "Menu", onPressed: { ui: [{ open: "momentMenu" }] } };
+function menu(hasLive, adults) {
+  const item = (label, labelEn, onTap) => ({ label, labelEn, onTap });
+  const world = (label, labelEn, id) => item(label, labelEn, { event: "openWorld", arg: id });
+  return { type: "PopupMenuButton", key: "momentMenu", anchor: "momentMenuBtn", items: [
+    world("Pel\xEDculas", "Movies", "3723"),
+    world("Series", "Series", "3724"),
+    world("Kids", "Kids", "3725"),
+    world("Anime", "Anime", "71841"),
+    ...hasLive ? [world("En vivo", "Live", "live")] : [],
+    item("Filtrar", "Filter", { event: "toFilter" }),
+    ...adults ? [item("+18", "+18", { event: "toAdult" })] : [],
+    item("Ajustes", "Settings", { event: "toSettings" })
+  ] };
+}
+var pill = (k, selected) => ({
+  type: "Stack",
+  key: "moment-" + k,
+  radius: "full",
+  ...selected ? { background: "primary" } : {},
+  onTap: { event: "moment", arg: k },
+  children: [
+    ...selected ? [] : [picture(VEIL, { positioned: FILL2 })],
+    t2(...PILLS[k], { style: "label", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, ...PAD } })
+  ]
+});
+function heroCard(i2, big, scrim, goTitle2, extra) {
+  return { type: "Stack", key: "hero-" + i2.id, radius: "large", onTap: goTitle2(i2), ...extra, children: [
+    picture(i2.poster, { aspect: big ? "219:380" : "153:186", alt: i2.title, altEn: i2.title }),
+    picture(scrim, { positioned: FILL2 }),
+    { type: "Column", gap: 4, positioned: { left: 13, right: 10, bottom: 11 }, children: [
+      ...big && i2.tag ? [{ type: "Badge", text: i2.tag.es, textEn: i2.tag.en, color: "primary" }] : [],
+      t2(i2.title, i2.title, { style: big ? "h2" : "h4", bold: true, maxLines: 2 }),
+      ...i2.genre ? [t2(i2.genre.es, i2.genre.en, { style: "p", maxLines: 1, opacity: 0.8 })] : []
+    ] }
+  ] };
+}
+function hero(items, scrim, goTitle2) {
+  const [first, ...rest] = items;
+  return { type: "Row", key: "hero", gap: 8, padding: PAD, children: [
+    heroCard(first, true, scrim, goTitle2, { flex: 10 }),
+    { type: "Column", key: "hero-side", flex: 7, gap: 8, children: rest.map((i2) => heroCard(i2, false, scrim, goTitle2)) }
+  ] };
+}
+function row(r, goTitle2, weekday) {
+  const es = r.title === WEEKEND_TITLE && weekday ? "Para seguir entre semana" : r.title;
+  const en = es !== r.title ? "Keep watching this week" : r.titleEn;
+  const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, onTap: goTitle2(c), children: [
+    picture(r.wide && c.backdrop || c.poster, { aspect: r.wide ? "236:134" : "2:3", radius: r.wide ? "large" : "medium", alt: c.title, altEn: c.title })
+  ] });
+  return [
+    t2(es, en, { key: "mhead-" + r.id, style: "h3", bold: true, maxLines: 1, padding: { top: 24, bottom: 8, ...PAD } }),
+    { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card) }
+  ];
+}
+function momentPage({ chosen, current, data, date, header, top, bottom, middle, hasLive, adults, goTitle: goTitle2, budget }) {
+  const art = ART2[chosen], day = date.getDay(), weekday = day >= 1 && day <= 4;
+  const [es, en] = chosen === current ? NOW[chosen] : LATER[chosen];
+  const head = [
+    ...header,
+    { type: "Column", key: "greeting", gap: 4, padding: { bottom: 16, ...PAD }, children: [
+      t2(es, en, { style: "h1", bold: true, maxLines: 2 }),
+      t2(`${DAYS[day][0]}, ${PHRASE[chosen][0]}`, `${DAYS[day][1]}, ${PHRASE[chosen][1]}`, { style: "label" })
+    ] },
+    {
+      type: "SingleChildScrollView",
+      key: "moments",
+      direction: "horizontal",
+      gap: 8,
+      padding: { bottom: 16, ...PAD },
+      children: MOMENTS.map((k) => pill(k, k === chosen))
+    },
+    hero(data.hero, art.scrim, goTitle2),
+    ...middle,
+    menu(hasLive, adults)
+  ];
+  const rows = data.rows.map((r) => row(r, goTitle2, weekday));
+  const room = budget(head);
+  let used = rows.reduce((n, r) => n + room.count(r), 0);
+  while (used > room.max && rows.length) used -= room.count(rows.pop());
+  return { type: "SingleChildScrollView", key: "momentScroll", children: [{ type: "Stack", key: "momentStack", children: [
+    picture(art.bg, { positioned: FILL2 }),
+    picture(art.sky, { positioned: { top: 0, left: 0, right: 0, height: 340 + top } }),
+    picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
+    { type: "Column", key: "momentPage", fill: true, padding: { bottom }, children: [...head, ...rows.flat()] }
+  ] }] };
+}
+
+// src/screen.js
+var t3 = (text2, textEn, extra) => ({ type: "Text", text: text2, textEn, ...extra });
 function bar(title, titleEn, leading) {
   return { type: "AppBar", mergeWithKinoBar: true, dense: true, title, titleEn, leading };
 }
@@ -6455,7 +6666,7 @@ function fmtPortalDay(s) {
 }
 var goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
 var sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-  t2(r.title, r.titleEn || r.title, { style: "h3", bold: true, flex: 1, maxLines: 1 }),
+  t3(r.title, r.titleEn || r.title, { style: "h3", bold: true, flex: 1, maxLines: 1 }),
   ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
 ] });
 function posterRow(r) {
@@ -6468,10 +6679,10 @@ function posterRow(r) {
   return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
 var section = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
-var heading2 = (es, en) => t2(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
+var heading2 = (es, en) => t3(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
 var SURFACE = "surface";
 var SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
-var pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
+var pill2 = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
   type: "Card",
   key,
   radius: "full",
@@ -6479,13 +6690,13 @@ var pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
   ...variant ? { variant } : {},
   onTap,
   padding: { top: 8, bottom: 8, start: 16, end: 16 },
-  children: [t2(label, labelEn, { style: "label", maxLines: 1 })]
+  children: [t3(label, labelEn, { style: "label", maxLines: 1 })]
 });
 var WORLDS = [["3723", "Pel\xEDculas", "Movies"], ["3724", "Series", "Series"], ["3725", "Kids", "Kids"], ["71841", "Anime", "Anime"]];
 function worldChips(hasLive) {
   const chips = [
-    ...hasLive ? [pill("world-live", "En vivo", "Live", { event: "openWorld", arg: "live" }, "primary")] : [],
-    ...WORLDS.map(([id, es, en]) => pill("world-" + id, es, en, { event: "openWorld", arg: id }))
+    ...hasLive ? [pill2("world-live", "En vivo", "Live", { event: "openWorld", arg: "live" }, "primary")] : [],
+    ...WORLDS.map(([id, es, en]) => pill2("world-" + id, es, en, { event: "openWorld", arg: id }))
   ];
   return { type: "SingleChildScrollView", key: "worlds", direction: "horizontal", gap: 8, padding: { start: 16, end: 16 }, children: chips };
 }
@@ -6503,11 +6714,11 @@ function genreChips(rows) {
 }
 var isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 function liveCard(m) {
-  const ballBox = t2("\u26BD", "\u26BD", { style: "h3", textAlign: "center" });
+  const ballBox = t3("\u26BD", "\u26BD", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...String(u).startsWith("https://") ? { url: u } : {}, aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
   const teamCol = (crest, name, at) => ({ type: "Column", justify: "center", crossAxisAlignment: "center", gap: 8, positioned: { ...at, top: 28, bottom: 0, width: "40%" }, children: [
     logo(crest, name),
-    t2(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" })
+    t3(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" })
   ] });
   return {
     type: "Card",
@@ -6518,21 +6729,21 @@ function liveCard(m) {
     margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
     children: [{ type: "Stack", h: 120, children: [
-      t2(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
+      t3(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
       { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
       teamCol(m.crestA, m.teamA, { left: 0 }),
-      { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t2("vs", "vs", { style: "caption", color: "muted" })] },
+      { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t3("vs", "vs", { style: "caption", color: "muted" })] },
       teamCol(m.crestB, m.teamB, { right: 0 })
     ] }]
   };
 }
-function liveNow2(row) {
+function liveNow2(row2) {
   return [
     { type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t2("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
+      t3("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }
     ] },
-    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(liveCard) }
+    { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row2.items.slice(0, 8).map(liveCard) }
   ];
 }
 function featuredSection(featured2) {
@@ -6544,7 +6755,7 @@ function featuredSection(featured2) {
     return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
       ...f.backdrop || f.poster ? [{ type: "Image", url: f.backdrop || f.poster, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
       { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
-      { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t2(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t2(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
+      { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t3(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t3(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
       { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } }
     ] }] };
   });
@@ -6560,8 +6771,8 @@ function wideRow(r) {
     { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
       { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }
     ] },
-    t2(c.title, c.title, { bold: true, maxLines: 1 }),
-    ...c.year ? [t2(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : []
+    t3(c.title, c.title, { bold: true, maxLines: 1 }),
+    ...c.year ? [t3(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : []
   ] });
   return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
 }
@@ -6575,13 +6786,13 @@ var askPin = (device) => device !== "tv" && (() => {
     return false;
   }
 })();
-var homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.bgLoad));
+var homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.momentsPending || s.bgLoad));
 var pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
   { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
     { type: "CircleAvatar", key: "home-pin-av", image: LOGO, radius: 20, labelText: "Oleada TV" },
-    t2("Agrega Oleada TV a tu pantalla de inicio", "Add Oleada TV to your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1 })
+    t3("Agrega Oleada TV a tu pantalla de inicio", "Add Oleada TV to your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1 })
   ] },
-  t2("\xC1brelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.", { key: "home-pin-s", style: "caption", color: "muted" }),
+  t3("\xC1brelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.", { key: "home-pin-s", style: "caption", color: "muted" }),
   { type: "Row", key: "home-pin-b", fill: true, justify: "end", gap: 8, children: [
     { type: "TextButton", key: "home-pin-no", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } },
     { type: "Button", variant: "primary", key: "home-pin-yes", icon: "add", labelText: "Agregar", labelTextEn: "Add", onPressed: { event: "pinYes" } }
@@ -6599,8 +6810,12 @@ function homePage(state, caps = [], insets = {}, device) {
   };
   const immersive = caps.includes("immersive");
   const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
-  const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t2("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
+  const brand2 = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t3("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
+  const date = /* @__PURE__ */ new Date(), current = momentAt(date.getHours());
+  const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
+  const data = device !== "tv" && !state.homeError && rows && rows.length ? readMoment(chosen) : null;
+  if (data) return momentsHome(state, { chosen, current, data, date }, { immersive, insets, device, search: search3 });
   const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
   if (state.homeError) {
     children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el cat\xE1logo", titleEn: "Could not load the catalog", text: state.homeError });
@@ -6608,7 +6823,7 @@ function homePage(state, caps = [], insets = {}, device) {
   } else if (!rows) {
     for (let i2 = 0; i2 < 3; i2++) children.push({ type: "Skeleton", key: "sk" + i2, shape: "card" });
   } else if (!rows.length) {
-    children.push(t2("No hay t\xEDtulos por ahora", "No titles for now", { color: "muted" }));
+    children.push(t3("No hay t\xEDtulos por ahora", "No titles for now", { color: "muted" }));
   } else {
     const live = rows.find(isLiveRow);
     const vod = rows.filter((r) => !isLiveRow(r));
@@ -6631,13 +6846,43 @@ function homePage(state, caps = [], insets = {}, device) {
     body.padding = { bottom: SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 };
     const top = SPACING.find((v) => v >= (insets.top || 0) + 8) || 48;
     children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
-      { ...brand, flex: 1 },
+      { ...brand2, flex: 1 },
       round(search3),
       { type: "Column", w: 16, children: [] }
     ] });
     return { type: "Scaffold", immersive: true, body };
   }
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search3] }, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand2, leading: closeBtn, actions: [search3] }, body };
+}
+function momentsHome(state, when, { immersive, insets, device, search: search3 }) {
+  const live = state.home.find(isLiveRow);
+  const top = immersive ? insets.top || 0 : 0;
+  const header = immersive ? [{
+    type: "Row",
+    key: "header",
+    crossAxisAlignment: "center",
+    padding: { top: SPACING.find((v) => v >= top + 8) || 48, bottom: 12, start: 16, end: 48 },
+    // end: el Close flotante de Kino
+    children: [{ ...brand(when.chosen), flex: 1 }, search3, menuButton]
+  }] : [];
+  const [liveHead, liveList] = live ? liveNow2(live) : [];
+  const middle = [
+    ...askPin(device) && !homeBusy(state) ? [{ ...pinInvite(), margin: { top: 16, start: 16, end: 16 } }] : [],
+    ...live ? [{ ...liveHead, margin: { top: 16 } }, liveList] : []
+  ];
+  const body = momentPage({
+    ...when,
+    header,
+    top,
+    middle,
+    goTitle,
+    hasLive: !!live,
+    adults: adultsSupported(),
+    bottom: immersive ? SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 : 24,
+    budget: (fixed) => ({ count: countNodes, max: NODE_BUDGET2 - countNodes(fixed) - 10 })
+  });
+  if (immersive) return { type: "Scaffold", immersive: true, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand(when.chosen), leading: closeBtn, actions: [search3, menuButton] }, body };
 }
 var TMDB_BD = "https://image.tmdb.org/t/p/w780";
 var bdOf = (u) => typeof u !== "string" ? void 0 : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : void 0;
@@ -6726,18 +6971,18 @@ function slimHome(rows) {
 }
 var MAX_ART = 40;
 var BATCH = 6;
-var paint = (i2, a, hero) => {
+var paint = (i2, a, hero2) => {
   if (a.title) i2.title = esTitle(i2.title, a.title);
   if (a.poster) i2.poster = a.poster;
-  if (a.backdrop) i2.backdrop = hero ? a.backdropLarge : a.backdrop;
+  if (a.backdrop) i2.backdrop = hero2 ? a.backdropLarge : a.backdrop;
   if (a.backdropLarge) i2.backdropLarge = a.backdropLarge;
 };
 async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 9e3, maxFresh = MAX_ART) {
   const seen = /* @__PURE__ */ new Set(), todo = [];
-  const add = (i2, hero) => {
+  const add = (i2, hero2) => {
     if (i2 && i2.id && i2.kind !== "live" && !seen.has(i2.id)) {
       seen.add(i2.id);
-      todo.push({ i: i2, hero });
+      todo.push({ i: i2, hero: hero2 });
     }
   };
   feat.forEach((i2) => add(i2, true));
@@ -6752,13 +6997,13 @@ async function enrichArt(rows, feat, tmdb = makeTmdb(), deadline = Date.now() + 
   let dirty = false, answered = 0;
   const cap = fresh.slice(0, maxFresh);
   for (let n = 0; n < cap.length && deadline - Date.now() > 2e3; n += BATCH) {
-    await Promise.all(cap.slice(n, n + BATCH).map(async ({ i: i2, hero }) => {
+    await Promise.all(cap.slice(n, n + BATCH).map(async ({ i: i2, hero: hero2 }) => {
       const a = await (tmdb.artRaw || tmdb.art).call(tmdb, { title: i2.title, year: i2.year, kind: i2.kind, imdb: i2.ids && i2.ids.imdb }, deadline).catch(() => void 0);
       if (a === void 0) return;
       answered++;
       rememberArt(i2.id, a);
       dirty = true;
-      if (a) paint(i2, a, hero);
+      if (a) paint(i2, a, hero2);
     }));
   }
   if (dirty) saveArt();
@@ -6869,7 +7114,7 @@ function settingsPage(a) {
         text: "Oleada TV est\xE1 usando el servidor alterno. Volver\xE1 al modo normal autom\xE1ticamente.",
         textEn: "Oleada TV is using the alternate server. It will return to normal mode automatically."
       },
-      t2("Oleada TV \xB7 plugin de Kino", "Oleada TV \xB7 Kino plugin", { style: "caption", color: "muted", textAlign: "center" })
+      t3("Oleada TV \xB7 plugin de Kino", "Oleada TV \xB7 Kino plugin", { style: "caption", color: "muted", textAlign: "center" })
     ]);
   }
   const until = fmtPortalDay(a.memberUntil);
@@ -6877,12 +7122,12 @@ function settingsPage(a) {
   const membershipCard = days != null && days > 0 ? { type: "Card", key: "membership", radius: "large", background: "surface", children: [
     { type: "Column", padding: 16, gap: 12, children: [
       { type: "Row", mainAxisAlignment: "spaceBetween", children: [
-        t2("Prueba gratis", "Free trial", { style: "caption", color: "muted" }),
-        ...until ? [t2("hasta el " + until, "until " + until, { style: "caption", color: "muted" })] : []
+        t3("Prueba gratis", "Free trial", { style: "caption", color: "muted" }),
+        ...until ? [t3("hasta el " + until, "until " + until, { style: "caption", color: "muted" })] : []
       ] },
       { type: "Row", crossAxisAlignment: "end", gap: 8, children: [
-        t2(String(days), String(days), { style: "hero", bold: true }),
-        t2("d\xEDas restantes", "days left", { color: "muted" })
+        t3(String(days), String(days), { style: "hero", bold: true }),
+        t3("d\xEDas restantes", "days left", { color: "muted" })
       ] },
       { type: "LinearProgressIndicator", key: "trialbar", value: Math.max(0, Math.min(1, days / 3)) }
     ] }
@@ -6899,14 +7144,14 @@ function settingsPage(a) {
       { type: "Row", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
         { type: "Image", key: "avatar", url: LOGO, aspect: "1:1", w: 48, h: 48, radius: "full", fit: "cover", alt: "", altEn: "" },
         { type: "Column", gap: 4, flex: 1, children: [
-          t2("Sesi\xF3n an\xF3nima", "Anonymous session", { bold: true }),
-          t2("Oleada TV", "Oleada TV", { style: "caption", color: "muted" })
+          t3("Sesi\xF3n an\xF3nima", "Anonymous session", { bold: true }),
+          t3("Oleada TV", "Oleada TV", { style: "caption", color: "muted" })
         ] }
       ] }
     ] },
     membershipCard
   ];
-  children.push(t2("Oleada TV \xB7 plugin de Kino", "Oleada TV \xB7 Kino plugin", { style: "caption", color: "muted", textAlign: "center" }));
+  children.push(t3("Oleada TV \xB7 plugin de Kino", "Oleada TV \xB7 Kino plugin", { style: "caption", color: "muted", textAlign: "center" }));
   return page(bar("Configuraci\xF3n", "Settings", backBtn), children);
 }
 var FACETS = [
@@ -6938,18 +7183,18 @@ function filterBody(state, columns = 3) {
       background: "surfaceVariant",
       onTap: { event: "pickFacet", arg: f.id },
       children: [{ type: "Column", padding: 12, gap: 2, children: [
-        t2(f.es, f.en, { style: "caption", color: "muted" }),
-        t2(facetLabel(f, facets, filter[f.id]), facetLabel(f, facets, filter[f.id]), { bold: true, maxLines: 1 })
+        t3(f.es, f.en, { style: "caption", color: "muted" }),
+        t3(facetLabel(f, facets, filter[f.id]), facetLabel(f, facets, filter[f.id]), { bold: true, maxLines: 1 })
       ] }]
     })) });
     if (FACETS.some((f) => filter[f.id])) body.push({ type: "TextButton", key: "fclear", icon: "close", labelText: "Limpiar filtros", labelTextEn: "Clear filters", onPressed: "clearFilter" });
   }
   const res = state.filterResults;
   if (!res) body.push({ type: "Skeleton", key: "fload", lines: 4 });
-  else if (!res.length) body.push(t2("Sin resultados con estos filtros", "No results for these filters", { color: "muted" }));
+  else if (!res.length) body.push(t3("Sin resultados con estos filtros", "No results for these filters", { color: "muted" }));
   else {
     const n = `${state.filterTotal || res.length} t\xEDtulos`;
-    body.push(t2(n, n.replace("t\xEDtulos", "titles"), { style: "caption", color: "muted" }));
+    body.push(t3(n, n.replace("t\xEDtulos", "titles"), { style: "caption", color: "muted" }));
     body.push({ type: "titleGrid", key: "fres", items: res, columns });
   }
   return body;
@@ -6974,7 +7219,7 @@ function filterPickPage(state, facetId) {
       radius: "large",
       background: v === cur ? "primary" : "surfaceVariant",
       onTap: { event: "setFilter", arg: v },
-      children: [{ type: "Column", padding: 12, children: [t2(label, label, { bold: v === cur, maxLines: 1 })] }]
+      children: [{ type: "Column", padding: 12, children: [t3(label, label, { bold: v === cur, maxLines: 1 })] }]
     };
   };
   return page(bar(f.es, f.en, backBtn), [{ type: "GridView", key: "fopts", columns: 2, gap: 8, children: ["", ...f.list(facets)].map(opt) }]);
@@ -6999,10 +7244,10 @@ function adultPage(state) {
   const found = state.adultSearchItems;
   if (Array.isArray(found)) {
     body.push({ type: "TextButton", key: "aclear", icon: "close", labelText: "Limpiar b\xFAsqueda", labelTextEn: "Clear search", onPressed: "adultClear" });
-    body.push(found.length ? { type: "titleGrid", key: "asearch", items: found, columns: 3 } : t2("Sin resultados", "No results", { color: "muted" }));
+    body.push(found.length ? { type: "titleGrid", key: "asearch", items: found, columns: 3 } : t3("Sin resultados", "No results", { color: "muted" }));
   } else if (!cats) body.push({ type: "Skeleton", key: "aload", lines: 4 });
   else body.push({ type: "GridView", key: "acats", columns: 2, gap: 8, children: cats.map((c) => {
-    const label = t2(c.name, c.name, { style: "h4", bold: true, maxLines: 2, positioned: { left: 12, right: 12, bottom: 10 } });
+    const label = t3(c.name, c.name, { style: "h4", bold: true, maxLines: 2, positioned: { left: 12, right: 12, bottom: 10 } });
     const kids = c.poster ? [
       { type: "Image", url: c.poster, fit: "cover", alt: c.name, altEn: c.name, positioned: { left: 0, top: 0, right: 0, bottom: 0 } },
       { type: "Column", background: "surface", opacity: 0.6, children: [], positioned: { left: 0, top: 0, right: 0, bottom: 0 } },
@@ -7029,7 +7274,7 @@ function adultCatPage(state, id, device) {
   const body = [];
   if (state.adultError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.adultError });
   if (!items) body.push({ type: "Skeleton", key: "aiload", lines: 4 });
-  else if (!items.length) body.push(t2("Sin t\xEDtulos", "No titles", { color: "muted" }));
+  else if (!items.length) body.push(t3("Sin t\xEDtulos", "No titles", { color: "muted" }));
   else body.push({ type: "titleGrid", key: "adult-" + id, items, columns: device === "tv" ? 6 : 3, flex: 1 });
   return (items && items.length ? gridPage : page)(bar(cat.name, cat.name, backBtn), body);
 }
@@ -7073,23 +7318,23 @@ async function screenTree({ state, route, caps, insets, device }) {
   if (route && route.name === "adultos-cat" && state.account) return adultCatPage(state, route.params && route.params.id, device);
   if (route && route.name === "category" && Array.isArray(state.home)) {
     const id = route.params && route.params.id;
-    const row = state.home.find((r) => r.id === id);
-    const head = row ? [row.title, row.titleEn || row.title] : ["", ""];
+    const row2 = state.home.find((r) => r.id === id);
+    const head = row2 ? [row2.title, row2.titleEn || row2.title] : ["", ""];
     if (state.catId === id) {
       const body = [];
       if (state.catError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.catError });
       if (state.catItems == null) body.push({ type: "Skeleton", key: "catload", lines: 4 });
-      else if (!state.catItems.length) body.push(t2("Sin t\xEDtulos", "No titles", { color: "muted" }));
+      else if (!state.catItems.length) body.push(t3("Sin t\xEDtulos", "No titles", { color: "muted" }));
       else body.push({ type: "titleGrid", key: "cat-" + id, items: state.catItems, columns: device === "tv" ? 6 : 3, flex: 1, onEndReached: { event: "catMore" }, loadingMore: !!state.catLoading, done: !state.catNext });
       if (state.catNext && state.catItems && state.catItems.length) body.push({ type: "Text", key: "catMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
       const catTree = (Array.isArray(state.catItems) && state.catItems.length ? gridPage : page)(bar(head[0], head[1], backBtn), body);
       if (state.catEnrichPending && Array.isArray(state.catItems) && state.catItems.length) catTree.every = { ms: 1200, event: "catEnrich" };
       return catTree;
     }
-    if (row) return page(
+    if (row2) return page(
       bar(head[0], head[1], backBtn),
       // fallback: sin ref (fila en vivo) o datos viejos
-      [{ type: "titleGrid", key: "cat-" + row.id, items: row.items, columns: 3 }]
+      [{ type: "titleGrid", key: "cat-" + row2.id, items: row2.items, columns: 3 }]
     );
   }
   if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device, busy: !state.ready || !!state.bgLoad });
@@ -7110,6 +7355,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   } else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" };
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
+  else if (device !== "tv" && state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" };
   else if (device === "tv" && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" };
   return tree;
 }
@@ -7176,7 +7422,7 @@ async function prefetchHomeSnap() {
   try {
     const sn = readHomeSnap();
     if (sn && Date.now() - sn.at < HOME_SNAP_TTL_MS) return false;
-    const hc = await fetchHomeCache();
+    const [hc] = await Promise.all([fetchHomeCache(), refreshMoments()]);
     if (!hc) return false;
     const h = await loadHome(Date.now() + 8e3, false, null, hc);
     if (h.homeError || !Array.isArray(h.home) || !h.home.length) return false;
@@ -7193,6 +7439,7 @@ async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
     const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]);
     const stale2 = !!sn && !(Date.now() - sn.at < HOME_SNAP_TTL_MS), pend = { homeRefreshPending: stale2 };
     const loadH = async () => sn ? { home: sn.home, featured: sn.featured, homeError: null, fromCache: true } : loadHome(deadline, false, null, hc);
+    const momentsPending = momentsStale();
     if (c.relay) {
       const h = await (typeof hint === "function" ? hint() : hint);
       const pre = await relayBlock(h);
@@ -7201,13 +7448,13 @@ async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
       const post = await relayBlock(h, home4.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
       if (!sn) writeHomeSnap(home4);
-      return { state: { ready: true, account: { relay: true }, ...home4, ...pend, enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
+      return { state: { ready: true, account: { relay: true }, ...home4, ...pend, momentsPending, enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
     }
     const sess = c.sess;
     const home3 = await loadH();
     const ok = Array.isArray(home3.home) && home3.home.length > 0;
     if (ok && !sn) writeHomeSnap(home3);
-    return { state: { ready: true, account: sess.meta, ...home3, ...pend, enrichPending: ok && !home3.fromCache, livePending: ok && !!home3.fromCache } };
+    return { state: { ready: true, account: sess.meta, ...home3, ...pend, momentsPending, enrichPending: ok && !home3.fromCache, livePending: ok && !!home3.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -7230,9 +7477,9 @@ async function liveTick(state = {}) {
     } catch (_) {
     }
     writeLiveCache(live);
-    const row = liveRow(live);
-    if (!row || !Array.isArray(state.home)) return { state: done };
-    return { state: { ...done, home: [slimHome([row]).home[0], ...state.home.filter((r) => r.id !== row.id)] } };
+    const row2 = liveRow(live);
+    if (!row2 || !Array.isArray(state.home)) return { state: done };
+    return { state: { ...done, home: [slimHome([row2]).home[0], ...state.home.filter((r) => r.id !== row2.id)] } };
   } catch (_) {
     return { state: done };
   }
@@ -7240,8 +7487,8 @@ async function liveTick(state = {}) {
 var LIVE_SHOW_MS = 15 * 60 * 1e3;
 function withCachedLive(st) {
   if (!st || !st.livePending || !Array.isArray(st.home) || st.home.some((r) => r.id === "en-vivo-ahora")) return st;
-  const row = liveRow(readLiveCache(LIVE_SHOW_MS));
-  return row ? { ...st, home: [slimHome([row]).home[0], ...st.home] } : st;
+  const row2 = liveRow(readLiveCache(LIVE_SHOW_MS));
+  return row2 ? { ...st, home: [slimHome([row2]).home[0], ...st.home] } : st;
 }
 async function homeRefreshTick(state = {}) {
   const off = { homeRefreshPending: false };
@@ -7332,7 +7579,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       };
       const done = (out2) => {
         const w = isWelcomed();
-        return { ...out2, state: { ...withCachedLive(out2.state), welcomed: w, constsError: out2.state.constsError || null, bgLoad: false }, ...w ? {} : { focus: "pwEnter" } };
+        return { ...out2, state: { ...withCachedLive(out2.state), welcomed: w, constsError: out2.state.constsError || null, bgLoad: false, moment: null }, ...w ? {} : { focus: "pwEnter" } };
       };
       const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
       let lazy = null;
@@ -7380,6 +7627,13 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return logoRound(state);
     case "liveLoad":
       return liveTick(state);
+    case "momentsLoad":
+      await refreshMoments();
+      return { state: { momentsPending: false } };
+    case "moment": {
+      const moment = String(arg ?? value ?? "");
+      return MOMENTS.includes(moment) ? { state: { moment } } : null;
+    }
     case "catEnrich":
       return enrichRound(state, "catItems", "catEnrich");
     case "filterEnrich":
@@ -7406,20 +7660,20 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     case "openGenre": {
       const id = arg ?? value;
       const route2 = { push: "category", params: { id } };
-      const row = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
-      if (!row || !row.ref) return { route: route2 };
+      const row2 = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
+      if (!row2 || !row2.ref) return { route: route2 };
       try {
-        const { items, next } = await browse(row.ref);
+        const { items, next } = await browse(row2.ref);
         return { route: route2, state: { catId: id, catItems: items, catNext: next || null, catError: null, catEnrichPending: Array.isArray(items) && items.length > 0, ...ENRICH_RESET("catEnrich") } };
       } catch (e) {
         return { route: route2, state: { catId: id, catItems: null, catNext: null, catError: errorText(e) } };
       }
     }
     case "catMore": {
-      const id = state.catId, row = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
-      if (!row || !row.ref || !state.catNext) return null;
+      const id = state.catId, row2 = (Array.isArray(state.home) ? state.home : []).find((r) => r.id === id);
+      if (!row2 || !row2.ref || !state.catNext) return null;
       try {
-        const { items, next } = await browse(row.ref, state.catNext);
+        const { items, next } = await browse(row2.ref, state.catNext);
         const seen = new Set((state.catItems || []).map((i2) => i2.id));
         const fresh = items.filter((i2) => !seen.has(i2.id));
         return { state: { catItems: fitList(state, "catItems", [...state.catItems || [], ...fresh]), catNext: next || null, catEnrichPending: true, ...ENRICH_RESET("catEnrich") } };
@@ -7532,7 +7786,7 @@ function withCachedArt(items) {
 }
 var PAGE_SIZE3 = 25;
 var https = (u) => typeof u === "string" && u.startsWith("http://") ? "https://" + u.slice(7) : u || "";
-var byType = (list, t3) => Array.isArray(list) && list.find((p) => p && p.fileType === t3 && p.fileUrl);
+var byType = (list, t4) => Array.isArray(list) && list.find((p) => p && p.fileType === t4 && p.fileUrl);
 function posterFrom(list) {
   if (!Array.isArray(list)) return "";
   return https((byType(list, "icon") || byType(list, "banner") || list.find((p) => p && p.fileUrl) || {}).fileUrl);
@@ -7663,7 +7917,7 @@ async function categories({ fetchImpl } = {}) {
     { fetchImpl }
   );
   const tags = ans?.data?.tags;
-  return Array.isArray(tags) ? tags.map((t3) => ({ id: t3, title: t3 })) : [];
+  return Array.isArray(tags) ? tags.map((t4) => ({ id: t4, title: t4 })) : [];
 }
 async function shelveData(columnId, page2, fetchImpl) {
   const ans = await withAuth(
@@ -8065,7 +8319,7 @@ function sign({ context }) {
 // src/football.js
 var arr = (x2) => Array.isArray(x2) ? x2 : [];
 var str3 = (x2) => x2 == null ? "" : String(x2);
-var team = (t3) => ({ name: str3(t3 && t3.teamName), alias: str3(t3 && t3.teamAlias), logo: https(str3(t3 && t3.teamLogo)) });
+var team = (t4) => ({ name: str3(t4 && t4.teamName), alias: str3(t4 && t4.teamAlias), logo: https(str3(t4 && t4.teamLogo)) });
 var get = (sess, path2, fetchImpl) => callGet(sess, path2, { fetchImpl }).then((r) => r && r.data || {});
 function parseMatch(list, channelCode) {
   const g = arr(list).find((x2) => x2 && arr(x2.channelInfoList).some((c) => c && c.channelCode === channelCode));
@@ -8087,8 +8341,8 @@ function matchByChannelCode(channelCode, { fetchImpl } = {}) {
   }, { fetchImpl });
 }
 var KINDS = { 1: "goal", 2: "yellow", 3: "red", 4: "sub" };
-var minOf = (t3) => {
-  const m = /(\d+)(?:\s*\+\s*(\d+))?/.exec(str3(t3));
+var minOf = (t4) => {
+  const m = /(\d+)(?:\s*\+\s*(\d+))?/.exec(str3(t4));
   return m ? Number(m[1]) + (m[2] ? Number(m[2]) / 100 : 0) : 0;
 };
 function parseTimeline(data) {
@@ -8106,10 +8360,10 @@ function parseTimeline(data) {
   return out.sort((x2, y) => x2.min - y.min);
 }
 var player = (p) => ({ name: str3(p && p.name), number: str3(p && p.number) });
-var side = (t3) => ({
-  squad: str3(t3 && t3.squad),
-  goalkeeper: t3 && t3.goalkeeper && t3.goalkeeper.name ? player(t3.goalkeeper) : null,
-  players: arr(t3 && t3.playerList).flatMap((row) => arr(row)).filter((p) => p && p.name).map(player)
+var side = (t4) => ({
+  squad: str3(t4 && t4.squad),
+  goalkeeper: t4 && t4.goalkeeper && t4.goalkeeper.name ? player(t4.goalkeeper) : null,
+  players: arr(t4 && t4.playerList).flatMap((row2) => arr(row2)).filter((p) => p && p.name).map(player)
 });
 var parseLineUps = (data) => ({ a: side(data && data.team_a), b: side(data && data.team_b) });
 var timeline = (gameId, { fetchImpl } = {}) => withAuth(async (sess) => parseTimeline(await get(sess, "epg/v2/getTeamEvent?gameId=" + encodeURIComponent(gameId), fetchImpl)), { fetchImpl });
@@ -8161,7 +8415,7 @@ var TABS = [
 ];
 var ICON = { goal: "\u26BD", yellow: "\u{1F7E8}", red: "\u{1F7E5}", sub: "\u{1F501}", other: "\u2022" };
 var STATE = { in: ["EN VIVO", "LIVE", "error"], pre: ["POR COMENZAR", "UPCOMING", "muted"], post: ["FINALIZADO", "FULL TIME", "muted"] };
-var tname = (t3) => t3.name || t3.alias || "?";
+var tname = (t4) => t4.name || t4.alias || "?";
 var T2 = (text2, textEn, extra) => ({ type: "Text", text: text2, ...textEn != null ? { textEn } : {}, ...extra });
 var logoNode = (u, alt) => String(u).startsWith("https://") ? { type: "Image", url: u, aspect: "1:1", fit: "contain", h: 48, alt, altEn: alt } : { type: "Column", w: 48, h: 48, children: [] };
 function headerNode(m, bg = {}) {
@@ -8224,7 +8478,7 @@ async function livePanel(channelCode, title, tabWanted, features) {
     bg = badgesFor([m.teamA.name, m.teamB.name]);
   } catch (_) {
   }
-  const tab = TABS.some((t3) => t3.id === tabWanted) ? tabWanted : "crono";
+  const tab = TABS.some((t4) => t4.id === tabWanted) ? tabWanted : "crono";
   let body = [];
   try {
     if (tab === "form") body = lineupNodes(m, await lineUps(m.gameId));

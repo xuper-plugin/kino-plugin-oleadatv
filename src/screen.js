@@ -21,6 +21,8 @@ import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
 import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
+import { MOMENTS, momentAt, readMoment, momentsStale, refreshMoments } from "./momentos.js";
+import { momentPage, menuButton, brand as momentBrand } from "./ui/momentos.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
 
@@ -164,7 +166,7 @@ const PIN_KEY = "pin1";
 const askPin = (device) => device !== "tv" && (() => { try { return !globalThis.kino.storage.get(PIN_KEY); } catch (_) { return false; } })();
 // Kino atiende una llamada a la vez y descarta un go.addShortcut que llega más de 5 s después del toque: la tarjeta espera a
 // que el home no tenga tics de fondo pendientes, así "Agregar" nunca queda en fila detrás de uno.
-const homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.bgLoad));
+const homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.momentsPending || s.bgLoad));
 // plano a propósito (Column, sin Card): Kino limita la profundidad de nodos
 const pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
   { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
@@ -185,6 +187,12 @@ function homePage(state, caps = [], insets = {}, device) {
   const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
   // Botón redondo en surface (como el mockup); el IconButton va dentro para conservar etiqueta y foco.
   const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
+
+  // Con momentos.json (solo teléfono): el Inicio según la hora; sin él, todo lo de abajo sigue igual.
+  const date = new Date(), current = momentAt(date.getHours()); // hora local del teléfono
+  const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
+  const data = device !== "tv" && !state.homeError && rows && rows.length ? readMoment(chosen) : null;
+  if (data) return momentsHome(state, { chosen, current, data, date }, { immersive, insets, device, search });
 
   const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
   if (state.homeError) {
@@ -221,6 +229,23 @@ function homePage(state, caps = [], insets = {}, device) {
     return { type: "Scaffold", immersive: true, body };
   }
   return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search] }, body };
+}
+
+function momentsHome(state, when, { immersive, insets, device, search }) {
+  const live = state.home.find(isLiveRow);
+  const top = immersive ? insets.top || 0 : 0;
+  const header = immersive ? [{ type: "Row", key: "header", crossAxisAlignment: "center",
+    padding: { top: SPACING.find((v) => v >= top + 8) || 48, bottom: 12, start: 16, end: 48 }, // end: el Close flotante de Kino
+    children: [{ ...momentBrand(when.chosen), flex: 1 }, search, menuButton] }] : [];
+  const [liveHead, liveList] = live ? liveNow(live) : [];
+  const middle = [
+    ...(askPin(device) && !homeBusy(state) ? [{ ...pinInvite(), margin: { top: 16, start: 16, end: 16 } }] : []),
+    ...(live ? [{ ...liveHead, margin: { top: 16 } }, liveList] : [])];
+  const body = momentPage({ ...when, header, top, middle, goTitle, hasLive: !!live, adults: adultsSupported(),
+    bottom: immersive ? SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 : 24,
+    budget: (fixed) => ({ count: countNodes, max: NODE_BUDGET - countNodes(fixed) - 10 }) }); // 10: Scaffold, barra, Stack y fondos
+  if (immersive) return { type: "Scaffold", immersive: true, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: momentBrand(when.chosen), leading: closeBtn, actions: [search, menuButton] }, body };
 }
 
 // el fondo de un título para la cabecera de TV (focusData), corto porque el estado de Kino tope 64 KB: de TMDB solo "/<id>.jpg"
@@ -636,6 +661,7 @@ async function screenTree({ state, route, caps, insets, device }) {
   else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
+  else if (device !== "tv" && state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
   else if (device === "tv" && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" }; // logos del título de fondo
   return tree;
 }
@@ -710,7 +736,7 @@ export async function prefetchHomeSnap() {
   try {
     const sn = readHomeSnap();
     if (sn && Date.now() - sn.at < HOME_SNAP_TTL_MS) return false;
-    const hc = await fetchHomeCache();
+    const [hc] = await Promise.all([fetchHomeCache(), refreshMoments()]); // momentos.json queda listo para la primera apertura
     if (!hc) return false;
     const h = await loadHome(Date.now() + 8000, false, null, hc);
     if (h.homeError || !Array.isArray(h.home) || !h.home.length) return false;
@@ -729,6 +755,7 @@ async function load(hint, { snap = false, direct = false } = {}) {
     const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]); // el JSON baja en paralelo a la activación; el home no espera al portal
     const stale = !!sn && !(Date.now() - sn.at < HOME_SNAP_TTL_MS), pend = { homeRefreshPending: stale };
     const loadH = async () => (sn ? { home: sn.home, featured: sn.featured, homeError: null, fromCache: true } : loadHome(deadline, false, null, hc));
+    const momentsPending = momentsStale(); // momentos.json se baja en un tic: el open no lo espera
     if (c.relay) { // modo alterno: catálogo por el backend (src/relay)
       const h = await (typeof hint === "function" ? hint() : hint); // el Bearer recién sacado (mint) antes de leerlo
       const pre = await relayBlock(h);
@@ -737,14 +764,14 @@ async function load(hint, { snap = false, direct = false } = {}) {
       const post = await relayBlock(h, home.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
       if (!sn) writeHomeSnap(home);
-      return { state: { ready: true, account: { relay: true }, ...home, ...pend, enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
+      return { state: { ready: true, account: { relay: true }, ...home, ...pend, momentsPending, enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
     }
     const sess = c.sess;
     // Dibujo rápido: imágenes del portal, sin TMDB. El enriquecido TMDB corre después en el tic de fondo "enrich".
     const home = await loadH();
     const ok = Array.isArray(home.home) && home.home.length > 0;
     if (ok && !sn) writeHomeSnap(home);
-    return { state: { ready: true, account: sess.meta, ...home, ...pend, enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
+    return { state: { ready: true, account: sess.meta, ...home, ...pend, momentsPending, enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -855,7 +882,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
       const welcomed = isWelcomed(), retry = name === "retry", t0 = Date.now();
       const rawBlob = () => { try { return JSON.stringify(globalThis.kino.storage.get("oltv:consts")); } catch (_) { return null; } };
-      const done = (out) => { const w = isWelcomed(); return { ...out, state: { ...withCachedLive(out.state), welcomed: w, constsError: out.state.constsError || null, bgLoad: false }, ...(w ? {} : { focus: "pwEnter" }) }; }; // se mira al terminar: Ingresar pudo pulsarse durante la carga // la TV abre con el foco en Ingresar, no en la X
+      const done = (out) => { const w = isWelcomed(); return { ...out, state: { ...withCachedLive(out.state), welcomed: w, constsError: out.state.constsError || null, bgLoad: false, moment: null }, ...(w ? {} : { focus: "pwEnter" }) }; }; // se mira al terminar: Ingresar pudo pulsarse durante la carga // la TV abre con el foco en Ingresar, no en la X
       const failed = (o) => !!(o.state.loadError || o.state.homeError || o.state.constsError);
       // Con aportes apagados y en directo no se pide identity: load() lo saca solo si cae al relay (una vez por apertura).
       let lazy = null;
@@ -895,6 +922,13 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return logoRound(state);
     case "liveLoad":
       return liveTick(state);
+    case "momentsLoad": // tic: momentos.json de fondo
+      await refreshMoments();
+      return { state: { momentsPending: false } };
+    case "moment": { // píldora Mañana/Tarde/Noche/Trasnocho: todo sale de la copia guardada, sin red
+      const moment = String(arg ?? value ?? "");
+      return MOMENTS.includes(moment) ? { state: { moment } } : null;
+    }
     case "catEnrich":
       return enrichRound(state, "catItems", "catEnrich");
     case "filterEnrich":
