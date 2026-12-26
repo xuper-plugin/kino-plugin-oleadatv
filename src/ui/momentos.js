@@ -61,17 +61,17 @@ function heroCard(i, n, scrim, goTitle) {
       ...(i.genre ? [t(i.genre.es, i.genre.en, { style: "caption", maxLines: 1, opacity: 0.8 })] : [])] }] };
 }
 
+// Sin Column alrededor: dentro del ListView quedaba en 11 niveles y Kino corta en 10. `fill` + PHONE lo centran en la columna.
 function hero(items, art, goTitle) {
-  return { type: "Column", key: "hero", fill: true, padding: PAD, crossAxisAlignment: "stretch", children: [ // fill: sin él PHONE no tiene dónde centrar
-    { type: "Stack", key: "hero-box", fill: true, ...PHONE, children: [
-      picture(CLEAR, { key: "hero-size", aspect: "1:1" }), ...items.slice(0, 3).map((i, n) => heroCard(i, n, art.scrim, goTitle))] }] };
+  return { type: "Stack", key: "hero", fill: true, ...PHONE, margin: PAD, children: [
+    picture(CLEAR, { key: "hero-size", aspect: "1:1" }), ...items.slice(0, 3).map((i, n) => heroCard(i, n, art.scrim, goTitle))] };
 }
 
 // 236x134 (w 240 menos 4 de padding) y 108x162 (w 120 menos 12): Kino no admite 236 ni 108 como tamaño.
 function row(r, goTitle, weekday) {
   const es = r.title === WEEKEND_TITLE && weekday ? "Para seguir entre semana" : r.title;
   const en = es !== r.title ? "Keep watching this week" : r.titleEn;
-  const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, onTap: goTitle(c), children: [
+  const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, radius: r.wide ? "large" : "medium", onTap: goTitle(c), children: [
     picture((r.wide && c.backdrop) || c.poster, { aspect: r.wide ? "236:134" : "2:3", radius: r.wide ? "large" : "medium", alt: c.title, altEn: c.title })] });
   return [t(es, en, { key: "mhead-" + r.id, style: "h3", bold: true, maxLines: 1, padding: { top: 24, bottom: 8, ...PAD } }),
     { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card) }];
@@ -108,11 +108,20 @@ export function momentPage({ chosen, current, data, date, header, top, bottom, m
   const room = budget(head);
   let used = rows.reduce((n, r) => n + room.count(r), 0);
   while (used > room.max && rows.length) used -= room.count(rows.pop()); // Kino corta en silencio: mejor una fila menos
-  return { type: "SingleChildScrollView", key: "momentScroll", children: [{ type: "Stack", key: "momentStack", children: [
-    // el color de la página: el tema de Kino es uno solo, así que se cubre con cuatro franjas de 640 dp (alcanzan 2.560)
-    ...[0, 25, 50, 75].map((y) => picture(art.bg, { key: "bg" + y, h: 640, positioned: { top: `${y}%`, left: 0, right: 0 } })),
-    picture(art.sky, { key: "sky", aspect: `412:${340 + top}`, positioned: { top: 0, left: 0, right: 0 } }),
-    picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
-    { type: "Column", key: "momentPage", fill: true, padding: { bottom }, children: [...head, ...rows.flat()] },
-  ] }] };
+  const lead = header.length + 3; // lo que va sobre el cielo: cabecera, saludo, píldoras y hero
+  // ListView: Kino baja 4 imágenes a la vez y en orden; así la portada no espera detrás de todos los afiches.
+  return { type: "Stack", key: "momentStack", flex: 1, children: [
+    // el color de la página: el tema de Kino es uno solo, así que se cubre con una imagen fija detrás
+    picture(art.bg, { key: "bg", aspect: "9:20", positioned: FILL }),
+    { type: "ListView", key: "momentScroll", gap: 0, positioned: FILL, items: [
+      { type: "Stack", key: "momentTop", fill: true, children: [
+        picture(art.sky, { key: "sky", aspect: `412:${340 + top}`, positioned: { top: 0, left: 0, right: 0 } }),
+        picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
+        { type: "Column", key: "momentPage", fill: true, children: head.slice(0, lead) },
+      ] },
+      ...head.slice(lead),
+      ...rows.flat(),
+      { type: "Spacer", key: "momentEnd", h: bottom },
+    ] },
+  ] };
 }

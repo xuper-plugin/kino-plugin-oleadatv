@@ -6602,18 +6602,15 @@ function heroCard(i2, n, scrim, goTitle2) {
   ] };
 }
 function hero(items, art, goTitle2) {
-  return { type: "Column", key: "hero", fill: true, padding: PAD, crossAxisAlignment: "stretch", children: [
-    // fill: sin él PHONE no tiene dónde centrar
-    { type: "Stack", key: "hero-box", fill: true, ...PHONE, children: [
-      picture(CLEAR, { key: "hero-size", aspect: "1:1" }),
-      ...items.slice(0, 3).map((i2, n) => heroCard(i2, n, art.scrim, goTitle2))
-    ] }
+  return { type: "Stack", key: "hero", fill: true, ...PHONE, margin: PAD, children: [
+    picture(CLEAR, { key: "hero-size", aspect: "1:1" }),
+    ...items.slice(0, 3).map((i2, n) => heroCard(i2, n, art.scrim, goTitle2))
   ] };
 }
 function row(r, goTitle2, weekday) {
   const es = r.title === WEEKEND_TITLE && weekday ? "Para seguir entre semana" : r.title;
   const en = es !== r.title ? "Keep watching this week" : r.titleEn;
-  const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, onTap: goTitle2(c), children: [
+  const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, radius: r.wide ? "large" : "medium", onTap: goTitle2(c), children: [
     picture(r.wide && c.backdrop || c.poster, { aspect: r.wide ? "236:134" : "2:3", radius: r.wide ? "large" : "medium", alt: c.title, altEn: c.title })
   ] });
   return [
@@ -6662,13 +6659,21 @@ function momentPage({ chosen, current, data, date, header, top, bottom, middle, 
   const room = budget(head);
   let used = rows.reduce((n, r) => n + room.count(r), 0);
   while (used > room.max && rows.length) used -= room.count(rows.pop());
-  return { type: "SingleChildScrollView", key: "momentScroll", children: [{ type: "Stack", key: "momentStack", children: [
-    // el color de la página: el tema de Kino es uno solo, así que se cubre con cuatro franjas de 640 dp (alcanzan 2.560)
-    ...[0, 25, 50, 75].map((y) => picture(art.bg, { key: "bg" + y, h: 640, positioned: { top: `${y}%`, left: 0, right: 0 } })),
-    picture(art.sky, { key: "sky", aspect: `412:${340 + top}`, positioned: { top: 0, left: 0, right: 0 } }),
-    picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
-    { type: "Column", key: "momentPage", fill: true, padding: { bottom }, children: [...head, ...rows.flat()] }
-  ] }] };
+  const lead = header.length + 3;
+  return { type: "Stack", key: "momentStack", flex: 1, children: [
+    // el color de la página: el tema de Kino es uno solo, así que se cubre con una imagen fija detrás
+    picture(art.bg, { key: "bg", aspect: "9:20", positioned: FILL2 }),
+    { type: "ListView", key: "momentScroll", gap: 0, positioned: FILL2, items: [
+      { type: "Stack", key: "momentTop", fill: true, children: [
+        picture(art.sky, { key: "sky", aspect: `412:${340 + top}`, positioned: { top: 0, left: 0, right: 0 } }),
+        picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
+        { type: "Column", key: "momentPage", fill: true, children: head.slice(0, lead) }
+      ] },
+      ...head.slice(lead),
+      ...rows.flat(),
+      { type: "Spacer", key: "momentEnd", h: bottom }
+    ] }
+  ] };
 }
 
 // src/screen.js

@@ -29,7 +29,7 @@ const state = (extra) => ({ ready: true, welcomed: true, account: { email: "a@b.
 const phone = (st, caps = ["immersive", "searchHere"], device = "phone") => screen({ state: st, route: { name: "main" }, caps, insets: { top: 37, bottom: 0 }, device });
 const nodes = (t, out = []) => { if (t && typeof t === "object") { if (typeof t.type === "string") out.push(t); for (const v of Object.values(t)) nodes(v, out); } return out; };
 const byKey = (t, k) => nodes(t).find((n) => n.key === k);
-const page = (t) => byKey(t, "momentPage").children.map((n) => n.key);
+const page = (t) => [...byKey(t, "momentPage").children, ...byKey(t, "momentScroll").items.slice(1, -1)].map((n) => n.key);
 const load = async (f = file()) => { net = (u) => (u === MOMENTS_RAW_URL ? f : null); assert.equal(await refreshMoments(), true); calls = []; return f; };
 const at = (t, iso) => t.mock.timers.enable({ apis: ["Date"], now: new Date(iso).getTime() }); // sin zona: hora local
 
@@ -82,7 +82,7 @@ test("orden del Inicio: cielo, marca con buscar y menú, saludo, píldoras, hero
   assert.deepEqual(byKey(tree, "header").children.map((n) => n.key), ["brand", undefined, "momentMenuBtn"]);
   assert.deepEqual(byKey(tree, "greeting").children.map((n) => n.text), ["Buenas noches", "Sábado, para quedarse despierto"]);
   assert.deepEqual(byKey(tree, "moments").children.filter((n) => n.background === "primary").map((n) => n.key), ["moment-noche"]);
-  const [size, big, ...small] = byKey(tree, "hero-box").children;
+  const [size, big, ...small] = byKey(tree, "hero").children;
   assert.deepEqual([size.aspect, small.length], ["1:1", 2]);
   assert.deepEqual([big, ...small].map((n) => n.positioned), [ // 219 x 380 y dos de 151 x 185, a 10 dp, en partes de 380
     { left: "0%", top: "0%", width: "57.6316%", height: "100%" }, { left: "60.2632%", top: "0%", width: "39.7368%", height: "48.6842%" },
@@ -91,6 +91,11 @@ test("orden del Inicio: cielo, marca con buscar y menú, saludo, píldoras, hero
   assert.equal(nodes(big).some((n) => n.key === "hero-tag" && n.children[0].text === "Para todos"), true);
   assert.equal(byKey(tree, "mrow-r0").children[0].w, 240);
   assert.equal(byKey(tree, "mrow-r1").children[0].w, 120);
+  assert.equal(byKey(tree, "momentScroll").type, "ListView");
+  // toda tarjeta abre al tocarla: la pulsación va en una caja con radio, nunca en la imagen
+  assert.deepEqual(nodes(tree).filter((n) => n.type === "Image" && n.onTap), []);
+  for (const card of [big, ...small, ...byKey(tree, "mrow-r0").children, ...byKey(tree, "mrow-r1").children])
+    assert.ok(card.radius && card.onTap?.go.title && ["Stack", "Column"].includes(card.type), card.key);
   // una imagen sin aspect ni h sale 16:9 dentro de cualquier hueco: el cielo, el fondo y los degradados llevan uno
   assert.deepEqual(nodes(byKey(tree, "momentStack")).filter((n) => n.type === "Image" && !n.aspect && !n.h).map((n) => n.key || n.url.slice(0, 40)), []);
   assert.deepEqual(byKey(tree, "momentMenu").items.map((i) => i.label), ["Películas", "Series", "Kids", "Anime", "En vivo", "Filtrar", "+18", "Ajustes"]);
@@ -104,7 +109,7 @@ test("tocar otro momento cambia saludo, hero y filas sin pedir red", async (t) =
   assert.deepEqual(ans, { state: { moment: "manana" } });
   const tree = await phone(state(ans.state));
   assert.equal(byKey(tree, "greeting").children[0].text, "Para la mañana");
-  assert.notEqual(byKey(tree, "hero-box").children[1].key, byKey(before, "hero-box").children[1].key);
+  assert.notEqual(byKey(tree, "hero").children[1].key, byKey(before, "hero").children[1].key);
   assert.deepEqual(calls, []);
   assert.equal(await screenEvent({ name: "moment", arg: "x", state: state() }), null);
 });
