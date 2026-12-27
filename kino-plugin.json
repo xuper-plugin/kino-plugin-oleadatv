@@ -1,7 +1,7 @@
 {
   "id": "oleadatv",
   "name": "Oleada TV",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "apiVersion": 35,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -61,6 +61,7 @@
     "icon": "movie"
   },
   "screen": {
+    "orientation": "portrait",
     "label": "Oleada TV",
     "labelEn": "Oleada TV",
     "icon": "person",
@@ -84,7 +85,7 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "c21e4d5fad5aa43ef825932a7fcee61e909d3050d2a4659f621a2c01076b035c0c86c67b5e09379e23607bc3c374657c3fa3a31344873a0b1149500647fefc01"
+    "value": "00b11760b79ecfd6c83c4c78fece4968692c4b3d22478498e504f38fa16dacdf20e65cceb8418d757f5772fcc2dfc5abed106f2a154a00e0b6ee03d3f72f7607"
   },
   "bundles": [
     "kinotvapp/kino-plugin-imdb-api"
