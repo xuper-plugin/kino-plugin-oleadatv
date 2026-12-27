@@ -6084,7 +6084,7 @@ var T = {
     kofi: "\u2615 Ko-fi",
     cafecito: "\u2615 Cafecito",
     scan: "Para apoyar, escanea con tu celular:",
-    enter: "Subirme a la ola",
+    enter: "Ingresar ahora",
     busy: "Cargando\u2026",
     enterHint: "Puedes entrar ahora, apoyes o no."
   },
@@ -6094,7 +6094,7 @@ var T = {
     kofi: "\u2615 Ko-fi",
     cafecito: "\u2615 Cafecito",
     scan: "To support, scan with your phone:",
-    enter: "Catch the wave",
+    enter: "Enter now",
     busy: "Loading\u2026",
     enterHint: "You can come in now, whether you support or not."
   }

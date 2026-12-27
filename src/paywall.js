@@ -13,13 +13,13 @@ const T = {
     title: "Entre todos hacemos la ola",
     body: "Si Oleada te acompaña en la mañana, en la tarde o en el trasnocho, ayúdanos a mantenerla viva. Es voluntario, desde 1 dólar.",
     kofi: "☕ Ko-fi", cafecito: "☕ Cafecito", scan: "Para apoyar, escanea con tu celular:",
-    enter: "Subirme a la ola", busy: "Cargando…", enterHint: "Puedes entrar ahora, apoyes o no.",
+    enter: "Ingresar ahora", busy: "Cargando…", enterHint: "Puedes entrar ahora, apoyes o no.",
   },
   en: {
     title: "Together we make the wave",
     body: "If Oleada keeps you company in the morning, the afternoon or late at night, help us keep it alive. It is voluntary, from 1 dollar.",
     kofi: "☕ Ko-fi", cafecito: "☕ Cafecito", scan: "To support, scan with your phone:",
-    enter: "Catch the wave", busy: "Loading…", enterHint: "You can come in now, whether you support or not.",
+    enter: "Enter now", busy: "Loading…", enterHint: "You can come in now, whether you support or not.",
   },
 };
 
