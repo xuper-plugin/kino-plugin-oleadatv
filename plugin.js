@@ -6125,8 +6125,9 @@ var enterButton = (busy, extra) => ({
   children: [text2("pwEnterT", busy ? "busy" : "enter", "h4", { bold: true, maxLines: 1 })]
 });
 var coffee = (key, id) => ({ type: "Stack", key, weight: 1, radius: "full", onTap: key, children: [
-  img(key + "Veil", VEIL, "1:1", { h: 48, positioned: FILL }),
-  { type: "Row", key: key + "Row", justify: "center", padding: { y: 16 }, children: [text2(key + "T", id, "p", { bold: true, maxLines: 1 })] }
+  // sin `aspect` (con él, el velo sale como un cuadro en el centro) y con `fill`, o el nombre se pega a la izquierda
+  { type: "Image", key: key + "Veil", url: VEIL, fit: "cover", h: 48, alt: "", altEn: "", positioned: FILL },
+  { type: "Row", key: key + "Row", fill: true, justify: "center", padding: { y: 16 }, children: [text2(key + "T", id, "p", { bold: true, maxLines: 1 })] }
 ] });
 function phone(ctx) {
   const insets = ctx.insets || {};
@@ -6154,7 +6155,7 @@ function phone(ctx) {
         // el alto del dibujo hasta las palabras, proporcional al ancho como el paisaje
         low ? { type: "Spacer", key: "pwTop", h: sp((insets.top || 0) + 16) } : { type: "Stack", key: "pwScene", fill: true, ...PHONE, children: [
           img("pwSceneBox", CLEAR, "404:470"),
-          { type: "Column", key: "pwNameBox", fill: true, positioned: { left: 0, right: 0, top: pct(78, 470) }, children: [name] }
+          { type: "Column", key: "pwNameBox", fill: true, crossAxisAlignment: "stretch", positioned: { left: 0, right: 0, top: pct(78, 470) }, children: [name] }
         ] },
         column("pwWords", 0, 16, [
           text2("pwTitle", "title", "h3", { bold: true, textAlign: "center" }),

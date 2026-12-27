@@ -85,7 +85,7 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "00b11760b79ecfd6c83c4c78fece4968692c4b3d22478498e504f38fa16dacdf20e65cceb8418d757f5772fcc2dfc5abed106f2a154a00e0b6ee03d3f72f7607"
+    "value": "3471b8a3a70bdd28092a074fa39f7a2dc85b194eb2bebe7f0defc951d58281046696c840a5c39ea5bf3640b8c8ab621d7873f06e0161275a693ec7ff8774250d"
   },
   "bundles": [
     "kinotvapp/kino-plugin-imdb-api"
