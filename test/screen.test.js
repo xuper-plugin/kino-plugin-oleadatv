@@ -252,6 +252,22 @@ test("fila en vivo: tarjetas con liga, EN VIVO, escudos, vs sin marcador y go.pl
   assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/);
   for (const x of ["Alfa", "Beta", "c/a.png", "c/b.png", "Liga X", "EN VIVO", "vs"]) assert.ok(card.includes(x), x);
   assert.equal(kids.some((n) => n.key === "row-en-vivo-ahora"), false);
+  assert.ok(JSON.stringify(kids.find((n) => n.key === "live-head")).includes("En vivo ahora"));
+});
+
+test("un partido que no ha empezado dice cuándo, no EN VIVO; al llegar la hora vuelve a EN VIVO", async () => {
+  const draw = async (start) => {
+    const row = { ...liveRow, items: liveRow.items.map((i) => ({ ...i, start })) };
+    const st = homeState({ home: [row, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
+    const kids = fl(await screen({ state: st, route: { name: "main" } }));
+    return [JSON.stringify(kids.find((n) => n.key === "live-head")), JSON.stringify(kids.find((n) => n.key === "live-grid").children[0])];
+  };
+  const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
+  const [head, card] = await draw(d.toISOString());
+  assert.ok(head.includes("Próximos partidos"));
+  assert.ok(card.includes("Mañana 9:00 a. m.") && card.includes("Tomorrow 9:00 AM") && !card.includes("EN VIVO"));
+  const [head2, card2] = await draw(new Date(Date.now() - 60000).toISOString());
+  assert.ok(head2.includes("En vivo ahora") && card2.includes("EN VIVO"));
 });
 
 test("slimHome: sin top10/picks; serie conserva backdrop y el partido, liga y marcador", async () => {

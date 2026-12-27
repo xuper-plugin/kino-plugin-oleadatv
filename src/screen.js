@@ -22,7 +22,7 @@ import { tvView } from "./tv/view.js";
 import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
 import { MOMENTS, momentAt, readMoment, momentsStale, refreshMoments } from "./momentos.js";
-import { momentPage, menuButton, pinRow, brand as momentBrand } from "./ui/momentos.js";
+import { momentPage, menuButton, pinRow, kickoff, liveTitle, brand as momentBrand } from "./ui/momentos.js";
 import { momentTvView } from "./ui/momentosTv.js";
 
 const t = (text, textEn, extra) => ({ type: "Text", text, textEn, ...extra });
@@ -105,14 +105,15 @@ export function liveCard(m) {
   // fallback balón: si el escudo no carga (URL muerta del portal) o no hay, dibuja ⚽ en vez de la imagen rota.
   const ballBox = t("⚽", "⚽", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...(String(u).startsWith("https://") ? { url: u } : {}), aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
+  const soon = kickoff(m.start);
   // Stack con hijos positioned (flex no vale dentro de un PageView): liga arriba a la izquierda, badge a la derecha, equipos en mitades.
   const teamCol = (crest, name, at) => ({ type: "Column", justify: "center", crossAxisAlignment: "center", gap: 8, positioned: { ...at, top: 28, bottom: 0, width: "40%" }, children: [
     logo(crest, name), t(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" }) ] });
   return { type: "Card", key: "live-" + m.id, radius: "large", background: SURFACE, padding: 12, margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
     children: [{ type: "Stack", h: 120, children: [
-      t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
-      { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
+      t(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: soon ? 140 : 80 } }),
+      { type: "Badge", text: soon ? soon[0] : "EN VIVO", textEn: soon ? soon[1] : "LIVE", color: soon ? "muted" : "primary", positioned: { right: 0, top: 0 } },
       teamCol(m.crestA, m.teamA, { left: 0 }),
       { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t("vs", "vs", { style: "caption", color: "muted" })] },
       teamCol(m.crestB, m.teamB, { right: 0 }),
@@ -122,7 +123,7 @@ export function liveCard(m) {
 // "En vivo ahora": PageView de tarjetas de partido.
 function liveNow(row) {
   return [{ type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
+      t(...liveTitle(row.items), { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }] },
     { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(liveCard) }];
 }
@@ -313,7 +314,7 @@ export function slimHome(rows) {
         ...lgOf(i),
         ...(/^tt\d{5,10}$/.test(i.ids?.imdb) ? { ids: { imdb: i.ids.imdb } } : {}), // para trailer(): IMDb sin red
         ...(bdOf(i.backdrop) ? { bd: bdOf(i.backdrop) } : {}), // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
-        ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league } : {}) })).map(packItem),
+        ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league, start: i.start } : {}) })).map(packItem),
     })),
   };
 }
@@ -667,7 +668,7 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   const tvWhen = device === "tv" ? momentWhen(state) : null;
   const momentsTv = tvWhen && (() => {
     const live = state.home.find(isLiveRow);
-    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard) });
+    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
   });
   const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone, momentsTv }) : phone();
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }

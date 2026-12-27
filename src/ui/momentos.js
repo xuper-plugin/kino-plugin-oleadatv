@@ -22,6 +22,19 @@ export const PHRASE = {
   manana: ["con los niños en la casa", "with the kids at home"], tarde: ["anime y acción", "anime and action"],
   noche: ["para quedarse despierto", "a night to stay up"], trasnocho: ["con la luz apagada", "with the lights off"] };
 export const DAYS = [["Domingo", "Sunday"], ["Lunes", "Monday"], ["Martes", "Tuesday"], ["Miércoles", "Wednesday"], ["Jueves", "Thursday"], ["Viernes", "Friday"], ["Sábado", "Saturday"]];
+/** Cuándo empieza un partido, a la hora de este aparato: [es, en], o null si ya empezó o no se sabe. Sin Intl: QuickJS no lo trae. */
+export function kickoff(start, now = new Date()) {
+  const d = new Date(start || NaN);
+  if (!(d.getTime() > now.getTime())) return null;
+  const midnight = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((midnight(d) - midnight(now)) / 86400000), pm = d.getHours() >= 12;
+  const [es, en] = days === 0 ? ["Hoy", "Today"] : days === 1 ? ["Mañana", "Tomorrow"] : DAYS[d.getDay()];
+  const hm = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return [`${es} ${hm} ${pm ? "p. m." : "a. m."}`, `${en} ${hm} ${pm ? "PM" : "AM"}`];
+}
+/** El título de la fila de partidos: el portal da los próximos cuando no hay ninguno en juego. */
+export const liveTitle = (items) => (items.length && items.every((m) => kickoff(m.start)) ? ["Próximos partidos", "Upcoming matches"] : ["En vivo ahora", "Live now"]);
+
 const WEEKEND_TITLE = "Maratón de fin de semana"; // de lunes a jueves el teléfono la llama "Para seguir entre semana"
 
 export const brand = (key) => ({ type: "Row", key: "brand", gap: 4, crossAxisAlignment: "center", children: [

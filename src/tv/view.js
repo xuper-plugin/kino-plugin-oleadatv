@@ -6,6 +6,7 @@
 import { adultsSupported } from "../adultGate.js";
 import { tvShell, capsOf, sp, snap, SECTIONS } from "./shell.js";
 import { SCRIM_DOWN, SCRIM_RIGHT, NUMBERS } from "./art.js";
+import { liveTitle } from "../ui/momentos.js";
 // «Ver todo»: Kino solo muestra pósters https (nunca data:); los PNG viven en assets/ de este repo (scripts/render-ui-art.mjs).
 const ART = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/main/assets/";
 const MORE_POSTER = ART + "more-poster.png", MORE_BACKDROP = ART + "more-backdrop.png";
@@ -91,7 +92,7 @@ function moodsNode(rows) {
 function liveNode(row, liveCard) {
   return { type: "Column", key: "tvLive", gap: 8, children: [
     { type: "Row", key: "tvLive-head", gap: 8, crossAxisAlignment: "center", children: [
-      { type: "Text", key: "tvLive-title", style: "h5", bold: true, flex: 1, ...twin("En vivo ahora", "Live now") },
+      { type: "Text", key: "tvLive-title", style: "h5", bold: true, flex: 1, ...twin(...liveTitle(row.items)) },
       { type: "TextButton", key: "tvLive-more", ...twin("Ver canales", "See channels", "labelText"), onPressed: "nav.live" }] },
     { type: "SingleChildScrollView", key: "tvLive-row", direction: "horizontal", gap: 12, children: row.items.slice(0, 8).map((m) => { const { margin, ...card } = liveCard(m); return { ...card, w: 320 }; }) },
   ] };

@@ -5779,6 +5779,11 @@ async function resolve2(ref, { fetchImpl } = {}) {
     throw new Error("getSlbInfo sin CDN live firmable (cfl)");
   }, { fetchImpl });
 }
+function startOf(gameTime) {
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?$/.exec(String(gameTime || ""));
+  const d = m && /* @__PURE__ */ new Date(`${m[1]}T${m[2]}${m[3] || ":00"}Z`);
+  return d && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(`${m[1]}T${m[2]}`) ? d.toISOString() : void 0;
+}
 async function epgItems(sess, { fetchImpl } = {}) {
   const q = "epg/v4/getNearestMatch?appId=" + needConsts().apk + "&pageSize=30&appLanguage=en";
   const tc = Date.now();
@@ -5814,6 +5819,8 @@ async function epgItems(sess, { fetchImpl } = {}) {
     if (crestA) teams.crestA = crestA;
     if (crestB) teams.crestB = crestB;
     if (g.matchName) teams.league = String(g.matchName);
+    const start = g.gameState === "in" ? void 0 : startOf(g.gameTime);
+    if (start) teams.start = start;
     items.push({ id: code, title, ref: liveRef(code), ...art, ...teams });
   }
   const d = lastDecode;
@@ -6310,230 +6317,6 @@ function tvShell(ctx, { section: section3 = "home", body, root = {}, inset = tru
   return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section3, c), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
 }
 
-// src/tv/view.js
-var ART2 = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/main/assets/";
-var MORE_POSTER = ART2 + "more-poster.png";
-var MORE_BACKDROP = ART2 + "more-backdrop.png";
-var INFO_H = 240;
-var NAV_CLEAR = 64;
-var POSTER_H = 160;
-var TOP_N = 10;
-var NODE_BUDGET = 560;
-var FILL2 = { top: 0, left: 0, right: 0, bottom: 0 };
-var KIND = { movie: ["Pel\xEDcula", "Movie"], series: ["Serie", "Series"] };
-var twin2 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
-var slug = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
-var heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ...twin2(es, en) });
-var count = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count(x2), 0) : 0;
-var isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
-var titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
-var cardItem = (c) => {
-  const bd = c.backdrop || (typeof c.bd === "string" && c.bd ? c.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + c.bd : c.bd : "");
-  return { id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || bd, ...bd ? { backdrop: bd } : {}, ...c.year ? { year: c.year } : {} };
-};
-var lineOf = (c) => {
-  const [es, en] = KIND[c.kind] || KIND.movie;
-  return [[es, c.year, c.genre].filter(Boolean).join(" \xB7 "), [en, c.year, c.genre].filter(Boolean).join(" \xB7 ")];
-};
-var moreCard = (key, onTap, size = "medium") => ({
-  type: "titleCard",
-  key: key + "-more",
-  size,
-  onTap,
-  item: { id: key + "-more", ref: key + "-more", title: "Ver todo", kind: "movie", poster: MORE_POSTER, backdrop: MORE_BACKDROP }
-});
-function railNode(row2, items, focus) {
-  const key = "rail-" + slug(row2.id);
-  const titleEn = row2.titleEn || row2.title;
-  const cards2 = items.map(cardItem);
-  if (!focus) return { type: "titleRail", key, title: row2.title, titleEn, ...row2.ref ? { ref: row2.ref } : {}, items: cards2 };
-  return { type: "Column", key, gap: 8, children: [
-    { type: "Text", key: key + "-title", style: "h5", bold: true, ...twin2(row2.title, titleEn) },
-    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
-      ...cards2.map((it, i2) => ({
-        type: "titleCard",
-        key: `${key}-${it.id}`,
-        item: it,
-        size: "medium",
-        focusData: focus(items[i2])
-      })),
-      ...row2.ref ? [moreCard(key, { event: "openGenre", arg: row2.id })] : []
-    ] }
-  ] };
-}
-function top10Node(items, focus) {
-  const h = POSTER_H;
-  const numH = snap(h * 0.75);
-  const posterW = Math.round(h * 2 / 3);
-  const cell = (c, i2) => {
-    const [url, aspect] = NUMBERS[i2];
-    const [aw, ah] = aspect.split(":").map(Number);
-    const numW = Math.round(numH * aw / ah);
-    const lap = Math.round(numW * 0.45);
-    return { type: "Stack", key: "top-" + c.id, w: snap(numW - lap + posterW), h, onTap: { go: { title: titleGo(c) } }, ...focus ? { focusData: focus(c) } : {}, children: [
-      { type: "Image", key: "topPoster-" + c.id, url: c.poster || c.backdrop, aspect: "2:3", fit: "cover", h, w: snap(posterW), radius: "medium", alt: c.title, altEn: c.title, positioned: { left: numW - lap, top: 0 } },
-      { type: "Image", key: "topN-" + c.id, url, aspect, fit: "contain", h: numH, w: snap(numW), alt: String(i2 + 1), altEn: String(i2 + 1), positioned: { left: 0, bottom: 0 } }
-    ] };
-  };
-  return { type: "Column", key: "top10", gap: 8, children: [
-    heading("top10Title", "Top 10 de la semana", "This week's Top 10"),
-    { type: "SingleChildScrollView", key: "top10Row", direction: "horizontal", gap: 16, children: items.map(cell) }
-  ] };
-}
-var ROLES = ["primaryContainer", "surfaceVariant"];
-function moodsNode(rows) {
-  const tile = (r, i2) => ({
-    type: "Column",
-    key: "mood-" + slug(r.id),
-    w: 160,
-    h: 80,
-    radius: "medium",
-    background: ROLES[i2 % ROLES.length],
-    align: "center",
-    justify: "center",
-    onTap: { event: "openGenre", arg: r.id },
-    children: [{ type: "Text", key: "moodLabel-" + slug(r.id), style: "label", bold: true, textAlign: "center", maxLines: 2, ...twin2(r.title, r.titleEn || r.title) }]
-  });
-  return { type: "Column", key: "moods", gap: 8, children: [
-    heading("moodsTitle", "\xBFQu\xE9 te provoca?", "What are you in the mood for?"),
-    { type: "SingleChildScrollView", key: "moodsRow", direction: "horizontal", gap: 8, children: rows.map(tile) }
-  ] };
-}
-function liveNode(row2, liveCard2) {
-  return { type: "Column", key: "tvLive", gap: 8, children: [
-    { type: "Row", key: "tvLive-head", gap: 8, crossAxisAlignment: "center", children: [
-      { type: "Text", key: "tvLive-title", style: "h5", bold: true, flex: 1, ...twin2("En vivo ahora", "Live now") },
-      { type: "TextButton", key: "tvLive-more", ...twin2("Ver canales", "See channels", "labelText"), onPressed: "nav.live" }
-    ] },
-    { type: "SingleChildScrollView", key: "tvLive-row", direction: "horizontal", gap: 12, children: row2.items.slice(0, 8).map((m) => {
-      const { margin, ...card2 } = liveCard2(m);
-      return { ...card2, w: 320 };
-    }) }
-  ] };
-}
-function homeView(ctx, state, deps) {
-  const c = capsOf(ctx);
-  const fd2 = c.focusDetails;
-  const side2 = sp2(48 + c.insets.left);
-  const rows = state.home;
-  const featured2 = Array.isArray(state.featured) ? state.featured : [];
-  const backdropOf = new Map(featured2.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
-  const fl2 = fd2 && c.focusLogo;
-  const logoOf = (card2) => fl2 && card2 && typeof card2.lg === "string" && card2.lg.startsWith("/") ? "https://image.tmdb.org/t/p/w500" + card2.lg : "";
-  const focus = fd2 ? (card2) => {
-    const [es, en] = lineOf(card2);
-    const bd = card2.backdrop || (card2.bd ? card2.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card2.bd : card2.bd : "") || backdropOf.get(card2.id);
-    return { ...bd ? { backdrop: bd } : {}, title: card2.title, titleEn: card2.title, subtitle: es, subtitleEn: en, ref: card2.ref, kind: card2.kind, id: card2.id, ...logoOf(card2) ? { logo: logoOf(card2) } : {} };
-  } : null;
-  const live = rows.find(isLive);
-  const vod = rows.filter((r) => !isLive(r) && r.items.some((i2) => i2.poster || i2.backdrop));
-  const topItems = [], topSeen = /* @__PURE__ */ new Set();
-  for (let k = 0; topItems.length < TOP_N && vod.some((r) => k < r.items.length); k++) {
-    for (const r of vod) {
-      const i2 = r.items[k];
-      if (i2 && (i2.poster || i2.backdrop) && !topSeen.has(i2.id)) {
-        topSeen.add(i2.id);
-        topItems.push(i2);
-        if (topItems.length >= TOP_N) break;
-      }
-    }
-  }
-  const restRows = vod;
-  const lead = featured2[0] || vod[0] && vod[0].items[0] || null;
-  const firstBackdrop = lead && lead.backdrop || (featured2.find((f) => f.backdrop) || {}).backdrop || "";
-  const slot = (name) => fd2 ? { focusSlot: name } : {};
-  const back = [
-    ...lead && firstBackdrop ? [{ type: "Image", key: "tvBackdrop", url: firstBackdrop, fit: "cover", alt: lead.title, altEn: lead.title, positioned: FILL2, ...slot("backdrop") }] : [],
-    { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL2 },
-    { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } }
-  ];
-  const leadLogo = logoOf(lead) || (fl2 ? [...topItems, ...restRows.flatMap((r) => r.items)].map(logoOf).find(Boolean) || "" : "");
-  const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
-  const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side2, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
-    { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
-    ...lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
-      ...leadLogo ? [{ type: "Image", key: "tvLogoSlot", url: leadLogo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: lead.title, altEn: lead.title, focusSlot: "logo" }] : [],
-      { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
-      { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") }
-    ] }] : []
-  ] };
-  const build = (n2) => {
-    const list = {
-      type: "SingleChildScrollView",
-      key: "tvRows",
-      gap: 24,
-      padding: { top: 0, bottom: 24, start: side2, end: sp2(16 + c.insets.right) },
-      positioned: { top: INFO_H, left: 0, right: 0, bottom: 0 },
-      children: [
-        ...live ? [liveNode(live, deps.liveCard)] : [],
-        ...topItems.length ? [top10Node(topItems, focus)] : [],
-        ...vod.length ? [moodsNode(vod)] : [],
-        ...restRows.slice(0, n2).map((r) => railNode(r, r.items.filter((i2) => i2.poster || i2.backdrop), focus))
-      ]
-    };
-    return tvShell(ctx, { section: "home", body: [info, list], back, inset: false });
-  };
-  let n = restRows.length, tree = build(n);
-  while (n > 0 && count(tree) > NODE_BUDGET) tree = build(--n);
-  return tree;
-}
-var gridHead = (es, en) => ({ type: "Text", key: "tvSectionTitle", style: "h3", bold: true, padding: { x: 16, y: 8 }, ...twin2(es, en) });
-var scroll = (children, side2) => ({ type: "SingleChildScrollView", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 24, start: side2, end: side2 }, children });
-var gridCol = (children, side2) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side2, end: side2 }, children });
-function menuBody(c, moments) {
-  const side2 = sp2(8 + c.insets.left);
-  const tile = (key, icon, es, en, onTap) => ({ type: "ListTile", key, leading: { type: "Icon", key: key + "-icon", name: icon }, ...twin2(es, en, "title"), onTap });
-  return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side2, end: sp2(8 + c.insets.right) }, children: [
-    { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin2("M\xE1s", "More") },
-    // la barra del Inicio "según la hora" no lleva Kids ni Explorar: quedan aquí
-    ...moments ? [tile("menu-kids", "movie", "Kids", "Kids", "nav.kids"), tile("menu-explore", "search", "Explorar", "Explore", "nav.explore")] : [],
-    tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
-    ...adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []
-    // +18: solo si Kino informa su bloqueo
-  ] };
-}
-function tvView(ctx, deps) {
-  const state = ctx && ctx.state || {};
-  const section3 = SECTIONS2.some((s) => s.id === state.section) || state.section === "menu" ? state.section : "home";
-  const c = capsOf(ctx);
-  const root = section3 === "home" ? {} : { onBack: "nav.home" };
-  const side2 = sp2(48 + c.insets.left);
-  const sec = SECTIONS2.find((s) => s.id === section3);
-  const frame = (body2, extra = {}) => ({ ...tvShell(ctx, { section: section3, body: body2, root }), ...extra });
-  if (section3 === "home" && deps.momentsTv) return deps.momentsTv();
-  if (section3 === "home") return Array.isArray(state.home) && state.home.some((r) => r.items && r.items.length) ? homeView(ctx, state, deps) : deps.homeFallback();
-  if (section3 === "menu") return frame(menuBody(c, !!deps.momentsTv));
-  if (section3 === "explore") {
-    const tree2 = frame(scroll([gridHead("Explorar", "Explore"), ...deps.filterBody(state, 6)], side2));
-    if (state.filterEnrichPending && Array.isArray(state.filterResults) && state.filterResults.length) tree2.every = { ms: 1200, event: "filterEnrich" };
-    return tree2;
-  }
-  if (section3 === "live") {
-    const row2 = (state.home || []).find(isLive);
-    const items = state.catId === "en-vivo-ahora" && Array.isArray(state.catItems) ? state.catItems : row2 ? row2.items : null;
-    return frame(scroll([gridHead("En vivo", "Live"), !items ? { type: "Skeleton", key: "tvLoad", lines: 4 } : items.length ? { type: "titleGrid", key: "tv-live", items, columns: 6 } : { type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin canales ahora", "No channels now") }], side2));
-  }
-  const res = state.filter && Number(state.filter.columnId) === sec.columnId ? state.filterResults : null;
-  const body = [gridHead(sec.label, sec.labelEn)];
-  if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.filterError });
-  if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
-  else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin t\xEDtulos", "No titles") });
-  else body.push({ type: "titleGrid", key: "tv-" + section3, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
-  if (res && res.length && !state.secDone) body.push({ type: "Text", key: "secMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
-  const tree = frame((res && res.length ? gridCol : scroll)(body, side2));
-  if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
-  return tree;
-}
-
-// src/fitState.js
-var STATE_BUDGET = 6e4;
-var gridItem = (i2) => i2.kind === "live" ? i2 : { id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster || i2.backdrop, ...i2.year ? { year: i2.year } : {} };
-function fitList(state, key, items, row2 = 6) {
-  let list = items.map(gridItem);
-  while (list.length > row2 && utf8Encode(JSON.stringify({ ...state, [key]: list })).length > STATE_BUDGET) list = list.slice(row2);
-  return list;
-}
-
 // src/momentos.js
 var MOMENTS_URL = "https://github.com/xuper-plugin/kino-plugin-oleadatv/releases/download/home/momentos.json";
 var MOMENTS_RAW_URL = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/data/momentos.json";
@@ -6631,7 +6414,7 @@ async function refreshMoments() {
 // src/ui/momentos.js
 var t2 = (text3, textEn, extra) => ({ type: "Text", text: text3, textEn, ...extra });
 var picture = (url, extra) => ({ type: "Image", url, fit: "cover", alt: "", altEn: "", ...extra });
-var FILL3 = { top: 0, left: 0, right: 0, bottom: 0 };
+var FILL2 = { top: 0, left: 0, right: 0, bottom: 0 };
 var PAD = { start: 16, end: 16 };
 var pct2 = (v) => `${Math.min(100, Math.round(v * 1e6) / 1e4)}%`;
 var place = (x2, y, w, h, W, H) => ({ left: pct2(x2 / W), top: pct2(y / H), width: pct2(w / W), height: pct2(h / H) });
@@ -6646,6 +6429,16 @@ var PHRASE = {
   trasnocho: ["con la luz apagada", "with the lights off"]
 };
 var DAYS = [["Domingo", "Sunday"], ["Lunes", "Monday"], ["Martes", "Tuesday"], ["Mi\xE9rcoles", "Wednesday"], ["Jueves", "Thursday"], ["Viernes", "Friday"], ["S\xE1bado", "Saturday"]];
+function kickoff(start, now = /* @__PURE__ */ new Date()) {
+  const d = new Date(start || NaN);
+  if (!(d.getTime() > now.getTime())) return null;
+  const midnight = (x2) => new Date(x2.getFullYear(), x2.getMonth(), x2.getDate()).getTime();
+  const days = Math.round((midnight(d) - midnight(now)) / 864e5), pm = d.getHours() >= 12;
+  const [es, en] = days === 0 ? ["Hoy", "Today"] : days === 1 ? ["Ma\xF1ana", "Tomorrow"] : DAYS[d.getDay()];
+  const hm = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return [`${es} ${hm} ${pm ? "p. m." : "a. m."}`, `${en} ${hm} ${pm ? "PM" : "AM"}`];
+}
+var liveTitle = (items) => items.length && items.every((m) => kickoff(m.start)) ? ["Pr\xF3ximos partidos", "Upcoming matches"] : ["En vivo ahora", "Live now"];
 var WEEKEND_TITLE = "Marat\xF3n de fin de semana";
 var brand = (key) => ({ type: "Row", key: "brand", gap: 4, crossAxisAlignment: "center", children: [
   t2("Oleada", "Oleada", { style: "h3", bold: true }),
@@ -6673,7 +6466,7 @@ var pill = (k, selected) => ({
   ...selected ? { background: "primary" } : {},
   onTap: { event: "moment", arg: k },
   children: [
-    ...selected ? [] : [picture(VEIL, { h: 48, positioned: FILL3 })],
+    ...selected ? [] : [picture(VEIL, { h: 48, positioned: FILL2 })],
     t2(...PILLS[k], { style: "p", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, ...PAD } })
   ]
 });
@@ -6683,7 +6476,7 @@ function heroCard(i2, n, scrim, goTitle2) {
   const [x2, y, w, h] = SPOTS[n], big = n === 0, aspect = `${w}:${h}`;
   return { type: "Stack", key: "hero-" + i2.id, radius: "large", onTap: goTitle2(i2), positioned: place(x2, y, w, h, HERO, HERO), children: [
     picture(i2.poster, { aspect, alt: i2.title, altEn: i2.title }),
-    picture(scrim, { aspect, positioned: FILL3 }),
+    picture(scrim, { aspect, positioned: FILL2 }),
     { type: "Column", key: "hero-t-" + i2.id, gap: 4, positioned: { left: 13, right: 10, bottom: 11 }, children: [
       ...big && i2.tag ? [{ type: "Row", key: "hero-tag", alignSelf: "start", background: "primary", radius: "full", padding: { x: 8, y: 4 }, children: [
         t2(i2.tag.es, i2.tag.en, { style: "caption", bold: true, maxLines: 1 })
@@ -6754,8 +6547,8 @@ function momentPage({ chosen, current, data, date, header, top, bottom, middle, 
   const lead = header.length + 3;
   return { type: "Stack", key: "momentStack", flex: 1, children: [
     // el color de la página: el tema de Kino es uno solo, así que se cubre con una imagen fija detrás
-    picture(art.bg, { key: "bg", aspect: "9:20", positioned: FILL3 }),
-    { type: "ListView", key: "momentScroll", gap: 0, positioned: FILL3, items: [
+    picture(art.bg, { key: "bg", aspect: "9:20", positioned: FILL2 }),
+    { type: "ListView", key: "momentScroll", gap: 0, positioned: FILL2, items: [
       { type: "Stack", key: "momentTop", fill: true, children: [
         picture(art.sky, { key: "sky", aspect: `412:${340 + top}`, positioned: { top: 0, left: 0, right: 0 } }),
         picture(art.deco, { aspect: "220:180", positioned: { top, right: 0, width: 220, height: 180 } }),
@@ -6766,6 +6559,230 @@ function momentPage({ chosen, current, data, date, header, top, bottom, middle, 
       { type: "Spacer", key: "momentEnd", h: bottom }
     ] }
   ] };
+}
+
+// src/tv/view.js
+var ART2 = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/main/assets/";
+var MORE_POSTER = ART2 + "more-poster.png";
+var MORE_BACKDROP = ART2 + "more-backdrop.png";
+var INFO_H = 240;
+var NAV_CLEAR = 64;
+var POSTER_H = 160;
+var TOP_N = 10;
+var NODE_BUDGET = 560;
+var FILL3 = { top: 0, left: 0, right: 0, bottom: 0 };
+var KIND = { movie: ["Pel\xEDcula", "Movie"], series: ["Serie", "Series"] };
+var twin2 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+var slug = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
+var heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ...twin2(es, en) });
+var count = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count(x2), 0) : 0;
+var isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
+var titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
+var cardItem = (c) => {
+  const bd = c.backdrop || (typeof c.bd === "string" && c.bd ? c.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + c.bd : c.bd : "");
+  return { id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || bd, ...bd ? { backdrop: bd } : {}, ...c.year ? { year: c.year } : {} };
+};
+var lineOf = (c) => {
+  const [es, en] = KIND[c.kind] || KIND.movie;
+  return [[es, c.year, c.genre].filter(Boolean).join(" \xB7 "), [en, c.year, c.genre].filter(Boolean).join(" \xB7 ")];
+};
+var moreCard = (key, onTap, size = "medium") => ({
+  type: "titleCard",
+  key: key + "-more",
+  size,
+  onTap,
+  item: { id: key + "-more", ref: key + "-more", title: "Ver todo", kind: "movie", poster: MORE_POSTER, backdrop: MORE_BACKDROP }
+});
+function railNode(row2, items, focus) {
+  const key = "rail-" + slug(row2.id);
+  const titleEn = row2.titleEn || row2.title;
+  const cards2 = items.map(cardItem);
+  if (!focus) return { type: "titleRail", key, title: row2.title, titleEn, ...row2.ref ? { ref: row2.ref } : {}, items: cards2 };
+  return { type: "Column", key, gap: 8, children: [
+    { type: "Text", key: key + "-title", style: "h5", bold: true, ...twin2(row2.title, titleEn) },
+    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
+      ...cards2.map((it, i2) => ({
+        type: "titleCard",
+        key: `${key}-${it.id}`,
+        item: it,
+        size: "medium",
+        focusData: focus(items[i2])
+      })),
+      ...row2.ref ? [moreCard(key, { event: "openGenre", arg: row2.id })] : []
+    ] }
+  ] };
+}
+function top10Node(items, focus) {
+  const h = POSTER_H;
+  const numH = snap(h * 0.75);
+  const posterW = Math.round(h * 2 / 3);
+  const cell = (c, i2) => {
+    const [url, aspect] = NUMBERS[i2];
+    const [aw, ah] = aspect.split(":").map(Number);
+    const numW = Math.round(numH * aw / ah);
+    const lap = Math.round(numW * 0.45);
+    return { type: "Stack", key: "top-" + c.id, w: snap(numW - lap + posterW), h, onTap: { go: { title: titleGo(c) } }, ...focus ? { focusData: focus(c) } : {}, children: [
+      { type: "Image", key: "topPoster-" + c.id, url: c.poster || c.backdrop, aspect: "2:3", fit: "cover", h, w: snap(posterW), radius: "medium", alt: c.title, altEn: c.title, positioned: { left: numW - lap, top: 0 } },
+      { type: "Image", key: "topN-" + c.id, url, aspect, fit: "contain", h: numH, w: snap(numW), alt: String(i2 + 1), altEn: String(i2 + 1), positioned: { left: 0, bottom: 0 } }
+    ] };
+  };
+  return { type: "Column", key: "top10", gap: 8, children: [
+    heading("top10Title", "Top 10 de la semana", "This week's Top 10"),
+    { type: "SingleChildScrollView", key: "top10Row", direction: "horizontal", gap: 16, children: items.map(cell) }
+  ] };
+}
+var ROLES = ["primaryContainer", "surfaceVariant"];
+function moodsNode(rows) {
+  const tile = (r, i2) => ({
+    type: "Column",
+    key: "mood-" + slug(r.id),
+    w: 160,
+    h: 80,
+    radius: "medium",
+    background: ROLES[i2 % ROLES.length],
+    align: "center",
+    justify: "center",
+    onTap: { event: "openGenre", arg: r.id },
+    children: [{ type: "Text", key: "moodLabel-" + slug(r.id), style: "label", bold: true, textAlign: "center", maxLines: 2, ...twin2(r.title, r.titleEn || r.title) }]
+  });
+  return { type: "Column", key: "moods", gap: 8, children: [
+    heading("moodsTitle", "\xBFQu\xE9 te provoca?", "What are you in the mood for?"),
+    { type: "SingleChildScrollView", key: "moodsRow", direction: "horizontal", gap: 8, children: rows.map(tile) }
+  ] };
+}
+function liveNode(row2, liveCard2) {
+  return { type: "Column", key: "tvLive", gap: 8, children: [
+    { type: "Row", key: "tvLive-head", gap: 8, crossAxisAlignment: "center", children: [
+      { type: "Text", key: "tvLive-title", style: "h5", bold: true, flex: 1, ...twin2(...liveTitle(row2.items)) },
+      { type: "TextButton", key: "tvLive-more", ...twin2("Ver canales", "See channels", "labelText"), onPressed: "nav.live" }
+    ] },
+    { type: "SingleChildScrollView", key: "tvLive-row", direction: "horizontal", gap: 12, children: row2.items.slice(0, 8).map((m) => {
+      const { margin, ...card2 } = liveCard2(m);
+      return { ...card2, w: 320 };
+    }) }
+  ] };
+}
+function homeView(ctx, state, deps) {
+  const c = capsOf(ctx);
+  const fd2 = c.focusDetails;
+  const side2 = sp2(48 + c.insets.left);
+  const rows = state.home;
+  const featured2 = Array.isArray(state.featured) ? state.featured : [];
+  const backdropOf = new Map(featured2.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
+  const fl2 = fd2 && c.focusLogo;
+  const logoOf = (card2) => fl2 && card2 && typeof card2.lg === "string" && card2.lg.startsWith("/") ? "https://image.tmdb.org/t/p/w500" + card2.lg : "";
+  const focus = fd2 ? (card2) => {
+    const [es, en] = lineOf(card2);
+    const bd = card2.backdrop || (card2.bd ? card2.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card2.bd : card2.bd : "") || backdropOf.get(card2.id);
+    return { ...bd ? { backdrop: bd } : {}, title: card2.title, titleEn: card2.title, subtitle: es, subtitleEn: en, ref: card2.ref, kind: card2.kind, id: card2.id, ...logoOf(card2) ? { logo: logoOf(card2) } : {} };
+  } : null;
+  const live = rows.find(isLive);
+  const vod = rows.filter((r) => !isLive(r) && r.items.some((i2) => i2.poster || i2.backdrop));
+  const topItems = [], topSeen = /* @__PURE__ */ new Set();
+  for (let k = 0; topItems.length < TOP_N && vod.some((r) => k < r.items.length); k++) {
+    for (const r of vod) {
+      const i2 = r.items[k];
+      if (i2 && (i2.poster || i2.backdrop) && !topSeen.has(i2.id)) {
+        topSeen.add(i2.id);
+        topItems.push(i2);
+        if (topItems.length >= TOP_N) break;
+      }
+    }
+  }
+  const restRows = vod;
+  const lead = featured2[0] || vod[0] && vod[0].items[0] || null;
+  const firstBackdrop = lead && lead.backdrop || (featured2.find((f) => f.backdrop) || {}).backdrop || "";
+  const slot = (name) => fd2 ? { focusSlot: name } : {};
+  const back = [
+    ...lead && firstBackdrop ? [{ type: "Image", key: "tvBackdrop", url: firstBackdrop, fit: "cover", alt: lead.title, altEn: lead.title, positioned: FILL3, ...slot("backdrop") }] : [],
+    { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL3 },
+    { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } }
+  ];
+  const leadLogo = logoOf(lead) || (fl2 ? [...topItems, ...restRows.flatMap((r) => r.items)].map(logoOf).find(Boolean) || "" : "");
+  const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
+  const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side2, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
+    { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
+    ...lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
+      ...leadLogo ? [{ type: "Image", key: "tvLogoSlot", url: leadLogo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: lead.title, altEn: lead.title, focusSlot: "logo" }] : [],
+      { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
+      { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") }
+    ] }] : []
+  ] };
+  const build = (n2) => {
+    const list = {
+      type: "SingleChildScrollView",
+      key: "tvRows",
+      gap: 24,
+      padding: { top: 0, bottom: 24, start: side2, end: sp2(16 + c.insets.right) },
+      positioned: { top: INFO_H, left: 0, right: 0, bottom: 0 },
+      children: [
+        ...live ? [liveNode(live, deps.liveCard)] : [],
+        ...topItems.length ? [top10Node(topItems, focus)] : [],
+        ...vod.length ? [moodsNode(vod)] : [],
+        ...restRows.slice(0, n2).map((r) => railNode(r, r.items.filter((i2) => i2.poster || i2.backdrop), focus))
+      ]
+    };
+    return tvShell(ctx, { section: "home", body: [info, list], back, inset: false });
+  };
+  let n = restRows.length, tree = build(n);
+  while (n > 0 && count(tree) > NODE_BUDGET) tree = build(--n);
+  return tree;
+}
+var gridHead = (es, en) => ({ type: "Text", key: "tvSectionTitle", style: "h3", bold: true, padding: { x: 16, y: 8 }, ...twin2(es, en) });
+var scroll = (children, side2) => ({ type: "SingleChildScrollView", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 24, start: side2, end: side2 }, children });
+var gridCol = (children, side2) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side2, end: side2 }, children });
+function menuBody(c, moments) {
+  const side2 = sp2(8 + c.insets.left);
+  const tile = (key, icon, es, en, onTap) => ({ type: "ListTile", key, leading: { type: "Icon", key: key + "-icon", name: icon }, ...twin2(es, en, "title"), onTap });
+  return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side2, end: sp2(8 + c.insets.right) }, children: [
+    { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin2("M\xE1s", "More") },
+    // la barra del Inicio "según la hora" no lleva Kids ni Explorar: quedan aquí
+    ...moments ? [tile("menu-kids", "movie", "Kids", "Kids", "nav.kids"), tile("menu-explore", "search", "Explorar", "Explore", "nav.explore")] : [],
+    tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
+    ...adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []
+    // +18: solo si Kino informa su bloqueo
+  ] };
+}
+function tvView(ctx, deps) {
+  const state = ctx && ctx.state || {};
+  const section3 = SECTIONS2.some((s) => s.id === state.section) || state.section === "menu" ? state.section : "home";
+  const c = capsOf(ctx);
+  const root = section3 === "home" ? {} : { onBack: "nav.home" };
+  const side2 = sp2(48 + c.insets.left);
+  const sec = SECTIONS2.find((s) => s.id === section3);
+  const frame = (body2, extra = {}) => ({ ...tvShell(ctx, { section: section3, body: body2, root }), ...extra });
+  if (section3 === "home" && deps.momentsTv) return deps.momentsTv();
+  if (section3 === "home") return Array.isArray(state.home) && state.home.some((r) => r.items && r.items.length) ? homeView(ctx, state, deps) : deps.homeFallback();
+  if (section3 === "menu") return frame(menuBody(c, !!deps.momentsTv));
+  if (section3 === "explore") {
+    const tree2 = frame(scroll([gridHead("Explorar", "Explore"), ...deps.filterBody(state, 6)], side2));
+    if (state.filterEnrichPending && Array.isArray(state.filterResults) && state.filterResults.length) tree2.every = { ms: 1200, event: "filterEnrich" };
+    return tree2;
+  }
+  if (section3 === "live") {
+    const row2 = (state.home || []).find(isLive);
+    const items = state.catId === "en-vivo-ahora" && Array.isArray(state.catItems) ? state.catItems : row2 ? row2.items : null;
+    return frame(scroll([gridHead("En vivo", "Live"), !items ? { type: "Skeleton", key: "tvLoad", lines: 4 } : items.length ? { type: "titleGrid", key: "tv-live", items, columns: 6 } : { type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin canales ahora", "No channels now") }], side2));
+  }
+  const res = state.filter && Number(state.filter.columnId) === sec.columnId ? state.filterResults : null;
+  const body = [gridHead(sec.label, sec.labelEn)];
+  if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.filterError });
+  if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
+  else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin t\xEDtulos", "No titles") });
+  else body.push({ type: "titleGrid", key: "tv-" + section3, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
+  if (res && res.length && !state.secDone) body.push({ type: "Text", key: "secMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
+  const tree = frame((res && res.length ? gridCol : scroll)(body, side2));
+  if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
+  return tree;
+}
+
+// src/fitState.js
+var STATE_BUDGET = 6e4;
+var gridItem = (i2) => i2.kind === "live" ? i2 : { id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster || i2.backdrop, ...i2.year ? { year: i2.year } : {} };
+function fitList(state, key, items, row2 = 6) {
+  let list = items.map(gridItem);
+  while (list.length > row2 && utf8Encode(JSON.stringify({ ...state, [key]: list })).length > STATE_BUDGET) list = list.slice(row2);
+  return list;
 }
 
 // src/ui/momentosTv.js
@@ -6876,7 +6893,7 @@ function four(data) {
   const left = first ? { ...first, items: first.items.slice(take.length) } : null;
   return { hero: [...hero2, ...take], rows: [...left && left.items.length ? [left] : [], ...rest] };
 }
-function momentTvView(ctx, { chosen, data, date, live }) {
+function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2 }) {
   const caps = Array.isArray(ctx.caps) ? ctx.caps : [];
   const onPill = MOMENTS.includes(ctx.moment) ? ctx.moment : null;
   const { hero: hero2, rows } = four(data);
@@ -6894,7 +6911,7 @@ function momentTvView(ctx, { chosen, data, date, live }) {
     { type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE }, children: hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill)) }
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...matches.length ? [heading2("mtvLiveT", "En vivo ahora", "Live now"), strip("mtvLive", matches)] : []];
+  const fixed = [top, ...matches.length ? [heading2("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
   const lists = rows.map((r) => [heading2("mtvT-" + r.id, ...rowTitle(r, date)), strip("mtv-" + slug2(r.id), r.items.map((c) => card("mtv-" + slug2(r.id), c, r.wide)))]);
   const room = NODE_BUDGET2 - count2(fixed) - 12;
   let used = count2(lists);
@@ -6984,6 +7001,7 @@ var isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.it
 function liveCard(m) {
   const ballBox = t4("\u26BD", "\u26BD", { style: "h3", textAlign: "center" });
   const logo = (u, alt) => ({ type: "Image", ...String(u).startsWith("https://") ? { url: u } : {}, aspect: "1:1", fit: "contain", h: 48, w: 48, alt, altEn: alt, fallback: ballBox });
+  const soon = kickoff(m.start);
   const teamCol = (crest, name, at) => ({ type: "Column", justify: "center", crossAxisAlignment: "center", gap: 8, positioned: { ...at, top: 28, bottom: 0, width: "40%" }, children: [
     logo(crest, name),
     t4(name || "", name || "", { bold: true, maxLines: 2, textAlign: "center", style: "label" })
@@ -6997,8 +7015,8 @@ function liveCard(m) {
     margin: { end: 4 },
     onTap: { go: { play: { ref: m.ref, kind: "live", id: m.id, title: m.title } } },
     children: [{ type: "Stack", h: 120, children: [
-      t4(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: 80 } }),
-      { type: "Badge", text: "EN VIVO", textEn: "LIVE", color: "primary", positioned: { right: 0, top: 0 } },
+      t4(m.league || "", m.league || "", { style: "caption", color: "muted", maxLines: 1, positioned: { left: 0, top: 0, right: soon ? 140 : 80 } }),
+      { type: "Badge", text: soon ? soon[0] : "EN VIVO", textEn: soon ? soon[1] : "LIVE", color: soon ? "muted" : "primary", positioned: { right: 0, top: 0 } },
       teamCol(m.crestA, m.teamA, { left: 0 }),
       { type: "Column", justify: "center", crossAxisAlignment: "center", positioned: { left: "40%", right: "40%", top: 28, bottom: 0 }, children: [t4("vs", "vs", { style: "caption", color: "muted" })] },
       teamCol(m.crestB, m.teamB, { right: 0 })
@@ -7008,7 +7026,7 @@ function liveCard(m) {
 function liveNow2(row2) {
   return [
     { type: "Row", key: "live-head", crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-      t4("En vivo ahora", "Live now", { style: "h3", bold: true, flex: 1 }),
+      t4(...liveTitle(row2.items), { style: "h3", bold: true, flex: 1 }),
       { type: "TextButton", labelText: "Ver canales", labelTextEn: "See channels", onPressed: { event: "openWorld", arg: "live" } }
     ] },
     { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row2.items.slice(0, 8).map(liveCard) }
@@ -7237,7 +7255,7 @@ function slimHome(rows) {
         // para trailer(): IMDb sin red
         ...bdOf(i2.backdrop) ? { bd: bdOf(i2.backdrop) } : {},
         // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
-        ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league } : {}
+        ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league, start: i2.start } : {}
       })).map(packItem)
     }))
   };
@@ -7626,7 +7644,7 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   const tvWhen = device === "tv" ? momentWhen(state) : null;
   const momentsTv = tvWhen && (() => {
     const live = state.home.find(isLiveRow);
-    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard) });
+    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
   });
   const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone2, momentsTv }) : phone2();
   if (tree.every) {

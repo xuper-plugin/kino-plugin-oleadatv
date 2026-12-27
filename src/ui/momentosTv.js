@@ -106,7 +106,7 @@ function four(data) {
  * `chosen` el momento elegido, `data` = { hero, rows }, `date` la hora local, `live` las tarjetas de partido de hoy (o nada).
  * `ctx.moment` es la píldora que pulsó la persona: el autofocus se queda en ella y no salta a la portada al redibujar.
  */
-export function momentTvView(ctx, { chosen, data, date, live }) {
+export function momentTvView(ctx, { chosen, data, date, live, liveTitle }) {
   const caps = Array.isArray(ctx.caps) ? ctx.caps : [];
   const onPill = MOMENTS.includes(ctx.moment) ? ctx.moment : null;
   const { hero, rows } = four(data);
@@ -123,7 +123,7 @@ export function momentTvView(ctx, { chosen, data, date, live }) {
     { type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE }, children: hero.map((c, i) => cover(c, i, i === 0 && !onPill)) },
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...(matches.length ? [heading("mtvLiveT", "En vivo ahora", "Live now"), strip("mtvLive", matches)] : [])];
+  const fixed = [top, ...(matches.length ? [heading("mtvLiveT", ...(liveTitle || ["En vivo ahora", "Live now"])), strip("mtvLive", matches)] : [])];
   const lists = rows.map((r) => [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip("mtv-" + slug(r.id), r.items.map((c) => card("mtv-" + slug(r.id), c, r.wide)))]);
   const room = NODE_BUDGET - count(fixed) - 12; // 12: Scaffold, Stack, fondos, página y cierre
   let used = count(lists);

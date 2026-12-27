@@ -180,6 +180,13 @@ export async function resolve(ref, { fetchImpl } = {}) {
   }, { fetchImpl });
 }
 
+// "2026-12-26 15:00" (UTC) -> ISO, o undefined si no es una fecha real.
+function startOf(gameTime) {
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?$/.exec(String(gameTime || ""));
+  const d = m && new Date(`${m[1]}T${m[2]}${m[3] || ":00"}Z`);
+  return d && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(`${m[1]}T${m[2]}`) ? d.toISOString() : undefined;
+}
+
 // Partidos en juego (EPG): GET epg/v4/getNearestMatch; un canal por partido ("in", o "pre" si no hay ninguno en juego).
 async function epgItems(sess, { fetchImpl } = {}) {
   const q = "epg/v4/getNearestMatch?appId=" + needConsts().apk + "&pageSize=30&appLanguage=en";
@@ -216,6 +223,8 @@ async function epgItems(sess, { fetchImpl } = {}) {
     if (crestA) teams.crestA = crestA;
     if (crestB) teams.crestB = crestB;
     if (g.matchName) teams.league = String(g.matchName);
+    const start = g.gameState === "in" ? undefined : startOf(g.gameTime); // el que no ha empezado: su tarjeta dice la hora, no EN VIVO
+    if (start) teams.start = start;
     items.push({ id: code, title, ref: liveRef(code), ...art, ...teams });
   }
   const d = lastDecode;
