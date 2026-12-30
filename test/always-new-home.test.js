@@ -222,7 +222,8 @@ test("todo código de activación dibuja el diseño con su título, su frase y R
         assert.ok(texts(tree, "en").includes("Oleada TV is not active"), code);
         assert.equal(!!goes(tree).length, !!setup, `${code} (${device})`);
         assert.ok(!nodes(tree).some((n) => n.type === "MaterialBanner"), code);
-        if (device === "tv") assert.deepEqual(nodes(tree).filter((n) => n.autofocus), [retryOf(tree)], `${code}: foco`);
+        // con copia, la primera portada (la página no abre desplazada); sin ella, Reintentar
+        if (device === "tv") assert.deepEqual(nodes(tree).filter((n) => n.autofocus), [setup ? byKey(tree, "mtvHero").children[0] : retryOf(tree)], `${code}: foco`);
       }
     }
   }

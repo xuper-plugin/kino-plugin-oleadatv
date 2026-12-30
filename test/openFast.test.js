@@ -453,3 +453,27 @@ test("catálogo que no llegó: el tic del aviso lo trae y quita el aviso", async
   assert.equal(r.homeError, null);
   assert.ok(r.home.length);
 });
+
+test("bloqueado en modo relay (antes o después del home): el archivo se pide en el tic y la página se redibuja", async () => {
+  for (const after of [false, true]) {
+    setRelayMode(); clearBearer(); store.delete("oltv:relay:mintFail"); store.delete("oltv:moments"); resetMoments(); resetSession();
+    const b = withBackend({ hang: () => !after });
+    if (after) { // sin home.json, el catálogo sale del backend, que lo niega por región: el bloqueo llega después del home
+      const f = globalThis.kino.fetch;
+      globalThis.kino.fetch = async (url, o) => (/home\.json/.test(String(url)) ? { status: 404, text: async () => "" }
+        : /xkplugins\.site\/(?!session)/.test(String(url)) ? { status: 451, ok: false, headers: {}, json: () => ({ detail: "region_blocked" }), text: async () => "{\"detail\":\"region_blocked\"}" } : f(url, o));
+    }
+    try {
+      const st = (await screenEvent({ name: "open", state: {} })).state;
+      assert.equal(st.constsError, after ? "region" : "unavailable");
+      assert.equal(st.momentsPending, true, st.constsError);
+      momentsAnswer = async () => ({ status: 200, text: async () => JSON.stringify(momentsFile()) });
+      setRelayMode(); clearBearer(); // sigue bloqueado: el tic solo trae el archivo
+      const again = await screenEvent({ name: "homeAgain", state: st });
+      assert.ok(again?.state.momentsAt, "cambia el estado para que Kino redibuje");
+    } finally { await b.restore(); momentsAnswer = async () => ({ status: 404, text: async () => "" }); }
+  }
+});
+
+const momentsFile = () => { const i = { id: hex(7), ref: "v:x:1", title: "Del archivo", kind: "movie", poster: "https://i.test/a.jpg" };
+  return { v: 1, generatedAt: new Date().toISOString(), moments: { noche: { hero: [i], rows: [{ id: "f", title: "F", items: [{ ...i, id: hex(8) }] }] } } }; };

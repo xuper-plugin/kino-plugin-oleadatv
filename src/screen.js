@@ -627,10 +627,10 @@ async function load(hint, { snap = false, direct = false } = {}) {
     if (c.relay) { // modo alterno: catálogo por el backend (src/relay)
       const h = await (typeof hint === "function" ? hint() : hint); // el Bearer recién sacado (mint) antes de leerlo
       const pre = await relayBlock(h);
-      if (pre) return { state: { ready: true, account: null, constsError: pre } };
+      if (pre) return { state: { ready: true, account: null, constsError: pre, momentsPending: momentsStale() } };
       const home = await loadH();
       const post = await relayBlock(h, home.homeErrStatus);
-      if (post) return { state: { ready: true, account: null, constsError: post } };
+      if (post) return { state: { ready: true, account: null, constsError: post, momentsPending: momentsStale() } };
       if (!sn) writeHomeSnap(home);
       return { state: { ready: true, account: { relay: true }, loadError: null, ...home, ...pend, momentsPending: momentsStale(), enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
     }
@@ -797,7 +797,8 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       const got = await refreshMoments();
       if (state.loadError || state.constsError) {
         const out = await load(undefined, { snap: true });
-        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false, momentsPending: false } } : null; // el archivo ya se pidió arriba
+        if (out.state.account) return { state: { ...out.state, constsError: null, bgLoad: false, momentsPending: false } }; // el archivo ya se pidió arriba
+        return got ? { state: { momentsPending: false, momentsAt: Date.now() } } : null; // sigue sin cuenta: que se dibuje lo que llegó
       }
       const again = await homeRefreshTick(state);
       return got ? { state: { ...again.state, momentsAt: Date.now() } } : again;

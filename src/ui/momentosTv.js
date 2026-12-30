@@ -142,10 +142,10 @@ export function momentTvView(ctx, { chosen, data, date, live, liveTitle, notice,
     t("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill(k, k === chosen, k === onPill)) },
     ...(notice && !data ? [sentence(notice, false, !onPill)] : [{ type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE },
-      children: data ? hero.map((c, i) => cover(c, i, i === 0 && !onPill && !notice)) : ghostCovers }]),
+      children: data ? hero.map((c, i) => cover(c, i, i === 0 && !onPill)) : ghostCovers }]),
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...(notice && data ? [sentence(notice, true, !onPill)] : []), ...(matches.length ? [heading("mtvLiveT", ...(liveTitle || ["En vivo ahora", "Live now"])), strip("mtvLive", matches)] : [])];
+  const fixed = [top, ...(notice && data ? [sentence(notice, true)] : []), ...(matches.length ? [heading("mtvLiveT", ...(liveTitle || ["En vivo ahora", "Live now"])), strip("mtvLive", matches)] : [])];
   const lists = data || notice ? rows.map((r) => { const key = "mtv-" + slug(r.id);
     return [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip(key, [...r.items.map((c) => card(key, c, r.wide)), ...(r.ref ? [more(key, r, r.wide)] : [])])]; })
     : [[ghostRow(0)], [ghostRow(1)]];
