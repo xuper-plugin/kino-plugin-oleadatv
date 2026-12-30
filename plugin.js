@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.8.0";
+var PLUGIN_VERSION = "0.8.1";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -5214,7 +5214,7 @@ function spanishTier(v) {
 }
 function rankVariants(variants) {
   const score = (v) => spanishTier(v) * 100 + (QUALITY[String(v.quality || "").toLowerCase()] ?? 3) * 10 + (String(v.encodeFormat).toLowerCase() === "h265" ? 2 : 0) + (v.videoFormat && String(v.videoFormat).toLowerCase() !== "mp4" ? 1 : 0);
-  return variants.map((v, i2) => ({ v, i: i2, s: score(v) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x2) => x2.v);
+  return variants.map((v, i2) => ({ v, i: i2, s: score(v) })).sort((a, b) => a.s - b.s || (b.v.audio || []).length - (a.v.audio || []).length || a.i - b.i).map((x2) => x2.v);
 }
 var MAX_ALTERNATIVES = 8;
 var AUTH_MARGIN_S = 300;
@@ -5238,24 +5238,26 @@ async function resolve(ref, { fetchImpl } = {}) {
       }
       const data = (await call(sess, "v10/startPlayVOD", bean, { fetchImpl })).data || {};
       const ps = parsePlaySources(data);
-      if (ps.variants.length === 0) throw new Error("VOD sin fuentes (premium/no elegible)");
+      const files = [];
+      for (const v of rankVariants(ps.variants)) {
+        if (v.mediaCode && !files.some((x2) => x2.quality === v.quality && v.audio.every((a) => x2.audio.includes(a)))) files.push(v);
+      }
+      if (files.length === 0) throw new Error("VOD sin fuentes (premium/no elegible)");
       const slb = (await getSlbInfo(sess, { fetchImpl })).data || {};
       const cdns = vodCdns(slb);
       if (cdns.length === 0) throw new Error("getSlbInfo sin CDN de VOD utilizable");
-      const copies = [];
-      for (const v of rankVariants(ps.variants)) {
-        if (!v.mediaCode) continue;
+      const servers = [cdns[0], cdns.find((c) => c.google !== cdns[0].google) || cdns[1]].filter(Boolean);
+      const mixed = new Set(files.map(audioLabel)).size > 1;
+      const [first, ...rest] = files.flatMap((v) => servers.map((c, i2) => {
         const ext = String(v.videoFormat).toLowerCase() === "ts" ? "ts" : "mp4";
-        for (const c of cdns) {
-          copies.push({
-            url: buildCdnUrl(v.mediaCode, c.auth, c.host, "vod", ext),
-            mime: ext === "ts" ? "video/mp2t" : "video/mp4",
-            label: [v.quality, c.host, audioLabel(v)].filter(Boolean).join(" \xB7 ")
-          });
-        }
-      }
-      const [first, ...rest] = copies;
-      const out = { url: first.url, mime: first.mime, subtitles: ps.subtitles };
+        return {
+          url: buildCdnUrl(v.mediaCode, c.auth, c.host, "vod", ext),
+          mime: ext === "ts" ? "video/mp2t" : "video/mp4",
+          // Kino drops a label over 48 characters, or a missing one, and shows "Opción N".
+          label: [v.quality, i2 && "Respaldo", mixed && audioLabel(v)].filter(Boolean).join(" \xB7 ").slice(0, 48)
+        };
+      }));
+      const out = { ...first, subtitles: ps.subtitles };
       if (rest.length) out.alternatives = rest.slice(0, MAX_ALTERNATIVES);
       const exp = Number(cdns[0].auth.expired);
       if (Number.isFinite(exp) && exp > 0) {

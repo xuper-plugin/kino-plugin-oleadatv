@@ -175,13 +175,13 @@ export function spanishTier(v) {
   if (i < 0) return 2;
   return i === 0 || String(v.videoFormat || "mp4").toLowerCase() === "mp4" ? 0 : 1;
 }
-/** The variants best first: Spanish from the start, then quality (1080p first), then H.264 over H.265, then MP4. */
+/** The variants best first: Spanish from the start, then quality (1080p first), then H.264 over H.265, then MP4, then more languages. */
 export function rankVariants(variants) {
   const score = (v) => spanishTier(v) * 100 +
     (QUALITY[String(v.quality || "").toLowerCase()] ?? 3) * 10 +
     (String(v.encodeFormat).toLowerCase() === "h265" ? 2 : 0) +
     (v.videoFormat && String(v.videoFormat).toLowerCase() !== "mp4" ? 1 : 0);
-  return variants.map((v, i) => ({ v, i, s: score(v) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.v);
+  return variants.map((v, i) => ({ v, i, s: score(v) })).sort((a, b) => a.s - b.s || (b.v.audio || []).length - (a.v.audio || []).length || a.i - b.i).map((x) => x.v);
 }
 
 const MAX_ALTERNATIVES = 8; // contrato de Kino
@@ -208,25 +208,29 @@ export async function resolve(ref, { fetchImpl } = {}) {
       }
       const data = (await call(sess, "v10/startPlayVOD", bean, { fetchImpl })).data || {};
       const ps = parsePlaySources(data);
-      if (ps.variants.length === 0) throw new Error("VOD sin fuentes (premium/no elegible)");
+      // Kino lists every copy as a row of its quality menu: one file per quality, its best one. Another file of that quality
+      // (the H.265 twin, a Spanish-only one) is listed only when it brings a language the first one lacks.
+      const files = [];
+      for (const v of rankVariants(ps.variants)) {
+        if (v.mediaCode && !files.some((x) => x.quality === v.quality && v.audio.every((a) => x.audio.includes(a)))) files.push(v);
+      }
+      if (files.length === 0) throw new Error("VOD sin fuentes (premium/no elegible)");
       const slb = (await getSlbInfo(sess, { fetchImpl })).data || {};
       const cdns = vodCdns(slb);
       if (cdns.length === 0) throw new Error("getSlbInfo sin CDN de VOD utilizable");
-      // Como Xuper: la mejor pista en cada CDN/servidor, luego la siguiente pista. La 1a es `url`, el resto `alternatives`.
-      const copies = [];
-      for (const v of rankVariants(ps.variants)) {
-        if (!v.mediaCode) continue;
+      // Each file on two servers, of different providers when there are: when one fails, Kino goes to the next copy by itself.
+      const servers = [cdns[0], cdns.find((c) => c.google !== cdns[0].google) || cdns[1]].filter(Boolean);
+      const mixed = new Set(files.map(audioLabel)).size > 1;
+      const [first, ...rest] = files.flatMap((v) => servers.map((c, i) => {
         const ext = String(v.videoFormat).toLowerCase() === "ts" ? "ts" : "mp4";
-        for (const c of cdns) {
-          copies.push({
-            url: buildCdnUrl(v.mediaCode, c.auth, c.host, "vod", ext),
-            mime: ext === "ts" ? "video/mp2t" : "video/mp4",
-            label: [v.quality, c.host, audioLabel(v)].filter(Boolean).join(" · "),
-          });
-        }
-      }
-      const [first, ...rest] = copies;
-      const out = { url: first.url, mime: first.mime, subtitles: ps.subtitles };
+        return {
+          url: buildCdnUrl(v.mediaCode, c.auth, c.host, "vod", ext),
+          mime: ext === "ts" ? "video/mp2t" : "video/mp4",
+          // Kino drops a label over 48 characters, or a missing one, and shows "Opción N".
+          label: [v.quality, i && "Respaldo", mixed && audioLabel(v)].filter(Boolean).join(" · ").slice(0, 48),
+        };
+      }));
+      const out = { ...first, subtitles: ps.subtitles };
       if (rest.length) out.alternatives = rest.slice(0, MAX_ALTERNATIVES);
       const exp = Number(cdns[0].auth.expired);
       if (Number.isFinite(exp) && exp > 0) {
