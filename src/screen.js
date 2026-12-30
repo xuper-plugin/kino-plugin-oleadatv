@@ -104,23 +104,34 @@ const homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enri
 const RETRY_MS = 3 * 60 * 1000;
 const HOME_FAIL_EN = "We couldn't load your Home. Check your internet connection.";
 
+// Lo que se arregla solo con Reintentar. Los demás códigos piden un paso de la persona (grupo, Telegram, actualizar Kino,
+// región) y siguen en constsPage.
+const RETRY_ONLY = ["unavailable", "session_expired"];
+
 /**
  * El Inicio, siempre "Los momentos": con el archivo; si no, con las filas; si no, cargando o una frase con Reintentar.
+ * Sin sesión, lo guardado (el archivo o las filas del snapshot) con la frase y Reintentar.
  * `broken`: la vista falló con esos datos y se pinta el aviso sin tocarlos.
  */
 function momentsHome(state, { caps, insets, device }, broken) {
   const tv = device === "tv";
   const date = new Date(), current = momentAt(date.getHours()); // hora local del aparato
   const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
-  const account = !broken && !!(state.ready && state.account && !state.loadError);
-  const rows = account && Array.isArray(state.home) ? state.home : null;
-  const data = account ? readMoment(chosen) || (rows && momentFromRows(rows, Array.isArray(state.featured) ? state.featured : [], tv ? 4 : 3)) : null;
-  const fail = state.loadError || state.homeError;
+  // sin sesión: no hubo conexión (loadError) o no llegó la clave
+  const off = state.loadError ? { es: state.loadError, en: HOME_FAIL_EN }
+    : RETRY_ONLY.includes(state.constsError) ? { es: CONSTS_MSG[state.constsError]?.[0] || "No se pudo activar Oleada TV. Reintenta.", en: CONSTS_MSG[state.constsError]?.[1] || "Could not activate Oleada TV. Retry." } : null;
+  const account = !broken && !off && !!(state.ready && state.account);
+  const kept = off && !broken ? readHomeSnap() : null;
+  // las filas guardadas van sin `ref`: "Ver más" pide sesión
+  const rows = account && Array.isArray(state.home) ? state.home : kept ? mapItems(kept.home, unpackItem).map((r) => ({ ...r, ref: undefined })) : null;
+  const featured = (kept ? mapList(kept.featured, unpackItem) : state.featured) || [];
+  const data = account || (off && !broken) ? readMoment(chosen) || (rows && momentFromRows(rows, featured, tv ? 4 : 3)) : null;
   const notice = broken ? { es: "No pudimos mostrar tu Inicio.", en: "We couldn't show your Home." }
+    : off ? off
     : data ? null
-    : fail ? { es: fail, en: HOME_FAIL_EN }
+    : state.homeError ? { es: state.homeError, en: HOME_FAIL_EN }
     : rows && !rows.length ? { es: "No hay títulos por ahora", en: "No titles for now" } : null;
-  const live = data && rows ? rows.find(isLiveRow) : null;
+  const live = account && data && rows ? rows.find(isLiveRow) : null;
   if (tv) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
 
   const immersive = caps.includes("immersive");
@@ -133,7 +144,7 @@ function momentsHome(state, { caps, insets, device }, broken) {
     children: [{ ...momentBrand(chosen), flex: 1 }, ...actions] }] : [];
   const [liveHead, liveList] = live ? liveNow(live) : [];
   const middle = [
-    ...(data && askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : []),
+    ...(account && data && askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : []),
     ...(live ? [{ ...liveHead, margin: { top: 16 } }, liveList] : [])];
   const body = momentPage({ chosen, current, data, date, notice, header, top, middle, goTitle, popup: account, hasLive: !!live, adults: adultsSupported(),
     bottom: immersive ? SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 : 24,
@@ -508,9 +519,9 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: !state.ready || !!state.bgLoad }); // Ingresar "ocupado" (spinner de Kino, sin pulsar) hasta que el home esté listo // una sola vez; los errores salen tras "Ingresar"
   // primera vez: la bienvenida desde el primer cuadro (no espera la clave ni la credencial del "open", ~4 s en el TV)
   if (!state.ready && state.welcomed === undefined && !isWelcomed() && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: true });
-  if (state.constsError) return constsPage(state.constsError);
+  if (state.constsError && !RETRY_ONLY.includes(state.constsError)) return constsPage(state.constsError);
   const capList = Array.isArray(caps) ? caps : [];
-  const account = !!(state.ready && state.account && !state.loadError);
+  const account = !!(state.ready && state.account && !state.loadError && !state.constsError);
   const inicio = () => homePage(state, { caps: capList, insets: insets || {}, device });
   // La TV (solo ahí) con cuenta: el menú y sus secciones (src/tv); sin cuenta, el Inicio cargando o con su aviso.
   const tree = device === "tv" && account ? tvView({ device, caps: capList, insets, state }, { filterBody, home: inicio }) : inicio();
@@ -520,7 +531,7 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   else if (state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
-  else if (onHome && (state.loadError || (account && state.homeError))) tree.every = { ms: RETRY_MS, event: "homeAgain" }; // el aviso se vuelve a probar solo
+  else if (onHome && (state.loadError || state.constsError || (account && state.homeError))) tree.every = { ms: RETRY_MS, event: "homeAgain" }; // el aviso se vuelve a probar solo
   else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS, event: "momentsLoad" }; // no llegó: otro intento a los minutos
   return tree;
 }
@@ -785,7 +796,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
     }
     case "homeAgain": { // tic del aviso: el archivo y, sin cuenta o sin catálogo, lo que faltó
       const got = await refreshMoments();
-      if (state.loadError) {
+      if (state.loadError || state.constsError) {
         const out = await load(undefined, { snap: true });
         return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false } } : null;
       }

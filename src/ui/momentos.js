@@ -128,7 +128,7 @@ export const pinRow = (logo) => ({ type: "Row", key: "home-pin", background: "su
 export function momentPage({ chosen, current, data, date, header, top, bottom, middle, popup, hasLive, adults, goTitle, budget, notice }) {
   const art = ART[chosen], day = date.getDay();
   const [es, en] = chosen === current ? NOW[chosen] : LATER[chosen];
-  const body = data ? (data.hero.length ? [hero(data.hero, art, goTitle)] : []) : [notice ? sentence(notice) : ghostHero];
+  const body = [...(notice ? [sentence(notice)] : []), ...(data ? (data.hero.length ? [hero(data.hero, art, goTitle)] : []) : notice ? [] : [ghostHero])];
   const head = [
     ...header,
     { type: "Column", key: "greeting", gap: 4, padding: { bottom: 16, ...PAD }, children: [

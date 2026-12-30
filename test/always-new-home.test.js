@@ -177,3 +177,34 @@ test("lo más lleno: 12 filas de 15, 15 partidos y la invitación caben en 590 n
     assert.equal(nodes(tree).filter((x) => (x.onPressed ?? x.onTap)?.event === "openGenre").length, 12, device);
   }
 });
+
+const NO_NET = { es: "Sin conexión.", en: "We couldn't load your Home. Check your internet connection." };
+const snapshot = () => store.set("homeSnap", JSON.stringify({ v: 2, at: Date.now() - YEAR, home: [row(0), row(1)], featured: featured() }));
+const offline = (extra) => ({ ready: true, welcomed: true, account: null, loadError: "Sin conexión.", ...extra });
+
+test("sin sesión y con copia guardada (filas o momentos): el diseño con ella, la frase y Reintentar", async () => {
+  for (const [name, setup, title] of [["filas", snapshot, "Destacada 0"], ["momentos", async () => { net = () => file(); await refreshMoments(); }, null]]) {
+    await walk(name, offline, { notice: NO_NET, setup });
+    for (const [device] of DEVICES) {
+      const tree = await draw(offline(), device);
+      assert.ok(goes(tree).length >= 3, `${name} (${device}): sin portadas`);
+      if (title) assert.ok(texts(tree, "es").includes(title), `${name} (${device})`);
+      else assert.ok(texts(tree, "es").includes("Fila del archivo"), `${name} (${device})`);
+      assert.equal(nodes(tree).filter((n) => (n.onPressed ?? n.onTap)?.event === "openGenre").length, 0, "Ver más pide sesión");
+      assert.deepEqual(tree.every, { ms: 180000, event: "homeAgain" });
+    }
+    store.clear(); resetMoments();
+  }
+});
+
+test("la clave no llegó (sin red la primera vez): el diseño; lo que pide un paso de la persona sigue en su página", async () => {
+  await walk("unavailable", () => offline({ loadError: null, constsError: "unavailable" }), { notice: { es: "No se pudo activar Oleada TV. Reintenta.", en: "Could not activate Oleada TV. Retry." } });
+  await walk("session_expired", () => offline({ loadError: null, constsError: "session_expired" }), { notice: { es: "La sesión venció. Pulsa Reintentar para reconectarte.", en: "The session expired. Tap Retry to reconnect." } });
+  for (const code of ["not_member", "not_available", "region", "update_kino", "permission_denied"]) {
+    for (const [device, root] of DEVICES) {
+      const tree = await draw(offline({ loadError: null, constsError: code }), device);
+      assert.equal(byKey(tree, root), undefined, code);
+      assert.ok(nodes(tree).some((n) => n.type === "MaterialBanner" && n.title === "Oleada TV no está activo"), code);
+    }
+  }
+});
