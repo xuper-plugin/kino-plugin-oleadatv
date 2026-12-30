@@ -252,7 +252,8 @@ test("lazy: open pinta portal y pide el tic; el tic enrich mete TMDB (w342/w780/
     const open = (await screenEvent({ name: "open", state: {} })).state;
     assert.equal(open.home[0].items[0].poster, "https://p/C1.jpg");
     assert.equal(open.enrichPending, true);
-    const tree = await screen({ state: open, route: { name: "main" }, caps: [], insets: {} });
+    assert.deepEqual((await screen({ state: open, route: { name: "main" } })).every, { ms: 1500, event: "momentsLoad" }); // sin copia del archivo, va primero
+    const tree = await screen({ state: { ...open, momentsPending: false }, route: { name: "main" }, caps: [], insets: {} });
     assert.deepEqual(tree.every, { ms: 1500, event: "enrich" });
     // tic enrich: TMDB con tamaños por superficie, y apaga enrichPending
     const st = (await screenEvent({ name: "enrich", state: open })).state;

@@ -386,14 +386,51 @@ test("recarga por constantes nuevas se salta si el open ya va tarde", async () =
   });
 });
 
-test("momentos.json se pide a la vez que lo del Inicio y open no espera a que llegue", async () => {
-  vault = async () => { await sleep(80); return JSON.parse(BLOB); };
+// Kino no entrega la respuesta de "open" mientras quede una petición de la llamada sin terminar (PluginRuntime.kt): se cuentan.
+async function openCounting() {
+  const f = globalThis.kino.fetch;
+  let pending = 0;
+  globalThis.kino.fetch = async (...a) => { pending++; try { return await f(...a); } finally { pending--; } };
+  try { const state = (await screenEvent({ name: "open", state: {} })).state; return { state, pending }; } finally { globalThis.kino.fetch = f; }
+}
+const momentsAsked = () => log.filter((x) => x === "momentos").length;
+
+test("open no deja peticiones pendientes ni pide momentos.json: sin copia o con una vieja, lo pide el tic", async () => {
   momentsAnswer = () => new Promise(() => {}); // no contesta nunca
-  const ans = await screenEvent({ name: "open", state: {} });
-  assert.ok(log.indexOf("momentos") > -1 && log.indexOf("momentos") < log.indexOf("vault:end"), log.join());
-  assert.ok(ans.state.home.length > 0);
-  assert.equal(ans.state.momentsPending, true);
-  assert.equal(ans.state.loadError, null); // un Reintentar que funciona quita el aviso anterior
+  for (const old of [false, true]) {
+    if (old) { const hero = [{ id: "a" }]; store.set("oltv:moments", JSON.stringify({ at: Date.now() - 3 * 3600e3, moments: { noche: { hero, rows: hero } } })); }
+    log = []; resetMoments();
+    const { state, pending } = await openCounting();
+    assert.equal(pending, 0);
+    assert.equal(momentsAsked(), 0);
+    assert.ok(state.home.length > 0);
+    assert.equal(state.momentsPending, true);
+    assert.equal(state.loadError, null); // un Reintentar que funciona quita el aviso anterior
+  }
+});
+
+test("tras un 404 se pide una vez por apertura (raw y Release) y luego cada 3 minutos", async () => {
+  const { screen } = await import("../src/plugin.js");
+  const { state } = await openCounting();
+  const answer = await screenEvent({ name: "momentsLoad", state });
+  assert.equal(momentsAsked(), 2);
+  const tree = await screen({ state: { ...state, ...answer.state, livePending: false, enrichPending: false }, route: { name: "main" } });
+  assert.deepEqual(tree.every, { ms: 180000, event: "momentsLoad" });
+});
+
+test("abrir borra la clave sobrante de los logos", async () => {
+  store.set("oltv:logo1", "{}");
+  await screenEvent({ name: "open", state: {} });
+  assert.equal(store.has("oltv:logo1"), false);
+});
+
+test("aviso sin la clave: el tic solo corre si ya está guardada (el vault no contesta a un tic)", async () => {
+  const { screen } = await import("../src/plugin.js");
+  const st = { ready: true, welcomed: true, account: null, constsError: "unavailable" };
+  const draw = () => screen({ state: st, route: { name: "main" } });
+  assert.deepEqual((await draw()).every, { ms: 180000, event: "homeAgain" });
+  store.delete("oltv:consts"); _resetConsts();
+  assert.equal((await draw()).every, undefined);
 });
 
 test("sin red el aviso se vuelve a probar solo: al volver, entra y quita el aviso", async () => {
@@ -406,6 +443,8 @@ test("sin red el aviso se vuelve a probar solo: al volver, entra y quita el avis
   const back = (await screenEvent({ name: "homeAgain", state: off })).state;
   assert.equal(back.loadError, null);
   assert.ok(back.account && back.home.length);
+  assert.equal(back.momentsPending, false, "el tic del aviso ya lo pidió");
+  assert.equal(momentsAsked(), 2, "raw y Release una sola vez: el intento sin red no llegó a pedirlo");
 });
 
 test("catálogo que no llegó: el tic del aviso lo trae y quita el aviso", async () => {

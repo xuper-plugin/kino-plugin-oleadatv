@@ -96,6 +96,7 @@ export function readMoment(key) {
   }
 }
 
+export const hasMoments = () => !!stored();
 export const momentsStale = (now = Date.now()) => { const s = stored(); return !s || !(now - s.at < TTL_MS); };
 
 async function fetchFrom(url) {

@@ -208,3 +208,21 @@ test("la clave no llegó (sin red la primera vez): el diseño; lo que pide un pa
     }
   }
 });
+
+test("TV sin cuenta (cargando o con aviso): sin barra de secciones; con cuenta, sí", async () => {
+  for (const st of [{ welcomed: true }, offline(), offline({ loadError: null, constsError: "unavailable" })]) {
+    const tree = await draw(st, "tv");
+    assert.equal(byKey(tree, "tvNav"), undefined);
+    assert.ok(!nodes(tree).some((n) => String(n.onTap?.event).startsWith("nav.") || n.onTap?.go?.search || n.onTap?.go?.searchScreen));
+  }
+  assert.ok(byKey(await draw(state(), "tv"), "tvNav"));
+});
+
+test("momentos.json pendiente sin copia: es el primer tic, también sin catálogo", async () => {
+  for (const [device] of DEVICES) {
+    assert.deepEqual((await draw(offline({ momentsPending: true }), device)).every, { ms: 1500, event: "momentsLoad" });
+    assert.deepEqual((await draw(state({ momentsPending: true, livePending: true }), device)).every, { ms: 1500, event: "momentsLoad" });
+  }
+  net = () => file(); await refreshMoments();
+  assert.equal((await draw(state({ momentsPending: true, livePending: true }))).every.event, "liveLoad");
+});

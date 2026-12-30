@@ -36,3 +36,6 @@ export function rememberArt(id, a, now = Date.now()) {
 export function saveArt() {
   try { store()?.set(KEY, JSON.stringify(Object.fromEntries(load()))); } catch (_) { /* storage lleno: queda en memoria */ }
 }
+
+/** La cache de logos de 0.8.2 ya no se usa: se libera su sitio en el storage. */
+export const forgetLogoCache = () => { try { globalThis.kino.storage.remove("oltv:logo1"); } catch (_) { /* sin storage */ } };

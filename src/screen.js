@@ -9,7 +9,7 @@ import { lang } from "./relay/config.js";
 import { kinoTooOld } from "./relay/kinoGate.js";
 import { home, featured, browse } from "./catalog.js";
 import { makeTmdb, esTitle } from "./tmdb.js";
-import { cachedArt, rememberArt, saveArt } from "./artCache.js";
+import { cachedArt, rememberArt, saveArt, forgetLogoCache } from "./artCache.js";
 import { PortalError } from "./portal.js";
 import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE } from "./filters.js";
@@ -21,7 +21,7 @@ import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
 import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
-import { MOMENTS, momentAt, readMoment, momentFromRows, momentsStale, refreshMoments } from "./momentos.js";
+import { MOMENTS, momentAt, readMoment, momentFromRows, momentsStale, hasMoments, refreshMoments } from "./momentos.js";
 import { momentPage, menuButton, pinRow, kickoff, liveTitle, brand as momentBrand } from "./ui/momentos.js";
 import { momentTvView } from "./ui/momentosTv.js";
 
@@ -132,7 +132,7 @@ function momentsHome(state, { caps, insets, device }, broken) {
     : state.homeError ? { es: state.homeError, en: HOME_FAIL_EN }
     : rows && !rows.length ? { es: "No hay títulos por ahora", en: "No titles for now" } : null;
   const live = account && data && rows ? rows.find(isLiveRow) : null;
-  if (tv) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
+  if (tv) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, account, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
 
   const immersive = caps.includes("immersive");
   const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
@@ -527,11 +527,13 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   const tree = device === "tv" && account ? tvView({ device, caps: capList, insets, state }, { filterBody, home: inicio }) : inicio();
   const onHome = device !== "tv" || !account || !state.section || state.section === "home";
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
+  else if (state.momentsPending && !hasMoments()) tree.every = { ms: 1500, event: "momentsLoad" }; // sin copia: lo primero
   else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
-  else if (state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
-  else if (onHome && (state.loadError || state.constsError || (account && state.homeError))) tree.every = { ms: RETRY_MS, event: "homeAgain" }; // el aviso se vuelve a probar solo
+  else if (state.momentsPending) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
+  else if (onHome && (state.loadError || (state.constsError && hasConsts()) || (account && state.homeError))) // sin la clave guardada solo Reintentar la pide
+    tree.every = { ms: RETRY_MS, event: "homeAgain" }; // el aviso se vuelve a probar solo
   else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS, event: "momentsLoad" }; // no llegó: otro intento a los minutos
   return tree;
 }
@@ -620,7 +622,7 @@ export async function prefetchHomeSnap() {
 // modo relay lo espera, el directo nunca. direct: prueba el directo aunque el modo relay siga vigente (Reintentar).
 async function load(hint, { snap = false, direct = false } = {}) {
   const deadline = Date.now() + 15000; // reloj único desde el arranque: activación + carga + enriquecido, con margen bajo los 20s de Kino
-  refreshMoments(); // momentos.json se pide a la vez que lo del Inicio, sin esperarlo (nunca lanza); si no llegó, lo pide el tic
+  // momentos.json no se pide aquí: Kino no entrega la respuesta mientras quede una petición pendiente. Lo pide el tic (momentsPending).
   try {
     const sn = snap ? readHomeSnap() : null;
     const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]); // el JSON baja en paralelo a la activación; el home no espera al portal
@@ -643,7 +645,7 @@ async function load(hint, { snap = false, direct = false } = {}) {
     if (ok && !sn) writeHomeSnap(home);
     return { state: { ready: true, account: sess.meta, loadError: null, ...home, ...pend, momentsPending: momentsStale(), enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
   } catch (e) {
-    return { state: { ready: true, account: null, loadError: errorText(e) } };
+    return { state: { ready: true, account: null, loadError: errorText(e), momentsPending: momentsStale() } };
   }
 }
 
@@ -749,6 +751,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
   switch (name) {
     case "open":
     case "retry": {
+      forgetLogoCache();
       // kino.vault e identity solo responden en "open"/"retry" (llamada de la persona), nunca en un tic: van aquí.
       const welcomed = isWelcomed(), retry = name === "retry", t0 = Date.now();
       const rawBlob = () => { try { return JSON.stringify(globalThis.kino.storage.get("oltv:consts")); } catch (_) { return null; } };
@@ -771,7 +774,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       }
       // primera vez: la clave del vault y el Bearer del backend a la vez (el mint no usa las constantes)
       const r = await refreshConsts();
-      if (!r.ok) { await minting; return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...(welcomed ? {} : { focus: "pwEnter" }) }; }
+      if (!r.ok) { await minting; return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false, momentsPending: momentsStale() }, ...(welcomed ? {} : { focus: "pwEnter" }) }; }
       // sin bienvenida aún: la bienvenida ya se ve (screenTree) mientras esto carga el home detrás, sin esperar un tic
       const [out] = await Promise.all([load(hint, { snap: !retry, direct: retry }), minting]); // el directo carga en cuanto llegan las constantes
       return done(out);
@@ -798,7 +801,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       const got = await refreshMoments();
       if (state.loadError || state.constsError) {
         const out = await load(undefined, { snap: true });
-        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false } } : null;
+        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false, momentsPending: false } } : null; // el archivo ya se pidió arriba
       }
       const again = await homeRefreshTick(state);
       return got ? { state: { ...again.state, momentsAt: Date.now() } } : again;

@@ -126,7 +126,7 @@ function four(data) {
  * `chosen` el momento elegido, `data` = { hero, rows } o null (cargando, o el aviso `notice` = { es, en }), `date` la hora local, `live` las tarjetas de partido de hoy (o nada).
  * `ctx.moment` es la píldora que pulsó la persona: el autofocus se queda en ella y no salta a la portada al redibujar.
  */
-export function momentTvView(ctx, { chosen, data, date, live, liveTitle, notice }) {
+export function momentTvView(ctx, { chosen, data, date, live, liveTitle, notice, account }) {
   const caps = Array.isArray(ctx.caps) ? ctx.caps : [];
   const onPill = MOMENTS.includes(ctx.moment) ? ctx.moment : null;
   const { hero, rows } = data ? four(data) : { hero: [], rows: [] };
@@ -136,7 +136,7 @@ export function momentTvView(ctx, { chosen, data, date, live, liveTitle, notice 
     { type: "Row", key: "tvMark", gap: 4, positioned: { top: 22, left: SIDE }, children: [
       t("tvMarkA", "Oleada", "Oleada", { style: "h4", bold: true }),
       t("tvMarkB", "TV", "TV", { style: "h4", bold: true, ...(NIGHT(chosen) ? { color: "primary" } : {}) })] },
-    bar(caps.includes("searchHere")),
+    ...(account ? [bar(caps.includes("searchHere"))] : []), // sin cuenta ninguna pestaña sirve
     t("mtvHello", ...HELLO[chosen], { style: "h1", bold: true, maxLines: 1, positioned: { top: 70, left: SIDE } }),
     t("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill(k, k === chosen, k === onPill)) },

@@ -5868,6 +5868,12 @@ function saveArt() {
   } catch (_) {
   }
 }
+var forgetLogoCache = () => {
+  try {
+    globalThis.kino.storage.remove("oltv:logo1");
+  } catch (_) {
+  }
+};
 
 // src/homeCache.js
 var HOME_URL = "https://github.com/xuper-plugin/kino-plugin-telelatino/releases/download/home/home.json";
@@ -6424,6 +6430,7 @@ function readMoment(key) {
     return null;
   }
 }
+var hasMoments = () => !!stored();
 var momentsStale = (now = Date.now()) => {
   const s = stored();
   return !s || !(now - s.at < TTL_MS);
@@ -6759,7 +6766,7 @@ function four(data) {
   const left = first ? { ...first, items: first.items.slice(take.length) } : null;
   return { hero: [...hero2, ...take], rows: [...left && left.items.length ? [left] : [], ...rest] };
 }
-function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2, notice }) {
+function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2, notice, account }) {
   const caps = Array.isArray(ctx.caps) ? ctx.caps : [];
   const onPill = MOMENTS.includes(ctx.moment) ? ctx.moment : null;
   const { hero: hero2, rows } = data ? four(data) : { hero: [], rows: [] };
@@ -6770,7 +6777,8 @@ function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2, no
       t3("tvMarkA", "Oleada", "Oleada", { style: "h4", bold: true }),
       t3("tvMarkB", "TV", "TV", { style: "h4", bold: true, ...NIGHT(chosen) ? { color: "primary" } : {} })
     ] },
-    bar(caps.includes("searchHere")),
+    ...account ? [bar(caps.includes("searchHere"))] : [],
+    // sin cuenta ninguna pestaña sirve
     t3("mtvHello", ...HELLO[chosen], { style: "h1", bold: true, maxLines: 1, positioned: { top: 70, left: SIDE } }),
     t3("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill2(k, k === chosen, k === onPill)) },
@@ -6889,7 +6897,7 @@ function momentsHome(state, { caps, insets, device }, broken) {
   const data = account || off && !broken ? readMoment(chosen) || rows && momentFromRows(rows, featured2, tv2 ? 4 : 3) : null;
   const notice = broken ? { es: "No pudimos mostrar tu Inicio.", en: "We couldn't show your Home." } : off ? off : data ? null : state.homeError ? { es: state.homeError, en: HOME_FAIL_EN } : rows && !rows.length ? { es: "No hay t\xEDtulos por ahora", en: "No titles for now" } : null;
   const live = account && data && rows ? rows.find(isLiveRow) : null;
-  if (tv2) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
+  if (tv2) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, account, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
   const immersive = caps.includes("immersive");
   const search3 = {
     type: "IconButton",
@@ -7351,11 +7359,13 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   const tree = device === "tv" && account ? tvView({ device, caps: capList, insets, state }, { filterBody, home: inicio }) : inicio();
   const onHome = device !== "tv" || !account || !state.section || state.section === "home";
   if (tree.every) {
-  } else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
+  } else if (state.momentsPending && !hasMoments()) tree.every = { ms: 1500, event: "momentsLoad" };
+  else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" };
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
-  else if (state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" };
-  else if (onHome && (state.loadError || state.constsError || account && state.homeError)) tree.every = { ms: RETRY_MS2, event: "homeAgain" };
+  else if (state.momentsPending) tree.every = { ms: 1500, event: "momentsLoad" };
+  else if (onHome && (state.loadError || state.constsError && hasConsts() || account && state.homeError))
+    tree.every = { ms: RETRY_MS2, event: "homeAgain" };
   else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS2, event: "momentsLoad" };
   return tree;
 }
@@ -7434,7 +7444,6 @@ async function prefetchHomeSnap() {
 }
 async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
   const deadline = Date.now() + 15e3;
-  refreshMoments();
   try {
     const sn = snap2 ? readHomeSnap() : null;
     const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]);
@@ -7456,7 +7465,7 @@ async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
     if (ok && !sn) writeHomeSnap(home3);
     return { state: { ready: true, account: sess.meta, loadError: null, ...home3, ...pend, momentsPending: momentsStale(), enrichPending: ok && !home3.fromCache, livePending: ok && !!home3.fromCache } };
   } catch (e) {
-    return { state: { ready: true, account: null, loadError: errorText(e) } };
+    return { state: { ready: true, account: null, loadError: errorText(e), momentsPending: momentsStale() } };
   }
 }
 async function enrichTick(state = {}) {
@@ -7569,6 +7578,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
   switch (name) {
     case "open":
     case "retry": {
+      forgetLogoCache();
       const welcomed = isWelcomed(), retry = name === "retry", t0 = Date.now();
       const rawBlob = () => {
         try {
@@ -7606,7 +7616,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       const r = await refreshConsts();
       if (!r.ok) {
         await minting;
-        return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false }, ...welcomed ? {} : { focus: "pwEnter" } };
+        return { state: { ready: true, welcomed, account: null, constsError: r.code || "unavailable", bgLoad: false, momentsPending: momentsStale() }, ...welcomed ? {} : { focus: "pwEnter" } };
       }
       const [out] = await Promise.all([load2(hint, { snap: !retry, direct: retry }), minting]);
       return done(out);
@@ -7633,7 +7643,7 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       const got = await refreshMoments();
       if (state.loadError || state.constsError) {
         const out = await load2(void 0, { snap: true });
-        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false } } : null;
+        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false, momentsPending: false } } : null;
       }
       const again = await homeRefreshTick(state);
       return got ? { state: { ...again.state, momentsAt: Date.now() } } : again;
