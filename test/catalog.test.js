@@ -289,3 +289,12 @@ test("browse: una fila por año (filter:sección:año:género) pagina por el fil
   assert.equal(r2.items.length, 12);
   assert.equal(r2.next, undefined);
 });
+
+test("portadas: un servidor de imágenes que ya no existe se cambia por uno vivo del mismo portal", async () => {
+  const x = (id, host) => ({ contentId: id, name: id, seriesFlag: 0, posterList: [{ fileType: "icon", fileUrl: `http://${host}/public/images/${id}.png` }] });
+  // "caido-plumlg" es un nombre inventado con la huella de uno de los caídos; llega primero, antes de ver ningún vivo
+  const r = await browse("filter:3723:2026:Horror", null, { fetchImpl: fakeFetch({ "v3/filterByContent": { returnCode: "0", data: { assetList: [x("F1", "caido-plumlg"), x("F2", "vivo.test")], totalSize: 2 } } }) });
+  assert.deepEqual(r.items.map((i) => i.poster), ["https://vivo.test/public/images/F1.png", "https://vivo.test/public/images/F2.png"]);
+  const otra = [{ fileType: "icon", fileUrl: "http://caido-plumlg/otra/ruta.png" }];
+  assert.equal(posterFrom(otra), "https://caido-plumlg/otra/ruta.png"); // solo las rutas que comparten todos los servidores
+});
