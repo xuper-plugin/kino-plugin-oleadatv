@@ -3760,7 +3760,7 @@ async function withAuth(fn, { fetchImpl } = {}) {
 
 // src/relay/config.js
 var DEFAULT_SERVER = "https://x.xkplugins.site";
-var PLUGIN_VERSION = "0.8.2";
+var PLUGIN_VERSION = "0.8.3";
 var MIN_KINO_FLOOR = "0.9.91";
 var PLUGIN_ID = "oleadatv";
 function serverUrl() {
@@ -6789,11 +6789,11 @@ function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2, no
       key: "mtvHero",
       gap: 12,
       positioned: { top: 214, left: SIDE, right: SIDE },
-      children: data ? hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill && !notice)) : ghostCovers
+      children: data ? hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill)) : ghostCovers
     }]
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...notice && data ? [sentence2(notice, true, !onPill)] : [], ...matches.length ? [heading("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
+  const fixed = [top, ...notice && data ? [sentence2(notice, true)] : [], ...matches.length ? [heading("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
   const lists = data || notice ? rows.map((r) => {
     const key = "mtv-" + slug(r.id);
     return [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip(key, [...r.items.map((c) => card(key, c, r.wide)), ...r.ref ? [more(key, r, r.wide)] : []])];
@@ -7450,10 +7450,10 @@ async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
     if (c.relay) {
       const h = await (typeof hint === "function" ? hint() : hint);
       const pre = await relayBlock(h);
-      if (pre) return { state: { ready: true, account: null, constsError: pre } };
+      if (pre) return { state: { ready: true, account: null, constsError: pre, momentsPending: momentsStale() } };
       const home4 = await loadH();
       const post = await relayBlock(h, home4.homeErrStatus);
-      if (post) return { state: { ready: true, account: null, constsError: post } };
+      if (post) return { state: { ready: true, account: null, constsError: post, momentsPending: momentsStale() } };
       if (!sn) writeHomeSnap(home4);
       return { state: { ready: true, account: { relay: true }, loadError: null, ...home4, ...pend, momentsPending: momentsStale(), enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
     }
@@ -7641,7 +7641,8 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       const got = await refreshMoments();
       if (state.loadError || state.constsError) {
         const out = await load2(void 0, { snap: true });
-        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false, momentsPending: false } } : null;
+        if (out.state.account) return { state: { ...out.state, constsError: null, bgLoad: false, momentsPending: false } };
+        return got ? { state: { momentsPending: false, momentsAt: Date.now() } } : null;
       }
       const again = await homeRefreshTick(state);
       return got ? { state: { ...again.state, momentsAt: Date.now() } } : again;
