@@ -14,7 +14,7 @@ const homeJson = () => ({ v: 1, generatedAt: new Date().toISOString(),
   rows: Array.from({ length: 12 }, (_, r) => ({ id: "Fila_" + r, title: "Fila " + r, titleEn: "Row " + r, ref: "shelf:1:Fila " + r, items: Array.from({ length: 15 }, (_, i) => item(r, i)) })) });
 
 const store = new Map();
-let log, vault, vaultOpen, netDown;
+let log, vault, vaultOpen, netDown, momentsAnswer;
 const base = withConsts({ crypto: { randomBytes: (n) => nodeRandomBytes(n).toString("hex") } });
 globalThis.kino = {
   ...base,
@@ -22,6 +22,7 @@ globalThis.kino = {
   vault: { get: async () => { log.push("vault:start"); const b = await vault(); log.push("vault:end"); return b; } },
   fetch: async (url) => {
     if (netDown) throw new Error("network");
+    if (/momentos\.json/.test(String(url))) { log.push("momentos"); return momentsAnswer(); }
     if (/^https:\/\/(github\.com|raw\.githubusercontent\.com)\//.test(String(url))) { log.push("homeJson"); return enc(homeJson()); }
     const ep = epOf(url);
     if (!vaultOpen()) throw new Error("network"); // simula constantes malas: el portal no contesta hasta que llegan las nuevas
@@ -37,6 +38,7 @@ const { resetSession } = await import("../src/auth.js");
 const { _resetConsts } = await import("../src/consts.js");
 const { resetArtCache } = await import("../src/artCache.js");
 const { screenEvent } = await import("../src/plugin.js");
+const { resetMoments } = await import("../src/momentos.js");
 const { setRelayMode, relayMode } = await import("../src/relay/mode.js");
 const { clearBearer } = await import("../src/relay/api.js");
 
@@ -44,7 +46,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const catalogCalls = () => log.filter((x) => x === "homeJson" || x === "portal:getNextColumns" || x === "portal:v3/getRecommends");
 beforeEach(() => {
   store.clear(); store.set("welcomed", "{}"); store.set("oltv:consts", BLOB);
-  netDown = false; log = []; vaultOpen = () => true; vault = async () => JSON.parse(BLOB);
+  netDown = false; log = []; momentsAnswer = async () => ({ status: 404, text: async () => "" }); resetMoments(); vaultOpen = () => true; vault = async () => JSON.parse(BLOB);
   _resetConsts(); resetSession(); resetArtCache();
 });
 
@@ -382,4 +384,33 @@ test("recarga por constantes nuevas se salta si el open ya va tarde", async () =
     assert.ok(ans.state.loadError || ans.state.homeError, "devuelve el primer resultado, sin segunda carga");
     assert.equal(JSON.parse(store.get("oltv:consts")).iv, fresh.iv, "las constantes nuevas quedan para la próxima");
   });
+});
+
+test("momentos.json se pide a la vez que lo del Inicio y open no espera a que llegue", async () => {
+  vault = async () => { await sleep(80); return JSON.parse(BLOB); };
+  momentsAnswer = () => new Promise(() => {}); // no contesta nunca
+  const ans = await screenEvent({ name: "open", state: {} });
+  assert.ok(log.indexOf("momentos") > -1 && log.indexOf("momentos") < log.indexOf("vault:end"), log.join());
+  assert.ok(ans.state.home.length > 0);
+  assert.equal(ans.state.momentsPending, true);
+  assert.equal(ans.state.loadError, null); // un Reintentar que funciona quita el aviso anterior
+});
+
+test("sin red el aviso se vuelve a probar solo: al volver, entra y quita el aviso", async () => {
+  netDown = true;
+  const off = (await screenEvent({ name: "open", state: {} })).state;
+  assert.ok(off.loadError);
+  assert.equal(await screenEvent({ name: "homeAgain", state: off }), null, "sigue sin red: nada cambia");
+  netDown = false;
+  resetSession();
+  const back = (await screenEvent({ name: "homeAgain", state: off })).state;
+  assert.equal(back.loadError, null);
+  assert.ok(back.account && back.home.length);
+});
+
+test("catálogo que no llegó: el tic del aviso lo trae y quita el aviso", async () => {
+  const st = { ready: true, welcomed: true, account: { email: "a@b.co" }, home: null, homeError: "x" };
+  const r = (await screenEvent({ name: "homeAgain", state: st })).state;
+  assert.equal(r.homeError, null);
+  assert.ok(r.home.length);
 });

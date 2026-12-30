@@ -41,6 +41,8 @@ export const brand = (key) => ({ type: "Row", key: "brand", gap: 4, crossAxisAli
   t("Oleada", "Oleada", { style: "h3", bold: true }),
   t("TV", "TV", { style: "h3", bold: true, ...(key === "noche" || key === "trasnocho" ? { color: "primary" } : {}) })] });
 
+export const retryButton = { type: "Button", variant: "primary", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry", alignSelf: "center" };
+
 export const menuButton = { type: "IconButton", key: "momentMenuBtn", icon: "more_vert", labelText: "Menú", labelTextEn: "Menu", onPressed: { ui: [{ open: "momentMenu" }] } };
 
 function menu(hasLive, adults) {
@@ -89,9 +91,25 @@ function row(r, goTitle, date) {
   const [es, en] = rowTitle(r, date);
   const card = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, radius: r.wide ? "large" : "medium", onTap: goTitle(c), children: [
     picture((r.wide && c.backdrop) || c.poster, { aspect: r.wide ? "236:134" : "2:3", radius: r.wide ? "large" : "medium", alt: c.title, altEn: c.title })] });
-  return [t(es, en, { key: "mhead-" + r.id, style: "h3", bold: true, maxLines: 1, padding: { top: 24, bottom: 8, ...PAD } }),
-    { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card) }];
+  const style = { style: "h3", bold: true, maxLines: 1 };
+  // solo las filas del catálogo traen `ref` (las del archivo, no): esas abren la lista entera
+  const head = r.ref
+    ? { type: "Row", key: "mhead-" + r.id, crossAxisAlignment: "center", padding: { top: 16, start: 16, end: 8 }, children: [
+      t(es, en, { ...style, flex: 1 }), { type: "TextButton", key: "mmore-" + r.id, labelText: "Ver más", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] }
+    : t(es, en, { key: "mhead-" + r.id, ...style, padding: { top: 24, bottom: 8, ...PAD } });
+  return [head, { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card) }];
 }
+
+// Los bloques grises de la carga: la portada en su sitio y dos filas de afiches.
+const block = (key, extra, children = []) => ({ type: "Column", key, radius: "large", background: "surfaceVariant", children, ...extra });
+const ghostHero = { type: "Stack", key: "hero", fill: true, ...PHONE, margin: PAD, children: [
+  picture(CLEAR, { key: "hero-size", aspect: "1:1" }), ...SPOTS.map(([x, y, w, h], n) => block("ghost-" + n, { positioned: place(x, y, w, h, HERO, HERO) }))] };
+const ghostRow = (n) => [block("ghost-head-" + n, { w: 160, h: 24, margin: { top: 24, bottom: 8, start: 16 } }),
+  { type: "SingleChildScrollView", key: "ghost-row-" + n, direction: "horizontal", gap: 12, padding: { start: 16 }, children: [0, 1, 2, 3].map((i) =>
+    block(`ghost-${n}-${i}`, { w: 120 }, [picture(CLEAR, { aspect: "2:3" })])) }];
+
+const sentence = (notice) => ({ type: "Column", key: "notice", gap: 16, padding: { top: 24, bottom: 24, ...PAD }, children: [
+  t(notice.es, notice.en, { style: "h4", bold: true, textAlign: "center" }), retryButton] });
 
 /** La invitación a la pantalla de inicio en una sola fila (al dueño la tarjeta le quedaba grande, 2026-12-26). */
 export const pinRow = (logo) => ({ type: "Row", key: "home-pin", background: "surface", radius: "large", margin: { top: 16, start: 16, end: 16 }, padding: { top: 8, bottom: 8, start: 12, end: 4 },
@@ -102,13 +120,15 @@ export const pinRow = (logo) => ({ type: "Row", key: "home-pin", background: "su
     { type: "IconButton", key: "home-pin-no", icon: "close", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } }] });
 
 /**
- * El árbol de la página: `chosen` el momento elegido, `current` el de la hora, `data` = { hero, rows }, `date` la hora local,
- * `header` los nodos de arriba (vacío sin immersive), `top` el inset superior, `middle` lo que va entre el hero y las filas.
+ * El árbol de la página: `chosen` el momento elegido, `current` el de la hora, `data` = { hero, rows } o null (cargando, o el
+ * aviso `notice` = { es, en } con Reintentar), `date` la hora local, `header` los nodos de arriba (vacío sin immersive), `top` el
+ * inset superior, `middle` lo que va entre el hero y las filas, `popup` si hay cuenta y por tanto menú.
  * `budget(nodos)` recibe lo fijo y devuelve cuántos nodos quedan para las filas.
  */
-export function momentPage({ chosen, current, data, date, header, top, bottom, middle, hasLive, adults, goTitle, budget }) {
+export function momentPage({ chosen, current, data, date, header, top, bottom, middle, popup, hasLive, adults, goTitle, budget, notice }) {
   const art = ART[chosen], day = date.getDay();
   const [es, en] = chosen === current ? NOW[chosen] : LATER[chosen];
+  const body = data ? (data.hero.length ? [hero(data.hero, art, goTitle)] : []) : [notice ? sentence(notice) : ghostHero];
   const head = [
     ...header,
     { type: "Column", key: "greeting", gap: 4, padding: { bottom: 16, ...PAD }, children: [
@@ -116,15 +136,15 @@ export function momentPage({ chosen, current, data, date, header, top, bottom, m
       t(`${DAYS[day][0]}, ${PHRASE[chosen][0]}`, `${DAYS[day][1]}, ${PHRASE[chosen][1]}`, { style: "label" })] },
     { type: "SingleChildScrollView", key: "moments", direction: "horizontal", gap: 8, padding: { bottom: 16, ...PAD },
       children: MOMENTS.map((k) => pill(k, k === chosen)) },
-    hero(data.hero, art, goTitle),
+    ...body,
     ...middle,
-    menu(hasLive, adults),
+    ...(popup ? [menu(hasLive, adults)] : []),
   ];
-  const rows = data.rows.map((r) => row(r, goTitle, date));
+  const rows = data ? data.rows.map((r) => row(r, goTitle, date)) : notice ? [] : [ghostRow(0), ghostRow(1)];
   const room = budget(head);
   let used = rows.reduce((n, r) => n + room.count(r), 0);
   while (used > room.max && rows.length) used -= room.count(rows.pop()); // Kino corta en silencio: mejor una fila menos
-  const lead = header.length + 3; // lo que va sobre el cielo: cabecera, saludo, píldoras y hero
+  const lead = header.length + 2 + body.length; // lo que va sobre el cielo: cabecera, saludo, píldoras y hero
   // ListView: Kino baja 4 imágenes a la vez y en orden; así la portada no espera detrás de todos los afiches.
   return { type: "Stack", key: "momentStack", flex: 1, children: [
     // el color de la página: el tema de Kino es uno solo, así que se cubre con una imagen fija detrás

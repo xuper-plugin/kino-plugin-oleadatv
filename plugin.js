@@ -4693,8 +4693,8 @@ function parseSeasonCounts(body) {
   for (const s of seasons) {
     if (s === null || typeof s !== "object") continue;
     const season = Number(s.season_number);
-    const count3 = Number(s.episode_count);
-    if (Number.isInteger(season) && season >= 1 && Number.isInteger(count3) && count3 > 0) out.push({ season, count: count3 });
+    const count2 = Number(s.episode_count);
+    if (Number.isInteger(season) && season >= 1 && Number.isInteger(count2) && count2 > 0) out.push({ season, count: count2 });
   }
   out.sort((a, b) => a.season - b.season);
   return out;
@@ -4828,13 +4828,13 @@ async function absoluteTmdbEpisodes(tmdb, tvId, raw, detailOf2, deadline) {
     const out = [];
     for (const season of range.tmdbSeasons) {
       const eps = await tmdb.seasonEpisodes(tvId, season, void 0, deadline);
-      const count3 = counts.find((c) => c.season === season).count;
-      if (!eps || eps.length !== count3) return null;
+      const count2 = counts.find((c) => c.season === season).count;
+      if (!eps || eps.length !== count2) return null;
       eps.forEach((e, i2) => {
         const n = start + i2 + 1 - range.offset;
         if (n >= 1 && n <= ownCount) out.push({ ...e, episode: n });
       });
-      start += count3;
+      start += count2;
     }
     return out.length ? out : null;
   } catch (_) {
@@ -5034,20 +5034,8 @@ function makeTmdb({ now = () => Date.now() } = {}) {
     const r = tv2 ? pickRaw(body, title, "name", "original_name", !hasYear) : pickRaw(body, title, "title", "original_title", !hasYear);
     return r === null ? null : pub(r);
   }
-  async function logo({ tmdbId, kind } = {}, deadline) {
-    if (!Number.isInteger(tmdbId) || tmdbId <= 0) return null;
-    const body = await read(`/${kind === "series" ? "tv" : "movie"}/${tmdbId}/images`, { include_image_language: "es,en,null" }, deadline);
-    if (body === null) return void 0;
-    const list = (Array.isArray(body.logos) ? body.logos : []).filter((l) => isObj2(l) && typeof l.file_path === "string" && !blank(l.file_path));
-    for (const lang2 of ["es", "en", null]) {
-      const of = list.filter((l) => lang2 === null ? !l.iso_639_1 : l.iso_639_1 === lang2);
-      const pick = of.find((l) => /\.png$/i.test(l.file_path)) || of[0];
-      if (pick) return pick.file_path;
-    }
-    return null;
-  }
   const art = async (q, deadline) => await artRaw(q, deadline) ?? null;
-  return { art, artRaw, logo, seriesByImdb, seriesByTitle, seriesSeasons, seasonEpisodes };
+  return { art, artRaw, seriesByImdb, seriesByTitle, seriesSeasons, seasonEpisodes };
 }
 
 // src/vod.js
@@ -5880,35 +5868,6 @@ function saveArt() {
   } catch (_) {
   }
 }
-var LKEY = "oltv:logo1";
-var LMAX = 300;
-var logos = null;
-var loadLogos = () => {
-  if (logos) return logos;
-  logos = /* @__PURE__ */ new Map();
-  try {
-    const o = JSON.parse(store3()?.get(LKEY) || "{}");
-    for (const [k, v] of Object.entries(o)) if (typeof v === "string") logos.set(k, v);
-  } catch (_) {
-  }
-  return logos;
-};
-function cachedLogo(id) {
-  const v = loadLogos().get(String(id));
-  return v === void 0 ? void 0 : v || null;
-}
-function rememberLogo(id, p) {
-  const m = loadLogos(), k = String(id);
-  m.delete(k);
-  m.set(k, typeof p === "string" ? p : "");
-  while (m.size > LMAX) m.delete(m.keys().next().value);
-}
-function saveLogos() {
-  try {
-    store3()?.set(LKEY, JSON.stringify(Object.fromEntries(loadLogos())));
-  } catch (_) {
-  }
-}
 
 // src/homeCache.js
 var HOME_URL = "https://github.com/xuper-plugin/kino-plugin-telelatino/releases/download/home/home.json";
@@ -5991,9 +5950,9 @@ async function mintOnOpen({ force = false, now = Date.now(), deadline } = {}) {
     remove(FAIL_KEY);
     return { status: "ok" };
   } catch (e) {
-    const block = blockOf(e);
-    setJson(FAIL_KEY, { at: now, n, block });
-    return { status: "failed", block };
+    const block3 = blockOf(e);
+    setJson(FAIL_KEY, { at: now, n, block: block3 });
+    return { status: "failed", block: block3 };
   }
 }
 
@@ -6226,21 +6185,7 @@ function paywallView(ctx) {
 }
 
 // src/tv/art.js
-var SCRIM_DOWN = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAABACAMAAACz1PXOAAAAilBMVEUHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSSLiGveAAAALnRSTlMABgwRFx0jKC40OkBFS1FXXWJobnR5f4WLkZacoqits7m/xcrQ1tzi5+3z+f7/wVStEAAAAN5JREFUeNrt1As2QgEABcDbo4SE/EL+Esr+t9c2nHNnFjEJ0GsE1MoA1MoBUCuHQK2MgVqZALVyBNTKFKiVY6BWToBaOQVqZQbUyhlQK3OgVs6BWrkAauUSqJUFUCtXQK1cA7VyA9TKLVArd0CtLIFauQdq5QGolUegVlZArTwBtfIM1MoLUCuvQK28AbXyDtTKB1Arn0CtrIFa+QJqZQPUyjdQKz9ArfwCtbIFamUH1MofUGsIUEsAIABAAIAAAAEAAgAEAAgAEAAgAEAAgAAAAQACAAQACAAQAPCP7AGUwi0VwR7qHwAAAABJRU5ErkJggg==";
 var SCRIM_TOP = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAABACAMAAACz1PXOAAAAwFBMVEUHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSR0plPEAAAAQHRSTlMABQsQFhsgJisxNjtBRkxRVlxhZ2xxd3yCh4ySl5qcnqGjpaepq62vsbO1t7m7vb/BxMbIyszO0NLU1tja3N7g3FmP2QAAAOpJREFUeNrtwYNhAAAAA7DOtm3b3v7/aoc0Sf6AWvkFauUHqJVvoFa+gFr5BGrlA6iVd6BW3oBaeQVq5QWolWegVp6AWnkEauUBqJV7oFbugFq5BWrlBqiVa6BWroBauQRq5QKolXOgVs6AWjkFauUEqJVjoFaOgFo5BGrlAKiVfaBW9oBa2QVqZQeolW2gVraAWtkEamUDqJV1oFbWgFpZBWplBaiVZaBWloBaWQRqZQGolXmgVuaAWpkFamUGqJVpoFamgFqZBGplAqiVcaBWxoBaGQVqZQSolWGgVoaAWhkEamUAqBWg1z/c3oHSGYPitgAAAABJRU5ErkJggg==";
-var SCRIM_RIGHT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAEACAMAAAA0mIA0AAAAilBMVEUHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSQHDSSLiGveAAAALnRSTlMAAQwXISw3QkxXYm13go2Yoq24w83Y2tzd3+Hi5OXn6ers7e/x8vT19/n6/P3/IHZCjAAAAIZJREFUeNrtzFkCgVAAAMCnSLZQ2Sn77v7XcwCfPps5wITP+/V83G/Xy/l0POzrarfdrFfLxXxWFvl0Ms5Gw0G/l3aTTjuOWuFXFP4kEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBoOnBF57SBgp9IujEAAAAAElFTkSuQmCC";
-var NUMBERS = [
-  ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAACc0lEQVR42u3aa1LCMBAH8D48AIM9AKMcwAcHEFnAA1ThADh6AHwcQCXHdpoWaNMm2X+q44yz+cxvNs1uOg3ZKOozkug3x3BCNLsaBNl4THrMRiG6wkQ06oNpBk8+odq4RfWkUPP7xzxk7qeFeVBKqdccDh4XeKX0+MrR4BkRLVQ1vohoii7Z+16rDRGB2VoesA4+gkLPj6F18CmUrXUNq09g1dMidB2rHf/B4yL0c0OrnGgQkK1qbLnLpgvFCK0+iC5CsnVYtpuAQjlmfMoNvVKBup0tRLcKBdGnHdli685ssXVmCc3S3dni6s5C4erWtoa0JVs8bSkUnu7a1nxtzRZHWwuFpe3ZYmh7oXB097Zm6sSRLb8e2wvFrxNXtrw6c2XLqyee0E4d+0I7depecI/OXGXm1WPfxJ3aWaQ+HXsf26MX4TrxLppLp0R3AbrfyeIv9Y+sWpfe9cr3CqpU8wtrydcTc5fs8iW0x9bGhyWgT4wH3xGiE2OLbiAdtQ8SiB43Pjk2oE7rv38hUOtPltVx3qDODme/V8J1XB5aH6pDK6j1kx8PzKhuHNaHsC7nXv7PkMC6/idFgK79QRKkHS+b//VGFi1atGjRokWLFi1atGjRokWLFi1atGjRokX/J20b7QvST+C+pH0Zz+1A06N1vbrldr9F5VVds41ggzQstq5Xid31V16vLo1rohmQSmPZtlCPaWw0y+TIoukHXzTyRUhrbtoInkOPXU79cLe7JaRWqqnvub7ZxXqKdXfU/Empt0cCG2uj5v0oHLrqCtuPS3zz92iF3jc0axzUQz4sL3evQt8xw/Prs8GvvL56vhW/AZveFvYaNvu/AAAAAElFTkSuQmCC", "122:198"],
-  ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAAEc0lEQVR42u1aa3LiMAwmYQ+QQg6QbnMASnOALjHQA4S2B0gLB6AdDkAex97Jw8QPyZFDO9PZjf4m31j6JEuWrcnkGnEn3yPO7wfGGIuXt541dlZDW1na4Z2QyWKDn0VMlfiWCr5jkNzTwJ3Wu91ul9jB+crP+7KW4vONDm/Bz6eykyIlwuf1b+t9KctnY0DQE3r1T5tTqUpRw2Oz42pXbUpAGvjKBPZRMDf+vkdvBMxX94x6r0tUcqPu0+rrAUeXmYF3p1r6pTRJii8+NxktmB6gS5/M6Fr3GPPWtuyTSvcFQvipF53Dlk9JSzeLB9CuXp8I6GrxP1CYvZQlcXGIsxMJnQO8RTSrK0k03qY9Mar63NM4I4LLQlOdMfZKRZdHRXWXzBnnzZMZ35R0UVSPbBRXVXesFG9Yl/y1tgDXrAeiv7Y26CpaH0WzD1boTDC8MtsKXPksFsyGy8f7ju32mM+4x38x9gQt0FQ+cNenncdD0Ns5r/prgJNzlyIiyNt5d+YAVu9oc0Bvp8KRZQN63EBa1pyU2lPbAUoRHk5awk9ZM3jxlEebD5CWdQcFF1z8yEkPgY9ivQLrW8ZjNdQpl5N2yMA/VtxhgF5C9nCBvFXwWAXQiVwvQkB17jIdnSu1asrABTwYfVbzPcB6iqKlzd+q/qRTE8CcJ2qRBcLx3Dpc83ehVUlX3wocrcVarh8PdI/zcJmqOfGs13c9HvP2J02tVC/Q+l7gaLUWFMBpVN+HhRCqT7JFMXAmwtC+rHoKH2u2CFreBdC5pPplg6Ar1bvMl0CHcMeA9oX9n0LnMQBdilm1bWWa9iGwQjf9CHt+f8NaFxAdC3WwE88S3TQVhobR0Su8GBXzC3iFdEuYvyX4Emt4jOimZceadD3Oc9Wxzo1naBJfe9Dmjv4wHB2huYVyB6LnNQu0IacSxMfzOc3sV6z8UxTXSnBiasVVf6E1tP8WzVS/KZzhZ4degTrUjBpqYK92pgYL2KulxGBxwV6N6jCwvy2oDgO7eirlcH97JlIO97dHGmkwZ/q5yIIzMmnwTUhGIw25E0hpkYbcCTCS2QhnOc1s5B7lSDMbuT1KSN5GOMsZaYsgnKWkrIRwVjBSkCOcZSR/OThnq6s4W4yc/T+ceSNn/x5nm5/F2fnHcxaNnI2cjZyNnOmcwW9KI2cjZyNnBs4AUQeMDJyBckvljPUOGBk4wyQgcYZJ3MvZOyw7WXeX2T1/y0M2vu07cA1fmDnreQCP7WcduHxcaA/tRgYuiz8OGRmQLy5cy5EB+dJkOkDx7p7Kh9/OCYMDC+QhlyDtpWY0xOzL3X1kO3AgvVlYzll8Dbp9qxnmsAZ97YzotZpfw9pAj7X+DodFS3v97g/ZoPUWfWwer7bDdkkAv20Tk4s3YKBIeSyOhqh+eSz2iVNzcGF37fN5Xdi9blrQLr18CC+fU2R4B5VPsQY377h7qu3Fm/zoOmf2EigDtVay0oZ5LUQe73WvAU8mro3yK/3wObt7oMny5ovm46/LqX8B2uy51b0NBmsAAAAASUVORK5CYII=", "122:198"],
-  ["data:image/png;base64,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", "122:198"],
-  ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAAD50lEQVR42u2aW1bbQAyGkzgLSNssIBQvgIsXQIgCLMBcFhAoCzA0CyjOLLvHNo4vkUa/xvSlJ/PUh35n5h/9UoRHo9GQNRn98zU+TYhWJ4HnS6hc17MBMNHKjo/3MNG1mZ5Ta51Zz11S64fnNOTscQH9cs65t+JfS5vqAnl1rsZXZtWP7nNlVuUJ0U0Nu11qu/ZJc+56cwM9JVo3sNsR0cJ047ct2m2IrnC6e3DnPizCC9lt2OWWmE3bN14uy7XFRE9dekM0Mxht26Uz/NKjbryM9LwXL+fcH9yryYFsA83INtCMbAPNyDbQSc+mJvrApib60KYWOia6C6eJkQ3TEyZeOD3nZMM0Y1Oc5myK0xErG6U5m+I0LxukBdkgHbHxQmnWpjDN2hSl2eyE6akgG6Ml2RgtyYZoPjtRWrApSAs2xWjJphgdibIRWpaN0LJsgPbIBmgpOzFatClEizZFaDE7IXrqka3TsRwvnR77ZKu0x6YA7bEpQCc+2Rrts6lO+2VrtF+2Rie+eGm016Yq7bWpSvuyU6fJL9tPa7L9tCbbT3uzU6MVmyq0YlOFVmyq0Ikm20frsn20LttH67J9tJKdfpq16StKszaFaS47c5jmsjNDabbF26A09wfYjlCas+kHSrM2zVCatWmK0pxNd4TSvGyQZmVvUJpt8VKUZm1KKE385xGMZrNzg9JsdhJKS7Ixms1OlJ7wNgVpwaYgLdgUo4XsBGkhOymBaEn2HKIF2St274tvWHbyuvuPNpFkU4HuPnyINpXoDi5lp0y3vsGL2emhm2/RaovXC+VzZ3O1xeuv99bmY9Jbht56azYHeh32VmZor+O4eJ6BLR6/+RJs8Zj18flwMgmQXWXgrIr2rZ0ujr6oLu0pgM6q96Y4RHYpfFldeQBcxGxZJtg6hN5VbgukXRUyW4J16aHv30NPPuTWAiPW0NvweMfmylKXx6vK53dhWXKmfMnzrLTKsUlQdcjrh9GgypTVRTUOOHpRWq7qimy+9bf9z0FRFtdb89ar1tu+6ezFC/6+ASlHGm62Nrh5TC5nGuj+hVu9G8lfXu7L/33eHWoQlvD73X5D/2GmOw/Rp0b6vFthTk30wZjN90uYvgDf7qdKpzmsph7pI32kj/SR/j9o9bfkKXgSi6ENU2BFO3UXPL9WdDS3Bw0mTI/7rf/ONLDY72Fz07Bk/6NCZpoS7f9ln5rGPKPu0XMyXFrVyT124mUaUI3bm+fW4dio1QGX/enCZPVinvihgjf2meJyoPjmt3PvKZm37gwzB4wzR216YU7yuIHPA2pEPATeN9CBA+ij8c/Ly5PZV9e9YTX1L3BFm7pGbht/AAAAAElFTkSuQmCC", "122:198"],
-  ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAAFHElEQVR42uVa7XniMAwmpQPAlQEozQBcywCFCNoB0pYBAscAlGaAkmTsezBfiSTbkuHufpz/wvtIcmzp1Su3Wpesm/8UjVfUdS8n9gE8K7m3hzEC/5p0LJYlYIAJj5aBAcYcuAfS1Wf8Nj+8Ld0rtfhuTP+qfOuTNW5Mr6pKBCfG2wDwUUlWBgD4q8UAUxG4KgBgSB2fy9A748j1GwAQgo3xJvoW4EWKrlK867HcceP6EJ/SXIze4tMq3vFD4BO05TM5ugRI0JbLN62qLkOnzU/WBnj9a+jsyrbn4ejbv4lGX0yHxmdNh8bnvCfLaYe1BngOR+P7rUIXOC2q0Guc12JFcigBha1CZ8CktVz+uXBClqM3QItBTLL5F7s2C0M/aOFnorOt4SXoScuLTu20qUPRUymagpliYEM/MoSLRQ/oumfJGodOxPSUokGOZsqYCH0Nhs3anoSjSwWallAZ+t/3JdTzwkLDLejXcHQ7EH2NuKntLc7ZbvQ8HH0biL5G3KztYTj6W4GmBViGvkbcrO1+OHoN0O8OHp4sOdhTgNe1AvB0fwna3rHL0AD3KnQmFQxY6kDLd2L9Bmzxf1t+VdXXZvFmL7029KLWx5cLN5yim9tQpG61w9cJLhxwQR9ZGPjPQPQB3g9E79WOSSh6Dx9KyreVHSfB6DLlNk7cfZud64SizdUbewuwq6vAxhW9O2NcgTYb1wlFm7ZkGIze0d9J4J4fjHfC1Ra4SOlZ4+OqUpkKfFFjbQONm/dXletYMFEEXiLXI1C5niHXRyqVaosOzE7IzVWud5CkOVPteh+r3yrl4RkLwbPgwI1xLPeUm10ZtQROVOgpk7+nv6R6bEPELo8E4F0QuNn2+lc7s4cPQeDmm8+abh/WnLtniUO9L+qUZcqmCJTW787w4jCY6Q5GvO8ZLcbmn+/5kaiYihXFwJ3iNa2mbVYYibnIv5nOI+ZUlYiLfMv0a7VJUY1e9Zg7UHA04jSlqjPDiLn9Jass7DcJsdIe4zr9ZGZ1B0+DLh1o5PSkd4S9w4jueiZvPXo08LW85WIytqJhi+gkR9Pm0kKnQdNCp5EWemTTNejbS2UNKgZpJBVOSrruDPqPiGAC8e/Hk7Xf9aKPeYVtOH3oc1LiWj6Gizbijp0Dbo/4d+dSuDkhqkRZdze/frP47pbQesd6sy8jY9UtiWqz70+u6aI3tHa/G+PrjNf27dmhMb4uCfu3ZKYhO75ek8alTQ/LOSuilFkS15mMfEbjHzOGjs1pPu+fflzhxsVXibJTdPhH7DpXBU9jyYj8iFwHVwWmV2DbYP93zurPXoHzefMwD2YInNUOu431DK3DUMPXHs8Xn2NcffsoNfOwvTN14NBypsmOcessd+V6N8CPzqUMu802Yyd2/+Fm9zeWhkbWWUTWLtTV1XRq51jeCJLGItbN7U3Y4/oNnKnQjYaqrXhYQx/XaB71MP1UrHskkjWZns71y5SDb8zs44uUJo3oQd9SKZ9SJbTEzuR7NmbawJX0Y3OyptB4ytGiWGh8y7IiqeKS8uNlmfFPy4tDkXFOjXVUHCbRTmz835ehCqvpvfGZb8v40cHR+ItHEkxcPZtr3z9tY4c6R8+1U4eG79PcDnZ37IamT1e6aQtuET74JzXeHurQnrw3vd+kIvAhdIDpMhdPuBpd2YlvLPOq/NosFyAHW98VJ0KBhH1ZLAW3Wi36JPpR0/P+GHmf47jxD6Ng7ElxGnS7Qdg//0rkN3gCwtjrUSyOAAAAAElFTkSuQmCC", "122:198"],
-  ["data:image/png;base64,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", "122:198"],
-  ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAACLElEQVR42u2aXVLCMBRGg7AAZFgAYBeAyAKEfhUXwCgLQGEBjHYBYLNsJ00rqfQn93bUB+/33DNJTm6SPlyl2uTqn9JOrn1Twg7m8E04/sZ2AlAyK9I0GLh14SGomTriQU+/OO/o1TMva/P5ojD0s/ZOsnUHD2iw1np7HrwD4IEE62QNhJbuAtjTaH0CMMonThxaa73Op84YWusjsMyMR2RYJwCyZdMnnk59ZKt0w6APtloDzrJT6/dKqTkQM+gPK30OMGCjbZluWPT7tLa1ytuwMx39Cd3eGnPHsv3m19qidZ33gBWD3tozxjvf5oT2s0txz1Ee5vfaiqM8vZnMwuln9JTfildglPrh6yE0b8mGpzx7DrBjKVe2WIGn3XtNqpTng9fmoUq514/Hqkp5+ow2/TBtKpX74PtK5Ra/qaXjauUZP5hU5PIYucqbfmUblNen26C8PsMm5bUJGpXXZe6hvDIdUS7KRbkoF+WiXJSLclEuykW5KBflolyUi3JRLspFuSgX5aJclItyUS7KRbkoP6fXSvmwlfIS2l+52e6YrbyEJigvoQnKS2iC8hJrBOUlR4yg3FTLI1v5ZaVSlF+26RwJytMWwPibtKk/HRS1JSAoT6VHxVrxl2bbdPYlTY3+F1tUaKicUuih0zBqVg0K7Darmk5Q2sSzPpunWCdv62IHrf/gXyEOXWwQDvtU2u0RGpFhp8lnrBjJmnzCkeLlenI3G6sfTrvu9U+nZ59JxlcgsQAAAABJRU5ErkJggg==", "122:198"],
-  ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHoAAADGBAMAAADvf4nZAAAAG1BMVEUAAAA+f6M+f6M+f6M+f6MwY4MjRmQVKkQHDSR4VxilAAAACXRSTlMAQIC///////8trPVxAAAFSUlEQVR42uVa63niOhDlVQCwFACJCyCBAi5Yhi3ASSgACAVwEwoAW2Xfzw/A9pyRRmizf65+hhzmKc2ZYVotn9P5n6LNZzAYPIp8mqnszJ76ztj2XN3PqyN+qGonnLgIDlTzvD6m9fUs+67gt/1+/3aDy9Cl2u8nXZzvXfGHFzk4Ouj7+Yql8F+FYF07aSF+bM3c/N8+dfP8mwfO5rncYx9aY/jCDO5yYK23dt0z0SsI1mlsC1vmsuikGbhFeJ4nB82di1n4SCm11vzJTJ+yojPVTgZ0kkXN5HCT6EL4mHd4dDKiEz7mWZpttLYK73M+iyzgXPiUU3xtQ2fCl5ziByv6wqgeCBQvEu4fHOyNHZ2pHuJgnwToBKo+Yi9X48TI63OZ4lofQcK0hYrnqocgXpEInHu9T81ey9CZ16c02hshGhguNjtPt/BRs5HhPbnZecTHTadtxOhj020BvF9fcb0a3g1fNDPthIsP+NakeceR0y5l2T8At4WNPF0h5+SHfqKUagRsjfWGwuN6yLpK/UaiwxkUvq2HDAQsKYpWXtpO5pCBgB3LjEKv/Ln+tgX0++NrUAOqelIP+FwpNpm7NJoEHdFgL9nrl9bThX79+f719Opb0ZWg9Gg468lGHVNJiC5NpRoaJGolGTvoUxs6rHwaUc1MaV7zC4/+Ax2VRTbNpe1fk23xGvS5Hzo0fBpb4h3LswXnuTRTAbry+Izc71jlhs7Js9VA03y484u29XWg6OySTYbPs9fJyPoygVdxW+lg1+YyOKIv8rmCPphf5B59s9M7OLIUcBDSiuroo379mqwQIS3OSZvSHD4+Wu/2nyedfu0+QAUOm4RLTFua4WaYh4GpLgSshznnZnswAuVfTlS7Um4PiEdxFRzMVrQ1kBp+oS1ZIDf8SHsqB8Nj2ge7dRakIiip4RfUiQZShr5FrWRPqHoK2/+OUPUL10mK0VPkNXEfukQtsNjnRPVAnC0pnXtIe/cyU8PHevfrHRs3r5jT/V48Euw78X8k0XC6BS5taJ7qi0cuGLpmHSfFmz10z03xxvMSuPTP5GlzNLtuuKvZ9bet55JoxPDApYgRw3Ed2b1/ZvcGlv+K4biG5e13VMz9N5pv/xFpqVIm6NOb2xBhqpE9NBO/0SbQKVYIE0ObjlenA6LYEA0sv7EPQFIzq8P28HmmZk+TAbL8RlUBQb7U7v8vkMnXiQ1ievWJbRtMea8hAwFLG9UGTZjLkIGAJXSYg6YafRywIxhibXDIADcndA7MLM/F/4BwkzrXhU0TRqekUIGLdCnShSZLQkeelEOz6AvlNZRDJze0beqIuslSQTgXGFNq8VuO7kunA3NzZ29Bq59Hs7MF21zAhPadt/hq7uO1uSfaL1t8MtXvlnjfUI/Xwe9l8nsV/V5kv2rgV4n8qqBfBfar/izzqAabZx4c61lWli941sMyrpf7tgrPuHi2F04GT3ML2/NjmgaWy3G96kXCDHtrYKnV1gKz+/T6+9i7md1znUVB0T8tnQXb1aTf+2/7xMaro/Ls5vw6Sb8u1q+D9uze/SYHflMLv4mJ57TGb1LkN6XynJD5Tec8J4MdmfD8xenjjbuNKFMWzCZVJHE4XmiSCD+yy1QdJdrEYnapcuErq8teTBtoH+Z7zW+g5TE3wPP3fWrZ0DyYwEvbwiHjucS+Lhmw8ESyqhkwm5Y70ZZpuZy6qotPYuGKaqesuxXx5YaofcmzAldv5a9r1+3YULRbO1TwhGNZf9fx2epttVrPBOyykNwUv3Rdph7ObtjZ5JH+dpD/itxv/dTx67//A4PQhxCh1koOAAAAAElFTkSuQmCC", "122:198"],
-  ["data:image/png;base64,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", "122:198"],
-  ["data:image/png;base64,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", "240:198"]
-];
 
 // src/tv/shell.js
 var PILL_TOP = 8;
@@ -6283,12 +6228,12 @@ var navSection = (name) => {
   return m ? m[1] : null;
 };
 var twin = (es, en, k = "labelText") => ({ [k]: es, [k + "En"]: en });
-function tvNav(section3, c) {
+function tvNav(section2, c) {
   const search3 = c.searchHere ? { go: { search: { q: "" } } } : { go: { searchScreen: true } };
   const tabs = [...SECTIONS2, { id: "menu", label: "M\xE1s", labelEn: "More" }].map((s) => ({ value: s.id, label: s.label, labelEn: s.labelEn }));
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
     { type: "Image", key: "tvWordmark", url: LOGO, aspect: "1:1", fit: "contain", h: 32, alt: "Oleada TV", altEn: "Oleada TV" },
-    { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...tabs.some((t5) => t5.value === section3) ? { value: section3 } : {} },
+    { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...tabs.some((t5) => t5.value === section2) ? { value: section2 } : {} },
     { type: "IconButton", key: "nav-search", icon: "search", ...twin("Buscar", "Search"), ...twin("Buscar", "Search", "tooltip"), onPressed: search3 }
   ] };
 }
@@ -6301,20 +6246,79 @@ function rowWrap(n) {
   }
   return out;
 }
-function tvShell(ctx, { section: section3 = "home", body, root = {}, inset = true, back = [] } = {}) {
+function tvShell(ctx, { section: section2 = "home", body, root = {} } = {}) {
   const c = capsOf(ctx);
   const nodes = (Array.isArray(body) ? body : [body]).map(rowWrap);
   const { insets } = c;
-  if (c.immersive || !inset) {
-    const content = inset ? [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [
+  if (c.immersive) {
+    const content = [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [
       { type: "Spacer", key: "cineTop", h: snap(PILL_TOP + 56) },
       { type: "Column", key: "cineContent", flex: 1, padding: { start: sp2(insets.left), end: sp2(insets.right), bottom: sp2(insets.bottom) }, children: nodes }
-    ] }] : nodes;
-    const nav = { ...tvNav(section3, c), positioned: { top: PILL_TOP + insets.top, left: 48 + insets.left, right: TV_RIGHT + insets.right } };
+    ] }];
+    const nav = { ...tvNav(section2, c), positioned: { top: PILL_TOP + insets.top, left: 48 + insets.left, right: TV_RIGHT + insets.right } };
     const topScrim = { type: "Image", key: "tvScrimTop", url: SCRIM_TOP, fit: "cover", alt: "", altEn: "", h: snap(140 + insets.top), positioned: { top: 0, left: 0, right: 0, height: snap(140 + insets.top) } };
-    return { type: "Scaffold", ...c.immersive ? { immersive: true } : {}, ...root, body: { type: "Stack", key: "cine", children: [...back, topScrim, ...content, nav] } };
+    return { type: "Scaffold", immersive: true, ...root, body: { type: "Stack", key: "cine", children: [topScrim, ...content, nav] } };
   }
-  return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section3, c), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
+  return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section2, c), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
+}
+
+// src/tv/view.js
+var twin2 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+var isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
+var gridHead = (es, en) => ({ type: "Text", key: "tvSectionTitle", style: "h3", bold: true, padding: { x: 16, y: 8 }, ...twin2(es, en) });
+var scroll = (children, side2) => ({ type: "SingleChildScrollView", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 24, start: side2, end: side2 }, children });
+var gridCol = (children, side2) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side2, end: side2 }, children });
+function menuBody(c) {
+  const side2 = sp2(8 + c.insets.left);
+  const tile = (key, icon, es, en, onTap) => ({ type: "ListTile", key, leading: { type: "Icon", key: key + "-icon", name: icon }, ...twin2(es, en, "title"), onTap });
+  return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side2, end: sp2(8 + c.insets.right) }, children: [
+    { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin2("M\xE1s", "More") },
+    // la barra del Inicio no lleva Kids ni Explorar: quedan aquí
+    tile("menu-kids", "movie", "Kids", "Kids", "nav.kids"),
+    tile("menu-explore", "search", "Explorar", "Explore", "nav.explore"),
+    tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
+    ...adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []
+    // +18: solo si Kino informa su bloqueo
+  ] };
+}
+function tvView(ctx, deps) {
+  const state = ctx && ctx.state || {};
+  const section2 = SECTIONS2.some((s) => s.id === state.section) || state.section === "menu" ? state.section : "home";
+  if (section2 === "home") return deps.home();
+  const c = capsOf(ctx);
+  const side2 = sp2(48 + c.insets.left);
+  const sec = SECTIONS2.find((s) => s.id === section2);
+  const frame = (body2) => tvShell(ctx, { section: section2, body: body2, root: { onBack: "nav.home" } });
+  if (section2 === "menu") return frame(menuBody(c));
+  if (section2 === "explore") {
+    const tree2 = frame(scroll([gridHead("Explorar", "Explore"), ...deps.filterBody(state, 6)], side2));
+    if (state.filterEnrichPending && Array.isArray(state.filterResults) && state.filterResults.length) tree2.every = { ms: 1200, event: "filterEnrich" };
+    return tree2;
+  }
+  if (section2 === "live") {
+    const row2 = (state.home || []).find(isLive);
+    const items = state.catId === "en-vivo-ahora" && Array.isArray(state.catItems) ? state.catItems : row2 ? row2.items : null;
+    return frame(scroll([gridHead("En vivo", "Live"), !items ? { type: "Skeleton", key: "tvLoad", lines: 4 } : items.length ? { type: "titleGrid", key: "tv-live", items, columns: 6 } : { type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin canales ahora", "No channels now") }], side2));
+  }
+  const res = state.filter && Number(state.filter.columnId) === sec.columnId ? state.filterResults : null;
+  const body = [gridHead(sec.label, sec.labelEn)];
+  if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.filterError });
+  if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
+  else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin t\xEDtulos", "No titles") });
+  else body.push({ type: "titleGrid", key: "tv-" + section2, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
+  if (res && res.length && !state.secDone) body.push({ type: "Text", key: "secMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
+  const tree = frame((res && res.length ? gridCol : scroll)(body, side2));
+  if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
+  return tree;
+}
+
+// src/fitState.js
+var STATE_BUDGET = 6e4;
+var gridItem = (i2) => i2.kind === "live" ? i2 : { id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster || i2.backdrop, ...i2.year ? { year: i2.year } : {} };
+function fitList(state, key, items, row2 = 6) {
+  let list = items.map(gridItem);
+  while (list.length > row2 && utf8Encode(JSON.stringify({ ...state, [key]: list })).length > STATE_BUDGET) list = list.slice(row2);
+  return list;
 }
 
 // src/momentos.js
@@ -6349,12 +6353,41 @@ function parseMoment(m) {
   })).filter((r) => r.items.length);
   return hero2.length && rows.length ? { hero: hero2, rows } : null;
 }
-function parseMoments(j, now = Date.now()) {
-  const at = Date.parse(j?.generatedAt);
-  if (j?.v !== 1 || !Number.isFinite(at) || now - at > MAX_AGE_MS2) return null;
+function parseMoments(j) {
+  if (j?.v !== 1 || !Number.isFinite(Date.parse(j.generatedAt))) return null;
   const moments = {};
-  for (const k of MOMENTS) if (!(moments[k] = parseMoment(j.moments?.[k]))) return null;
-  return moments;
+  for (const k of MOMENTS) {
+    const m = parseMoment(j.moments?.[k]);
+    if (m) moments[k] = m;
+  }
+  return Object.keys(moments).length ? moments : null;
+}
+var ROW_MAX = 10;
+function momentFromRows(rows, featured2, covers) {
+  if (!rows.length) return null;
+  const backdropOf = (i2) => i2.backdrop || (typeof i2.bd === "string" && i2.bd ? i2.bd.startsWith("/") ? TMDB_BD + i2.bd : i2.bd : "");
+  const card2 = (i2) => {
+    const b = backdropOf(i2);
+    return { id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster || b, ...i2.year ? { year: i2.year } : {}, ...b ? { backdrop: b } : {} };
+  };
+  const vod = rows.map((r) => ({ ...r, items: r.items.filter((i2) => i2.kind !== "live" && (i2.poster || backdropOf(i2))) })).filter((r) => r.items.length);
+  const byId = new Map(vod.flatMap((r) => r.items).map((i2) => [i2.id, i2]));
+  const seen = /* @__PURE__ */ new Set();
+  const lead = (featured2.length ? featured2 : vod.map((r) => r.items[0])).filter((f) => !seen.has(f.id) && seen.add(f.id)).slice(0, 5).map((f) => {
+    const own = byId.get(f.id);
+    return { ...card2({ ...f, poster: f.poster || own?.poster }), ...f.genre ? { genre: { es: f.genre, en: f.genre } } : {} };
+  });
+  const wide = vod.findIndex((r) => r.items.some((i2) => i2.kind === "series" && backdropOf(i2)));
+  const out = vod.map((r, n) => ({
+    id: r.id,
+    title: r.title,
+    titleEn: r.titleEn || r.title,
+    ref: r.ref,
+    ...n === wide ? { wide: true } : {},
+    items: (n === wide ? r.items.filter((i2) => i2.kind === "series") : r.items).slice(0, ROW_MAX).map(card2)
+  }));
+  const rest = lead.slice(covers);
+  return { hero: lead.slice(0, covers), rows: [...rest.length ? [{ id: "destacados", title: "Destacados", titleEn: "Featured", items: rest }] : [], ...out] };
 }
 var mem2 = null;
 var storedRaw = () => {
@@ -6364,22 +6397,32 @@ var storedRaw = () => {
     return null;
   }
 };
+var whole = (m) => !!(m?.hero?.length && m.rows?.length);
 function stored() {
   const raw = storedRaw();
-  if (!raw) return mem2 && mem2.raw === null ? mem2.value : null;
   if (mem2 && mem2.raw === raw) return mem2.value;
+  if (!raw) return null;
   try {
     const s = JSON.parse(raw);
-    if (!MOMENTS.every((k) => s.moments[k].hero.length && s.moments[k].rows.length)) return null;
-    mem2 = { raw, value: { at: s.at, moments: s.moments } };
+    if (!MOMENTS.some((k) => whole(s.moments[k]))) return null;
+    mem2 = { raw, value: { at: s.at, gen: s.gen || s.at - MAX_AGE_MS2, moments: s.moments } };
     return mem2.value;
   } catch (_) {
     return null;
   }
 }
 function readMoment(key) {
-  const m = stored()?.moments[key];
-  return m ? { hero: m.hero.map(unpackItem), rows: m.rows.map((r) => ({ ...r, items: r.items.map(unpackItem) })) } : null;
+  try {
+    const m = stored()?.moments[key];
+    return whole(m) ? { hero: m.hero.map(unpackItem), rows: m.rows.map((r) => ({ ...r, items: r.items.map(unpackItem) })) } : null;
+  } catch (_) {
+    mem2 = null;
+    try {
+      globalThis.kino.storage.remove(KEY4);
+    } catch (_2) {
+    }
+    return null;
+  }
 }
 var momentsStale = (now = Date.now()) => {
   const s = stored();
@@ -6390,24 +6433,30 @@ async function fetchFrom(url) {
     const res = await globalThis.kino.fetch(url, { method: "GET", cookies: false, timeoutMs: TIMEOUT_MS });
     const st = Number(res?.status) || 0;
     if (st && (st < 200 || st >= 300)) return null;
-    return parseMoments(JSON.parse(typeof res?.text === "function" ? await res.text() : String(res?.body || "")));
+    const j = JSON.parse(typeof res?.text === "function" ? await res.text() : String(res?.body || ""));
+    const moments = parseMoments(j);
+    return moments && { moments, gen: Date.parse(j.generatedAt) };
   } catch (_) {
     return null;
   }
 }
 async function refreshMoments() {
   if (!momentsStale()) return false;
-  const moments = await fetchFrom(MOMENTS_RAW_URL) || await fetchFrom(MOMENTS_URL);
-  if (!moments) return false;
-  const at = Date.now();
-  let raw = JSON.stringify({ at, moments });
+  let best = await fetchFrom(MOMENTS_RAW_URL);
+  if (!best || Date.now() - best.gen > MAX_AGE_MS2) {
+    const release = await fetchFrom(MOMENTS_URL);
+    if (release && !(best && best.gen >= release.gen)) best = release;
+  }
+  if (!best || best.gen < (stored()?.gen || 0)) return false;
+  const value = { at: Date.now(), gen: best.gen, moments: best.moments };
+  let raw = JSON.stringify(value);
   try {
     if (raw.length > MAX_STORED) throw new Error("big");
     globalThis.kino.storage.set(KEY4, raw);
   } catch (_) {
-    raw = null;
+    raw = storedRaw();
   }
-  mem2 = { raw, value: { at, moments } };
+  mem2 = { raw, value };
   return true;
 }
 
@@ -6444,6 +6493,7 @@ var brand = (key) => ({ type: "Row", key: "brand", gap: 4, crossAxisAlignment: "
   t2("Oleada", "Oleada", { style: "h3", bold: true }),
   t2("TV", "TV", { style: "h3", bold: true, ...key === "noche" || key === "trasnocho" ? { color: "primary" } : {} })
 ] });
+var retryButton = { type: "Button", variant: "primary", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry", alignSelf: "center" };
 var menuButton = { type: "IconButton", key: "momentMenuBtn", icon: "more_vert", labelText: "Men\xFA", labelTextEn: "Menu", onPressed: { ui: [{ open: "momentMenu" }] } };
 function menu(hasLive, adults) {
   const item = (label, labelEn, onTap) => ({ label, labelEn, onTap });
@@ -6498,11 +6548,26 @@ function row(r, goTitle2, date) {
   const card2 = (c) => ({ type: "Column", key: `m-${r.id}-${c.id}`, w: r.wide ? 240 : 120, padding: { end: r.wide ? 4 : 12 }, radius: r.wide ? "large" : "medium", onTap: goTitle2(c), children: [
     picture(r.wide && c.backdrop || c.poster, { aspect: r.wide ? "236:134" : "2:3", radius: r.wide ? "large" : "medium", alt: c.title, altEn: c.title })
   ] });
-  return [
-    t2(es, en, { key: "mhead-" + r.id, style: "h3", bold: true, maxLines: 1, padding: { top: 24, bottom: 8, ...PAD } }),
-    { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card2) }
-  ];
+  const style = { style: "h3", bold: true, maxLines: 1 };
+  const head = r.ref ? { type: "Row", key: "mhead-" + r.id, crossAxisAlignment: "center", padding: { top: 16, start: 16, end: 8 }, children: [
+    t2(es, en, { ...style, flex: 1 }),
+    { type: "TextButton", key: "mmore-" + r.id, labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }
+  ] } : t2(es, en, { key: "mhead-" + r.id, ...style, padding: { top: 24, bottom: 8, ...PAD } });
+  return [head, { type: "SingleChildScrollView", key: "mrow-" + r.id, direction: "horizontal", gap: r.wide ? 8 : 0, padding: { start: 16, end: 4 }, children: r.items.map(card2) }];
 }
+var block = (key, extra, children = []) => ({ type: "Column", key, radius: "large", background: "surfaceVariant", children, ...extra });
+var ghostHero = { type: "Stack", key: "hero", fill: true, ...PHONE2, margin: PAD, children: [
+  picture(CLEAR, { key: "hero-size", aspect: "1:1" }),
+  ...SPOTS.map(([x2, y, w, h], n) => block("ghost-" + n, { positioned: place(x2, y, w, h, HERO, HERO) }))
+] };
+var ghostRow = (n) => [
+  block("ghost-head-" + n, { w: 160, h: 24, margin: { top: 24, bottom: 8, start: 16 } }),
+  { type: "SingleChildScrollView", key: "ghost-row-" + n, direction: "horizontal", gap: 12, padding: { start: 16 }, children: [0, 1, 2, 3].map((i2) => block(`ghost-${n}-${i2}`, { w: 120 }, [picture(CLEAR, { aspect: "2:3" })])) }
+];
+var sentence = (notice) => ({ type: "Column", key: "notice", gap: 16, padding: { top: 24, bottom: 24, ...PAD }, children: [
+  t2(notice.es, notice.en, { style: "h4", bold: true, textAlign: "center" }),
+  retryButton
+] });
 var pinRow = (logo) => ({
   type: "Row",
   key: "home-pin",
@@ -6519,9 +6584,10 @@ var pinRow = (logo) => ({
     { type: "IconButton", key: "home-pin-no", icon: "close", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } }
   ]
 });
-function momentPage({ chosen, current, data, date, header, top, bottom, middle, hasLive, adults, goTitle: goTitle2, budget }) {
+function momentPage({ chosen, current, data, date, header, top, bottom, middle, popup, hasLive, adults, goTitle: goTitle2, budget, notice }) {
   const art = ART[chosen], day = date.getDay();
   const [es, en] = chosen === current ? NOW[chosen] : LATER[chosen];
+  const body = data ? data.hero.length ? [hero(data.hero, art, goTitle2)] : [] : [notice ? sentence(notice) : ghostHero];
   const head = [
     ...header,
     { type: "Column", key: "greeting", gap: 4, padding: { bottom: 16, ...PAD }, children: [
@@ -6536,15 +6602,15 @@ function momentPage({ chosen, current, data, date, header, top, bottom, middle, 
       padding: { bottom: 16, ...PAD },
       children: MOMENTS.map((k) => pill(k, k === chosen))
     },
-    hero(data.hero, art, goTitle2),
+    ...body,
     ...middle,
-    menu(hasLive, adults)
+    ...popup ? [menu(hasLive, adults)] : []
   ];
-  const rows = data.rows.map((r) => row(r, goTitle2, date));
+  const rows = data ? data.rows.map((r) => row(r, goTitle2, date)) : notice ? [] : [ghostRow(0), ghostRow(1)];
   const room = budget(head);
   let used = rows.reduce((n, r) => n + room.count(r), 0);
   while (used > room.max && rows.length) used -= room.count(rows.pop());
-  const lead = header.length + 3;
+  const lead = header.length + 2 + body.length;
   return { type: "Stack", key: "momentStack", flex: 1, children: [
     // el color de la página: el tema de Kino es uno solo, así que se cubre con una imagen fija detrás
     picture(art.bg, { key: "bg", aspect: "9:20", positioned: FILL2 }),
@@ -6561,283 +6627,83 @@ function momentPage({ chosen, current, data, date, header, top, bottom, middle, 
   ] };
 }
 
-// src/tv/view.js
-var ART2 = "https://raw.githubusercontent.com/xuper-plugin/kino-plugin-oleadatv/main/assets/";
-var MORE_POSTER = ART2 + "more-poster.png";
-var MORE_BACKDROP = ART2 + "more-backdrop.png";
-var INFO_H = 240;
-var NAV_CLEAR = 64;
-var POSTER_H = 160;
-var TOP_N = 10;
-var NODE_BUDGET = 560;
-var FILL3 = { top: 0, left: 0, right: 0, bottom: 0 };
-var KIND = { movie: ["Pel\xEDcula", "Movie"], series: ["Serie", "Series"] };
-var twin2 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
-var slug = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
-var heading = (key, es, en) => ({ type: "Text", key, style: "h5", bold: true, ...twin2(es, en) });
-var count = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count(x2), 0) : 0;
-var isLive = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
-var titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
-var cardItem = (c) => {
-  const bd = c.backdrop || (typeof c.bd === "string" && c.bd ? c.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + c.bd : c.bd : "");
-  return { id: c.id, ref: c.ref, kind: c.kind, title: c.title, poster: c.poster || bd, ...bd ? { backdrop: bd } : {}, ...c.year ? { year: c.year } : {} };
-};
-var lineOf = (c) => {
-  const [es, en] = KIND[c.kind] || KIND.movie;
-  return [[es, c.year, c.genre].filter(Boolean).join(" \xB7 "), [en, c.year, c.genre].filter(Boolean).join(" \xB7 ")];
-};
-var moreCard = (key, onTap, size = "medium") => ({
-  type: "titleCard",
-  key: key + "-more",
-  size,
-  onTap,
-  item: { id: key + "-more", ref: key + "-more", title: "Ver todo", kind: "movie", poster: MORE_POSTER, backdrop: MORE_BACKDROP }
-});
-function railNode(row2, items, focus) {
-  const key = "rail-" + slug(row2.id);
-  const titleEn = row2.titleEn || row2.title;
-  const cards2 = items.map(cardItem);
-  if (!focus) return { type: "titleRail", key, title: row2.title, titleEn, ...row2.ref ? { ref: row2.ref } : {}, items: cards2 };
-  return { type: "Column", key, gap: 8, children: [
-    { type: "Text", key: key + "-title", style: "h5", bold: true, ...twin2(row2.title, titleEn) },
-    { type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", gap: 12, children: [
-      ...cards2.map((it, i2) => ({
-        type: "titleCard",
-        key: `${key}-${it.id}`,
-        item: it,
-        size: "medium",
-        focusData: focus(items[i2])
-      })),
-      ...row2.ref ? [moreCard(key, { event: "openGenre", arg: row2.id })] : []
-    ] }
-  ] };
-}
-function top10Node(items, focus) {
-  const h = POSTER_H;
-  const numH = snap(h * 0.75);
-  const posterW = Math.round(h * 2 / 3);
-  const cell = (c, i2) => {
-    const [url, aspect] = NUMBERS[i2];
-    const [aw, ah] = aspect.split(":").map(Number);
-    const numW = Math.round(numH * aw / ah);
-    const lap = Math.round(numW * 0.45);
-    return { type: "Stack", key: "top-" + c.id, w: snap(numW - lap + posterW), h, onTap: { go: { title: titleGo(c) } }, ...focus ? { focusData: focus(c) } : {}, children: [
-      { type: "Image", key: "topPoster-" + c.id, url: c.poster || c.backdrop, aspect: "2:3", fit: "cover", h, w: snap(posterW), radius: "medium", alt: c.title, altEn: c.title, positioned: { left: numW - lap, top: 0 } },
-      { type: "Image", key: "topN-" + c.id, url, aspect, fit: "contain", h: numH, w: snap(numW), alt: String(i2 + 1), altEn: String(i2 + 1), positioned: { left: 0, bottom: 0 } }
-    ] };
-  };
-  return { type: "Column", key: "top10", gap: 8, children: [
-    heading("top10Title", "Top 10 de la semana", "This week's Top 10"),
-    { type: "SingleChildScrollView", key: "top10Row", direction: "horizontal", gap: 16, children: items.map(cell) }
-  ] };
-}
-var ROLES = ["primaryContainer", "surfaceVariant"];
-function moodsNode(rows) {
-  const tile = (r, i2) => ({
-    type: "Column",
-    key: "mood-" + slug(r.id),
-    w: 160,
-    h: 80,
-    radius: "medium",
-    background: ROLES[i2 % ROLES.length],
-    align: "center",
-    justify: "center",
-    onTap: { event: "openGenre", arg: r.id },
-    children: [{ type: "Text", key: "moodLabel-" + slug(r.id), style: "label", bold: true, textAlign: "center", maxLines: 2, ...twin2(r.title, r.titleEn || r.title) }]
-  });
-  return { type: "Column", key: "moods", gap: 8, children: [
-    heading("moodsTitle", "\xBFQu\xE9 te provoca?", "What are you in the mood for?"),
-    { type: "SingleChildScrollView", key: "moodsRow", direction: "horizontal", gap: 8, children: rows.map(tile) }
-  ] };
-}
-function liveNode(row2, liveCard2) {
-  return { type: "Column", key: "tvLive", gap: 8, children: [
-    { type: "Row", key: "tvLive-head", gap: 8, crossAxisAlignment: "center", children: [
-      { type: "Text", key: "tvLive-title", style: "h5", bold: true, flex: 1, ...twin2(...liveTitle(row2.items)) },
-      { type: "TextButton", key: "tvLive-more", ...twin2("Ver canales", "See channels", "labelText"), onPressed: "nav.live" }
-    ] },
-    { type: "SingleChildScrollView", key: "tvLive-row", direction: "horizontal", gap: 12, children: row2.items.slice(0, 8).map((m) => {
-      const { margin, ...card2 } = liveCard2(m);
-      return { ...card2, w: 320 };
-    }) }
-  ] };
-}
-function homeView(ctx, state, deps) {
-  const c = capsOf(ctx);
-  const fd2 = c.focusDetails;
-  const side2 = sp2(48 + c.insets.left);
-  const rows = state.home;
-  const featured2 = Array.isArray(state.featured) ? state.featured : [];
-  const backdropOf = new Map(featured2.filter((f) => f.backdrop).map((f) => [f.id, f.backdrop]));
-  const fl2 = fd2 && c.focusLogo;
-  const logoOf = (card2) => fl2 && card2 && typeof card2.lg === "string" && card2.lg.startsWith("/") ? "https://image.tmdb.org/t/p/w500" + card2.lg : "";
-  const focus = fd2 ? (card2) => {
-    const [es, en] = lineOf(card2);
-    const bd = card2.backdrop || (card2.bd ? card2.bd.startsWith("/") ? "https://image.tmdb.org/t/p/w780" + card2.bd : card2.bd : "") || backdropOf.get(card2.id);
-    return { ...bd ? { backdrop: bd } : {}, title: card2.title, titleEn: card2.title, subtitle: es, subtitleEn: en, ref: card2.ref, kind: card2.kind, id: card2.id, ...logoOf(card2) ? { logo: logoOf(card2) } : {} };
-  } : null;
-  const live = rows.find(isLive);
-  const vod = rows.filter((r) => !isLive(r) && r.items.some((i2) => i2.poster || i2.backdrop));
-  const topItems = [], topSeen = /* @__PURE__ */ new Set();
-  for (let k = 0; topItems.length < TOP_N && vod.some((r) => k < r.items.length); k++) {
-    for (const r of vod) {
-      const i2 = r.items[k];
-      if (i2 && (i2.poster || i2.backdrop) && !topSeen.has(i2.id)) {
-        topSeen.add(i2.id);
-        topItems.push(i2);
-        if (topItems.length >= TOP_N) break;
-      }
-    }
-  }
-  const restRows = vod;
-  const lead = featured2[0] || vod[0] && vod[0].items[0] || null;
-  const firstBackdrop = lead && lead.backdrop || (featured2.find((f) => f.backdrop) || {}).backdrop || "";
-  const slot = (name) => fd2 ? { focusSlot: name } : {};
-  const back = [
-    ...lead && firstBackdrop ? [{ type: "Image", key: "tvBackdrop", url: firstBackdrop, fit: "cover", alt: lead.title, altEn: lead.title, positioned: FILL3, ...slot("backdrop") }] : [],
-    { type: "Image", key: "tvScrimRight", url: SCRIM_RIGHT, fit: "cover", alt: "", altEn: "", positioned: FILL3 },
-    { type: "Image", key: "tvScrimDown", url: SCRIM_DOWN, fit: "cover", h: 320, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 320 } }
-  ];
-  const leadLogo = logoOf(lead) || (fl2 ? [...topItems, ...restRows.flatMap((r) => r.items)].map(logoOf).find(Boolean) || "" : "");
-  const [subEs, subEn] = lead ? lineOf(lead) : ["", ""];
-  const info = { type: "Column", key: "tvHead", padding: { top: 0, bottom: 0, start: side2, end: 0 }, positioned: { top: 0, left: 0, right: 0, height: INFO_H }, children: [
-    { type: "Spacer", key: "tvHeadTop", h: NAV_CLEAR },
-    ...lead ? [{ type: "Column", key: "tvHeadText", w: 560, gap: 8, children: [
-      ...leadLogo ? [{ type: "Image", key: "tvLogoSlot", url: leadLogo, fit: "contain", w: 320, h: 120, alignSelf: "start", alt: lead.title, altEn: lead.title, focusSlot: "logo" }] : [],
-      { type: "Text", key: "tvTitle", style: "h1", bold: true, maxLines: 1, text: lead.title, textEn: lead.title, ...slot("title") },
-      { type: "Text", key: "tvSub", style: "caption", color: "muted", maxLines: 2, text: subEs, textEn: subEn, ...slot("subtitle") }
-    ] }] : []
-  ] };
-  const build = (n2) => {
-    const list = {
-      type: "SingleChildScrollView",
-      key: "tvRows",
-      gap: 24,
-      padding: { top: 0, bottom: 24, start: side2, end: sp2(16 + c.insets.right) },
-      positioned: { top: INFO_H, left: 0, right: 0, bottom: 0 },
-      children: [
-        ...live ? [liveNode(live, deps.liveCard)] : [],
-        ...topItems.length ? [top10Node(topItems, focus)] : [],
-        ...vod.length ? [moodsNode(vod)] : [],
-        ...restRows.slice(0, n2).map((r) => railNode(r, r.items.filter((i2) => i2.poster || i2.backdrop), focus))
-      ]
-    };
-    return tvShell(ctx, { section: "home", body: [info, list], back, inset: false });
-  };
-  let n = restRows.length, tree = build(n);
-  while (n > 0 && count(tree) > NODE_BUDGET) tree = build(--n);
-  return tree;
-}
-var gridHead = (es, en) => ({ type: "Text", key: "tvSectionTitle", style: "h3", bold: true, padding: { x: 16, y: 8 }, ...twin2(es, en) });
-var scroll = (children, side2) => ({ type: "SingleChildScrollView", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 24, start: side2, end: side2 }, children });
-var gridCol = (children, side2) => ({ type: "Column", key: "tvSection", flex: 1, gap: 16, padding: { top: 0, bottom: 0, start: side2, end: side2 }, children });
-function menuBody(c, moments) {
-  const side2 = sp2(8 + c.insets.left);
-  const tile = (key, icon, es, en, onTap) => ({ type: "ListTile", key, leading: { type: "Icon", key: key + "-icon", name: icon }, ...twin2(es, en, "title"), onTap });
-  return { type: "SingleChildScrollView", key: "menu", flex: 1, padding: { top: 0, bottom: 0, start: side2, end: sp2(8 + c.insets.right) }, children: [
-    { type: "Text", key: "menuTitle", style: "h4", bold: true, padding: { x: 16, y: 8 }, ...twin2("M\xE1s", "More") },
-    // la barra del Inicio "según la hora" no lleva Kids ni Explorar: quedan aquí
-    ...moments ? [tile("menu-kids", "movie", "Kids", "Kids", "nav.kids"), tile("menu-explore", "search", "Explorar", "Explore", "nav.explore")] : [],
-    tile("menu-settings", "settings", "Ajustes", "Settings", "toSettings"),
-    ...adultsSupported() ? [tile("menu-adult", "lock", "+18", "+18", "toAdult")] : []
-    // +18: solo si Kino informa su bloqueo
-  ] };
-}
-function tvView(ctx, deps) {
-  const state = ctx && ctx.state || {};
-  const section3 = SECTIONS2.some((s) => s.id === state.section) || state.section === "menu" ? state.section : "home";
-  const c = capsOf(ctx);
-  const root = section3 === "home" ? {} : { onBack: "nav.home" };
-  const side2 = sp2(48 + c.insets.left);
-  const sec = SECTIONS2.find((s) => s.id === section3);
-  const frame = (body2, extra = {}) => ({ ...tvShell(ctx, { section: section3, body: body2, root }), ...extra });
-  if (section3 === "home" && deps.momentsTv) return deps.momentsTv();
-  if (section3 === "home") return Array.isArray(state.home) && state.home.some((r) => r.items && r.items.length) ? homeView(ctx, state, deps) : deps.homeFallback();
-  if (section3 === "menu") return frame(menuBody(c, !!deps.momentsTv));
-  if (section3 === "explore") {
-    const tree2 = frame(scroll([gridHead("Explorar", "Explore"), ...deps.filterBody(state, 6)], side2));
-    if (state.filterEnrichPending && Array.isArray(state.filterResults) && state.filterResults.length) tree2.every = { ms: 1200, event: "filterEnrich" };
-    return tree2;
-  }
-  if (section3 === "live") {
-    const row2 = (state.home || []).find(isLive);
-    const items = state.catId === "en-vivo-ahora" && Array.isArray(state.catItems) ? state.catItems : row2 ? row2.items : null;
-    return frame(scroll([gridHead("En vivo", "Live"), !items ? { type: "Skeleton", key: "tvLoad", lines: 4 } : items.length ? { type: "titleGrid", key: "tv-live", items, columns: 6 } : { type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin canales ahora", "No channels now") }], side2));
-  }
-  const res = state.filter && Number(state.filter.columnId) === sec.columnId ? state.filterResults : null;
-  const body = [gridHead(sec.label, sec.labelEn)];
-  if (state.filterError) body.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar", titleEn: "Could not load", text: state.filterError });
-  if (!res) body.push({ type: "Skeleton", key: "tvLoad", lines: 4 });
-  else if (!res.length) body.push({ type: "Text", key: "tvEmpty", color: "muted", ...twin2("Sin t\xEDtulos", "No titles") });
-  else body.push({ type: "titleGrid", key: "tv-" + section3, items: res, columns: 6, flex: 1, onEndReached: { event: "secMore" }, loadingMore: !!state.secLoading, done: !!state.secDone });
-  if (res && res.length && !state.secDone) body.push({ type: "Text", key: "secMoreHint", text: "Cargando m\xE1s contenido\u2026", textEn: "Loading more\u2026", style: "caption", color: "muted", textAlign: "center" });
-  const tree = frame((res && res.length ? gridCol : scroll)(body, side2));
-  if (state.filterEnrichPending && Array.isArray(res) && res.length) tree.every = { ms: 1200, event: "filterEnrich" };
-  return tree;
-}
-
-// src/fitState.js
-var STATE_BUDGET = 6e4;
-var gridItem = (i2) => i2.kind === "live" ? i2 : { id: i2.id, ref: i2.ref, title: i2.title, kind: i2.kind, poster: i2.poster || i2.backdrop, ...i2.year ? { year: i2.year } : {} };
-function fitList(state, key, items, row2 = 6) {
-  let list = items.map(gridItem);
-  while (list.length > row2 && utf8Encode(JSON.stringify({ ...state, [key]: list })).length > STATE_BUDGET) list = list.slice(row2);
-  return list;
-}
-
 // src/ui/momentosTv.js
 var SIDE = 48;
 var TOP_H = 448;
 var BIG = [402, 226];
 var SMALL = [142, 226];
 var WIDE = [214, 120];
-var POSTER_H2 = 160;
-var NODE_BUDGET2 = 560;
+var POSTER_H = 160;
+var NODE_BUDGET = 560;
 var LIVE_MAX = 8;
-var FILL4 = { top: 0, left: 0, right: 0, bottom: 0 };
+var FILL3 = { top: 0, left: 0, right: 0, bottom: 0 };
 var HELLO = { manana: ["Buenos d\xEDas", "Good morning"], tarde: ["Buenas tardes", "Good afternoon"], noche: ["Buenas noches", "Good evening"], trasnocho: ["Para el trasnocho", "For late night"] };
-var KIND2 = { movie: ["Pel\xEDcula", "Movie"], series: ["Serie", "Series"] };
+var KIND = { movie: ["Pel\xEDcula", "Movie"], series: ["Serie", "Series"] };
 var NIGHT = (k) => k === "noche" || k === "trasnocho";
 var t3 = (key, es, en, extra) => ({ type: "Text", key, ...extra, text: es, textEn: en });
 var img2 = (key, url, aspect, alt = "", extra) => ({ type: "Image", key, url, fit: "cover", aspect, alt, altEn: alt, ...extra });
-var slug2 = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
+var slug = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
 var cut = (s) => s.length > 80 ? s.slice(0, 79) + "\u2026" : s;
-var count2 = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count2(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count2(x2), 0) : 0;
+var count = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + count(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + count(x2), 0) : 0;
 var press = (key, action) => ({ ...action, ui: [{ focus: key }] });
-var titleGo2 = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-var lineOf2 = (c) => c.genre ? [c.genre.es, c.genre.en] : KIND2[c.kind] || KIND2.movie;
+var titleGo = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
+var lineOf = (c) => c.genre ? [c.genre.es, c.genre.en] : KIND[c.kind] || KIND.movie;
 var focusData = (c) => {
-  const [es, en] = lineOf2(c);
+  const [es, en] = lineOf(c);
   return { ...c.backdrop ? { backdrop: c.backdrop } : {}, title: c.title, titleEn: c.title, subtitle: es, subtitleEn: en };
 };
 var strip = (key, cells) => ({ type: "SingleChildScrollView", key: key + "-row", direction: "horizontal", children: [
   { type: "Row", key: key + "-strip", gap: 12, padding: { start: SIDE, end: SIDE }, children: cells }
 ] });
-var heading2 = (key, es, en) => t3(key, es, en, { style: "h4", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, start: SIDE, end: SIDE } });
+var heading = (key, es, en) => t3(key, es, en, { style: "h4", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, start: SIDE, end: SIDE } });
 function card(rowKey, c, wide) {
   const key = `${rowKey}-${c.id}`, radius = wide ? "large" : "medium";
-  const [es, en] = KIND2[c.kind] || KIND2.movie;
+  const [es, en] = KIND[c.kind] || KIND.movie;
   const hint = (kind) => cut([c.title, kind, c.year].filter(Boolean).join(" \xB7 "));
-  return { type: "Stack", key, radius, onTap: press(key, titleGo2(c)), focusData: focusData(c), ...wide ? {} : { tooltip: hint(es), tooltipEn: hint(en) }, children: [
-    img2(key + "-i", wide && c.backdrop || c.poster, wide ? `${WIDE[0]}:${WIDE[1]}` : "2:3", c.title, { radius, h: wide ? WIDE[1] : POSTER_H2 }),
+  return { type: "Stack", key, radius, onTap: press(key, titleGo(c)), focusData: focusData(c), ...wide ? {} : { tooltip: hint(es), tooltipEn: hint(en) }, children: [
+    img2(key + "-i", wide && c.backdrop || c.poster, wide ? `${WIDE[0]}:${WIDE[1]}` : "2:3", c.title, { radius, h: wide ? WIDE[1] : POSTER_H }),
     ...wide ? [
-      img2(key + "-s", TV_SHADE, `${WIDE[0]}:${WIDE[1]}`, "", { radius, positioned: FILL4 }),
+      img2(key + "-s", TV_SHADE, `${WIDE[0]}:${WIDE[1]}`, "", { radius, positioned: FILL3 }),
       t3(key + "-t", c.title, c.title, { style: "caption", bold: true, maxLines: 1, positioned: { left: 13, right: 13, bottom: 9 } })
     ] : []
   ] };
 }
 function cover(c, i2, autofocus) {
   const big = i2 === 0, [w, h] = big ? BIG : SMALL, key = "mtv-hero-" + c.id;
-  const [es, en] = lineOf2(c);
-  return { type: "Stack", key, weight: big ? 11 : 4, radius: "large", onTap: press(key, titleGo2(c)), focusData: focusData(c), ...autofocus ? { autofocus: true } : {}, children: [
+  const [es, en] = lineOf(c);
+  return { type: "Stack", key, weight: big ? 11 : 4, radius: "large", onTap: press(key, titleGo(c)), focusData: focusData(c), ...autofocus ? { autofocus: true } : {}, children: [
     img2(key + "-i", big && c.backdrop && c.backdrop.replace("/w1280/", "/w780/") || c.poster, `${w}:${h}`, c.title, { radius: "large" }),
-    img2(key + "-s", TV_SHADE, `${w}:${h}`, "", { radius: "large", positioned: FILL4 }),
+    img2(key + "-s", TV_SHADE, `${w}:${h}`, "", { radius: "large", positioned: FILL3 }),
     { type: "Column", key: key + "-c", positioned: { left: 13, right: 10, bottom: 9 }, children: [
       t3(key + "-t", c.title, c.title, { style: big ? "h3" : "p", bold: true, maxLines: 2 }),
       t3(key + "-l", es, en, { style: "caption", maxLines: 1, opacity: 0.85 })
     ] }
   ] };
 }
+function more(rowKey, r, wide) {
+  const key = rowKey + "-more", radius = wide ? "large" : "medium", h = wide ? WIDE[1] : POSTER_H;
+  return { type: "Stack", key, radius, background: "surface", onTap: press(key, { event: "openGenre", arg: r.id }), children: [
+    img2(key + "-i", CLEAR, wide ? `${WIDE[0]}:${WIDE[1]}` : "2:3", "", { radius, h }),
+    t3(key + "-t", "Ver m\xE1s", "See more", { style: "label", bold: true, textAlign: "center", positioned: { left: 4, right: 4, bottom: 8 } })
+  ] };
+}
+var block2 = (key, extra, aspect) => ({ type: "Stack", key, radius: "large", background: "surface", ...extra, children: [img2(key + "-i", CLEAR, aspect, "", extra?.h ? { h: extra.h } : {})] });
+var ghostCovers = [BIG, SMALL, SMALL, SMALL].map(([w, h], i2) => block2("mtv-ghost-" + i2, { weight: i2 === 0 ? 11 : 4 }, `${w}:${h}`));
+var ghostRow2 = (n) => strip("mtv-ghost" + n, [0, 1, 2, 3, 4, 5].map((i2) => block2(`mtv-ghost${n}-${i2}`, { h: POSTER_H }, "2:3")));
+var sentence2 = (notice) => ({ type: "Column", key: "mtvNotice", gap: 16, positioned: { top: 250, left: SIDE, right: SIDE }, children: [
+  t3("mtvNoticeT", notice.es, notice.en, { style: "h4", bold: true, maxLines: 2 }),
+  { type: "Row", key: "mtvRetryRow", children: [{
+    type: "Stack",
+    key: "mtvRetry",
+    radius: "full",
+    background: "primary",
+    autofocus: true,
+    onTap: press("mtvRetry", { event: "retry" }),
+    children: [
+      { type: "Row", key: "mtvRetry-b", padding: { x: 24, y: 8 }, children: [t3("mtvRetry-t", "Reintentar", "Retry", { style: "label", bold: true, maxLines: 1 })] }
+    ]
+  }] }
+] });
 function bar(searchHere) {
   const items = [
     ["search", "Buscar", "Search", { go: searchHere ? { search: { q: "" } } : { searchScreen: true } }],
@@ -6867,14 +6733,14 @@ var pill2 = (k, selected, autofocus) => ({
   onTap: press("moment-" + k, { event: "moment", arg: k }),
   children: [
     // sin `aspect`: con él, el velo sale como un cuadro en el centro
-    { type: "Image", key: "moment-" + k + "-v", url: VEIL, fit: "cover", h: 32, alt: "", altEn: "", positioned: FILL4 },
+    { type: "Image", key: "moment-" + k + "-v", url: VEIL, fit: "cover", h: 32, alt: "", altEn: "", positioned: FILL3 },
     { type: "Row", key: "moment-" + k + "-b", radius: "full", ...selected ? { background: "primary" } : {}, children: [
       t3("moment-" + k + "-t", ...PILLS[k], { style: "caption", bold: true, maxLines: 1, padding: { top: 8, bottom: 8, start: 16, end: 16 } })
     ] }
   ]
 });
 function match(m) {
-  const key = "mtv-" + slug2(m.key), go = m.onTap;
+  const key = "mtv-" + slug(m.key), go = m.onTap;
   return {
     type: "Stack",
     key,
@@ -6893,10 +6759,10 @@ function four(data) {
   const left = first ? { ...first, items: first.items.slice(take.length) } : null;
   return { hero: [...hero2, ...take], rows: [...left && left.items.length ? [left] : [], ...rest] };
 }
-function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2 }) {
+function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2, notice }) {
   const caps = Array.isArray(ctx.caps) ? ctx.caps : [];
   const onPill = MOMENTS.includes(ctx.moment) ? ctx.moment : null;
-  const { hero: hero2, rows } = four(data);
+  const { hero: hero2, rows } = data ? four(data) : { hero: [], rows: [] };
   const day = date.getDay(), [dayEs, dayEn] = DAYS[day];
   const top = { type: "Stack", key: "mtvTop", fill: true, children: [
     img2("mtvBox", CLEAR, `960:${TOP_H}`),
@@ -6908,23 +6774,32 @@ function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2 }) 
     t3("mtvHello", ...HELLO[chosen], { style: "h1", bold: true, maxLines: 1, positioned: { top: 70, left: SIDE } }),
     t3("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill2(k, k === chosen, k === onPill)) },
-    { type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE }, children: hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill)) }
+    ...notice ? [sentence2(notice)] : [{
+      type: "Row",
+      key: "mtvHero",
+      gap: 12,
+      positioned: { top: 214, left: SIDE, right: SIDE },
+      children: data ? hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill)) : ghostCovers
+    }]
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...matches.length ? [heading2("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
-  const lists = rows.map((r) => [heading2("mtvT-" + r.id, ...rowTitle(r, date)), strip("mtv-" + slug2(r.id), r.items.map((c) => card("mtv-" + slug2(r.id), c, r.wide)))]);
-  const room = NODE_BUDGET2 - count2(fixed) - 12;
-  let used = count2(lists);
-  while (used > room && lists.length) used -= count2(lists.pop());
+  const fixed = [top, ...matches.length ? [heading("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
+  const lists = data || notice ? rows.map((r) => {
+    const key = "mtv-" + slug(r.id);
+    return [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip(key, [...r.items.map((c) => card(key, c, r.wide)), ...r.ref ? [more(key, r, r.wide)] : []])];
+  }) : [[ghostRow2(0)], [ghostRow2(1)]];
+  const room = NODE_BUDGET - count(fixed) - 12;
+  let used = count(lists);
+  while (used > room && lists.length) used -= count(lists.pop());
   const art = ART[chosen];
   return { type: "Scaffold", ...caps.includes("immersive") ? { immersive: true } : {}, body: { type: "Stack", key: "cine", children: [
-    img2("mtvBg", art.bg, "16:9", "", { positioned: FILL4 }),
+    img2("mtvBg", art.bg, "16:9", "", { positioned: FILL3 }),
     // el cielo del dibujo: de noche se apaga al 62 % de la pantalla
     img2("mtvSky", chosen === "manana" ? TV_MORNING : art.sky, NIGHT(chosen) ? "960:335" : "16:9", "", { positioned: { top: 0, left: 0, width: "100%", height: NIGHT(chosen) ? "62%" : "100%" } }),
     ...NIGHT(chosen) ? [img2("mtvStars", TV_STARS, "960:250", "", { positioned: { top: 0, left: 0, right: 0 } })] : [],
     // 104 dp de sol o luna a 92 de la derecha y 74 de arriba, dentro de su halo de 252
     img2("mtvOrb", TV_ORB[chosen], "1:1", "", { positioned: { top: 0, right: "1.875%", width: "26.25%", height: "46.6667%" } }),
-    { type: "SingleChildScrollView", key: "tvHome", gap: 0, positioned: FILL4, children: [...fixed, ...lists.flat(), { type: "Spacer", key: "mtvEnd", h: 24 }] }
+    { type: "SingleChildScrollView", key: "tvHome", gap: 0, positioned: FILL3, children: [...fixed, ...lists.flat(), { type: "Spacer", key: "mtvEnd", h: 24 }] }
   ] } };
 }
 
@@ -6950,53 +6825,9 @@ function fmtPortalDay(s) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 var goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-var sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-  t4(r.title, r.titleEn || r.title, { style: "h3", bold: true, flex: 1, maxLines: 1 }),
-  ...r.ref ? [{ type: "TextButton", labelText: "Ver m\xE1s", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : []
-] });
-function posterRow(r) {
-  const rowId = r.id;
-  const items = r.items.filter((c) => c.poster);
-  if (!items.length) return [];
-  const card2 = (c) => ({ type: "Card", key: `poster-${rowId}-${c.id}`, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
-    { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", alt: c.title, altEn: c.title }
-  ] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card2) }];
-}
-var section = (key, kids) => kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : [];
-var heading3 = (es, en) => t4(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
 var SURFACE = "surface";
 var SPACING2 = [0, 4, 8, 12, 16, 24, 32, 48];
-var pill3 = (key, label, labelEn, onTap, background = SURFACE, variant) => ({
-  type: "Card",
-  key,
-  radius: "full",
-  background,
-  ...variant ? { variant } : {},
-  onTap,
-  padding: { top: 8, bottom: 8, start: 16, end: 16 },
-  children: [t4(label, labelEn, { style: "label", maxLines: 1 })]
-});
 var WORLDS = [["3723", "Pel\xEDculas", "Movies"], ["3724", "Series", "Series"], ["3725", "Kids", "Kids"], ["71841", "Anime", "Anime"]];
-function worldChips(hasLive) {
-  const chips = [
-    ...hasLive ? [pill3("world-live", "En vivo", "Live", { event: "openWorld", arg: "live" }, "primary")] : [],
-    ...WORLDS.map(([id, es, en]) => pill3("world-" + id, es, en, { event: "openWorld", arg: id }))
-  ];
-  return { type: "SingleChildScrollView", key: "worlds", direction: "horizontal", gap: 8, padding: { start: 16, end: 16 }, children: chips };
-}
-var genreBtn = (key, label, labelEn, onPressed) => ({ type: "Button", variant: "secondary", key, labelText: label, labelTextEn: labelEn, onPressed });
-function genreChips(rows) {
-  const chips = [
-    ...rows.filter((r) => !isLiveRow(r)).map((r) => genreBtn("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
-    ...adultsSupported() ? [genreBtn("genre-adult", "+18", "+18", "toAdult")] : [],
-    genreBtn("genre-filter", "Filtrar\u2026", "Filter\u2026", "toFilter")
-  ];
-  return [
-    heading3("Explorar por g\xE9nero", "Browse by genre"),
-    { type: "Row", key: "genres", wrap: true, gap: 8, padding: { start: 16, end: 16 }, children: chips }
-  ];
-}
 var isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 function liveCard(m) {
   const ballBox = t4("\u26BD", "\u26BD", { style: "h3", textAlign: "center" });
@@ -7032,37 +6863,7 @@ function liveNow2(row2) {
     { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row2.items.slice(0, 8).map(liveCard) }
   ];
 }
-function featuredSection(featured2) {
-  if (!featured2.length) return [];
-  const strip2 = { left: 0, right: 0, bottom: 0, height: 64 };
-  const slides = featured2.map((f) => {
-    const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
-    const meta = [f.year, f.genre].filter(Boolean).join(" \xB7 ") + (Number(f.score) > 0 ? ` \xB7 \u2605 ${Number(f.score).toFixed(1)}` : "");
-    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
-      ...f.backdrop || f.poster ? [{ type: "Image", url: f.backdrop || f.poster, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : [],
-      { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip2 },
-      { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t4(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t4(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
-      { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } }
-    ] }] };
-  });
-  return [
-    heading3("Destacados", "Featured"),
-    { type: "PageView", key: "featured", autoPlayMs: 8e3, viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 200, children: slides }
-  ];
-}
-function wideRow(r) {
-  const items = r.items.filter((c) => c.backdrop || c.poster);
-  if (!items.length) return [];
-  const card2 = (c) => ({ type: "Column", key: `wide-${r.id}-${c.id}`, w: 240, gap: 8, children: [
-    { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
-      { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }
-    ] },
-    t4(c.title, c.title, { bold: true, maxLines: 1 }),
-    ...c.year ? [t4(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : []
-  ] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card2) }];
-}
-var NODE_BUDGET3 = 560;
+var NODE_BUDGET2 = 560;
 var countNodes = (n) => Array.isArray(n) ? n.reduce((a, x2) => a + countNodes(x2), 0) : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x2) => a + countNodes(x2), 0) : 0;
 var PIN_KEY = "pin1";
 var askPin = (device) => device !== "tv" && (() => {
@@ -7073,20 +6874,20 @@ var askPin = (device) => device !== "tv" && (() => {
   }
 })();
 var homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.momentsPending || s.bgLoad));
-var pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
-  { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
-    { type: "CircleAvatar", key: "home-pin-av", image: LOGO, radius: 20, labelText: "Oleada TV" },
-    t4("Agrega Oleada TV a tu pantalla de inicio", "Add Oleada TV to your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1 })
-  ] },
-  t4("\xC1brelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.", { key: "home-pin-s", style: "caption", color: "muted" }),
-  { type: "Row", key: "home-pin-b", fill: true, justify: "end", gap: 8, children: [
-    { type: "TextButton", key: "home-pin-no", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } },
-    { type: "Button", variant: "primary", key: "home-pin-yes", icon: "add", labelText: "Agregar", labelTextEn: "Add", onPressed: { event: "pinYes" } }
-  ] }
-] });
-function homePage(state, caps = [], insets = {}, device) {
-  const rows = Array.isArray(state.home) ? state.home : null;
-  const featured2 = Array.isArray(state.featured) ? state.featured : [];
+var RETRY_MS2 = 3 * 60 * 1e3;
+var HOME_FAIL_EN = "We couldn't load your Home. Check your internet connection.";
+function momentsHome(state, { caps, insets, device }, broken) {
+  const tv2 = device === "tv";
+  const date = /* @__PURE__ */ new Date(), current = momentAt(date.getHours());
+  const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
+  const account = !broken && !!(state.ready && state.account && !state.loadError);
+  const rows = account && Array.isArray(state.home) ? state.home : null;
+  const data = account ? readMoment(chosen) || rows && momentFromRows(rows, Array.isArray(state.featured) ? state.featured : [], tv2 ? 4 : 3) : null;
+  const fail = state.loadError || state.homeError;
+  const notice = broken ? { es: "No pudimos mostrar tu Inicio.", en: "We couldn't show your Home." } : data ? null : fail ? { es: fail, en: HOME_FAIL_EN } : rows && !rows.length ? { es: "No hay t\xEDtulos por ahora", en: "No titles for now" } : null;
+  const live = data && rows ? rows.find(isLiveRow) : null;
+  if (tv2) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
+  const immersive = caps.includes("immersive");
   const search3 = {
     type: "IconButton",
     icon: "search",
@@ -7094,59 +6895,7 @@ function homePage(state, caps = [], insets = {}, device) {
     labelTextEn: "Search",
     onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } }
   };
-  const immersive = caps.includes("immersive");
-  const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
-  const brand2 = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t4("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
-  const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
-  const when = device !== "tv" ? momentWhen(state) : null;
-  if (when) return momentsHome(state, when, { immersive, insets, device, search: search3 });
-  const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
-  if (state.homeError) {
-    children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el cat\xE1logo", titleEn: "Could not load the catalog", text: state.homeError });
-    children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
-  } else if (!rows) {
-    for (let i2 = 0; i2 < 3; i2++) children.push({ type: "Skeleton", key: "sk" + i2, shape: "card" });
-  } else if (!rows.length) {
-    children.push(t4("No hay t\xEDtulos por ahora", "No titles for now", { color: "muted" }));
-  } else {
-    const live = rows.find(isLiveRow);
-    const vod = rows.filter((r) => !isLiveRow(r));
-    children.push(worldChips(!!live));
-    if (live) children.push(...section("live", liveNow2(live)));
-    children.push(...section("featured", featuredSection(featured2)));
-    const wideIdx = vod.findIndex((r) => r.items.some((i2) => i2.kind === "series") && r.items.some((i2) => i2.backdrop || i2.poster));
-    const rowSecs = vod.map((r, i2) => section("r-" + r.id, i2 === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r)));
-    const tail = section("genres", genreChips(rows));
-    let used = countNodes([...children, ...tail]) + 8;
-    for (const rs of rowSecs) {
-      used += countNodes(rs);
-    }
-    while (used > NODE_BUDGET3 && rowSecs.length) used -= countNodes(rowSecs.pop());
-    rowSecs.forEach((rs) => children.push(...rs));
-    children.push(...tail);
-  }
-  const body = { type: "SingleChildScrollView", gap: 24, padding: { bottom: 24 }, children };
-  if (immersive) {
-    body.padding = { bottom: SPACING2.find((v) => v >= (insets.bottom || 0) + 24) || 48 };
-    const top = SPACING2.find((v) => v >= (insets.top || 0) + 8) || 48;
-    children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
-      { ...brand2, flex: 1 },
-      round(search3),
-      { type: "Column", w: 16, children: [] }
-    ] });
-    return { type: "Scaffold", immersive: true, body };
-  }
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand2, leading: closeBtn, actions: [search3] }, body };
-}
-function momentWhen(state) {
-  if (state.homeError || !Array.isArray(state.home) || !state.home.length) return null;
-  const date = /* @__PURE__ */ new Date(), current = momentAt(date.getHours());
-  const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
-  const data = readMoment(chosen);
-  return data ? { chosen, current, data, date } : null;
-}
-function momentsHome(state, when, { immersive, insets, device, search: search3 }) {
-  const live = state.home.find(isLiveRow);
+  const actions = account ? [search3, menuButton] : [];
   const top = immersive ? insets.top || 0 : 0;
   const header = immersive ? [{
     type: "Row",
@@ -7154,33 +6903,45 @@ function momentsHome(state, when, { immersive, insets, device, search: search3 }
     crossAxisAlignment: "center",
     padding: { top: SPACING2.find((v) => v >= top + 8) || 48, bottom: 12, start: 16, end: 48 },
     // end: el Close flotante de Kino
-    children: [{ ...brand(when.chosen), flex: 1 }, search3, menuButton]
+    children: [{ ...brand(chosen), flex: 1 }, ...actions]
   }] : [];
   const [liveHead, liveList] = live ? liveNow2(live) : [];
   const middle = [
-    ...askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : [],
+    ...data && askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : [],
     ...live ? [{ ...liveHead, margin: { top: 16 } }, liveList] : []
   ];
   const body = momentPage({
-    ...when,
+    chosen,
+    current,
+    data,
+    date,
+    notice,
     header,
     top,
     middle,
     goTitle,
+    popup: account,
     hasLive: !!live,
     adults: adultsSupported(),
     bottom: immersive ? SPACING2.find((v) => v >= (insets.bottom || 0) + 24) || 48 : 24,
-    budget: (fixed) => ({ count: countNodes, max: NODE_BUDGET3 - countNodes(fixed) - 10 })
+    budget: (fixed) => ({ count: countNodes, max: NODE_BUDGET2 - countNodes(fixed) - 10 })
   });
   if (immersive) return { type: "Scaffold", immersive: true, body };
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand(when.chosen), leading: closeBtn, actions: [search3, menuButton] }, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand(chosen), leading: closeBtn, actions }, body };
+}
+function homePage(state, ctx) {
+  try {
+    return momentsHome(state, ctx);
+  } catch (e) {
+    try {
+      globalThis.kino.log("error: inicio: " + String(e && e.message || e));
+    } catch (_) {
+    }
+    return momentsHome(state, ctx, true);
+  }
 }
 var TMDB_BD = "https://image.tmdb.org/t/p/w780";
 var bdOf = (u) => typeof u !== "string" ? void 0 : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : void 0;
-var lgOf = (i2) => {
-  const p = i2.lg || cachedLogo(i2.id);
-  return i2.kind !== "live" && typeof p === "string" && p ? { lg: p } : {};
-};
 var TMDB_PS = "https://image.tmdb.org/t/p/w342";
 var vRef = (i2) => `v:${i2.id}:${i2.kind === "series" ? 0 : 1}`;
 var crestOf = (i2) => i2.crestB || i2.crestA || "";
@@ -7210,8 +6971,7 @@ var slimFeat = (f) => packItem({
   genre: f.genre,
   backdrop: f.backdrop,
   ...f.backdrop ? {} : { poster: f.poster },
-  ...f.ids ? { ids: f.ids } : {},
-  ...f.lg ? { lg: f.lg } : {}
+  ...f.ids ? { ids: f.ids } : {}
 });
 function slimHome(rows) {
   const pick = (r, key) => r.items.find((i2) => i2[key]);
@@ -7229,8 +6989,7 @@ function slimHome(rows) {
         year: i2.year,
         ...i2.score ? { score: i2.score } : {},
         backdrop: anyBackdrop ? i2.backdropLarge || i2.backdrop : i2.poster,
-        genre: r.title,
-        ...lgOf(i2)
+        genre: r.title
       });
     }
   }
@@ -7250,11 +7009,10 @@ function slimHome(rows) {
         poster: i2.poster,
         year: i2.year,
         ...i2.kind === "series" && i2.backdrop ? { backdrop: i2.backdrop } : {},
-        ...lgOf(i2),
         .../^tt\d{5,10}$/.test(i2.ids?.imdb) ? { ids: { imdb: i2.ids.imdb } } : {},
         // para trailer(): IMDb sin red
         ...bdOf(i2.backdrop) ? { bd: bdOf(i2.backdrop) } : {},
-        // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
+        // el fondo al enfocar en la TV y el de las filas apaisadas
         ...i2.kind === "live" ? { teamA: i2.teamA, teamB: i2.teamB, crestA: i2.crestA, crestB: i2.crestB, league: i2.league, start: i2.start } : {}
       })).map(packItem)
     }))
@@ -7309,54 +7067,8 @@ async function enrichRound(state, key, p) {
   if (state[p + "At"] && Date.now() - state[p + "At"] < TMDB_WINDOW_MS) return null;
   const items = list.map((i2) => ({ ...i2 }));
   const left = await enrichArt([{ items }], [], void 0, Date.now() + 9e3, TMDB_PER_ROUND).catch(() => 0);
-  const round = (state[p + "Round"] || 0) + 1, more = left > 0 && round < ENRICH_ROUNDS;
-  return { state: { [key]: fitList(state, key, items), [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
-}
-async function logoRound(state, tmdb = makeTmdb()) {
-  const p = "logoEnrich", home3 = state.home;
-  if (!Array.isArray(home3) || !home3.length) return { state: { [p + "Pending"]: false } };
-  if (state[p + "At"] && Date.now() - state[p + "At"] < TMDB_WINDOW_MS) return null;
-  const seen = /* @__PURE__ */ new Set(), todo = [];
-  const add = (i2) => {
-    if (i2 && i2.id && i2.kind !== "live" && !seen.has(i2.id)) {
-      seen.add(i2.id);
-      if (cachedLogo(i2.id) === void 0) todo.push(i2);
-    }
-  };
-  (Array.isArray(state.featured) ? state.featured : []).forEach(add);
-  home3.forEach((r) => add(r.items && r.items[0]));
-  home3.forEach((r) => (r.items || []).forEach(add));
-  const deadline = Date.now() + 9e3, cap = todo.slice(0, TMDB_PER_ROUND);
-  let answered = 0;
-  await Promise.all(cap.map(async (i2) => {
-    try {
-      let id = (cachedArt(i2.id) || {}).tmdbId;
-      if (!id) {
-        const a = await tmdb.artRaw({ title: i2.title, year: i2.year, kind: i2.kind, imdb: i2.ids && i2.ids.imdb }, deadline);
-        if (a === void 0) return;
-        rememberArt(i2.id, a);
-        id = a && a.tmdbId;
-      }
-      const l = id ? await tmdb.logo({ tmdbId: id, kind: i2.kind }, deadline) : null;
-      if (l === void 0) return;
-      answered++;
-      rememberLogo(i2.id, l);
-    } catch (_) {
-    }
-  }));
-  if (answered) {
-    saveLogos();
-    saveArt();
-  }
-  const paint2 = (i2) => ({ ...i2, ...lgOf(i2) });
-  const round = (state[p + "Round"] || 0) + 1, left = cap.length - answered + (todo.length - cap.length), more = left > 0 && round < ENRICH_ROUNDS;
-  return { state: {
-    home: home3.map((r) => ({ ...r, items: (r.items || []).map(paint2) })),
-    ...Array.isArray(state.featured) ? { featured: state.featured.map(paint2) } : {},
-    [p + "Pending"]: more,
-    [p + "Round"]: more ? round : 0,
-    [p + "At"]: more ? Date.now() : 0
-  } };
+  const round = (state[p + "Round"] || 0) + 1, more2 = left > 0 && round < ENRICH_ROUNDS;
+  return { state: { [key]: fitList(state, key, items), [p + "Pending"]: more2, [p + "Round"]: more2 ? round : 0, [p + "At"]: more2 ? Date.now() : 0 } };
 }
 var ENRICH_RESET = (p) => ({ [p + "Round"]: 0, [p + "At"]: 0 });
 var rng = Math.random;
@@ -7378,7 +7090,7 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     if (hc) {
       const rows2 = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
       const s2 = slimHome(rows2);
-      return { ...s2, ...hc.featured.length ? { featured: hc.featured.map((f) => slimFeat({ ...f, ...lgOf(f) })) } : {}, homeError: null, fromCache: true };
+      return { ...s2, ...hc.featured.length ? { featured: hc.featured.map(slimFeat) } : {}, homeError: null, fromCache: true };
     }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i2) => ({ ...i2 })) })), prev);
@@ -7388,7 +7100,6 @@ async function loadHome(deadline = Date.now() + 15e3, enrich2 = true, prev = nul
     if (enrich2) await enrichArt(rows, feat, void 0, deadline).catch(() => {
     });
     const s = slimHome(rows);
-    feat.forEach((f) => Object.assign(f, lgOf(f)));
     return { ...s, ...feat.length ? { featured: feat.map(slimFeat) } : {}, homeError: null, fromCache: false };
   } catch (e) {
     return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 };
@@ -7631,28 +7342,18 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: !state.ready || !!state.bgLoad });
   if (!state.ready && state.welcomed === void 0 && !isWelcomed() && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: true });
   if (state.constsError) return constsPage(state.constsError);
-  if (!state.ready) return page(bar2("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
-  if (state.loadError) {
-    return page(bar2("Oleada TV", "Oleada TV", closeBtn), [
-      { type: "MaterialBanner", role: "error", title: "Sin conexi\xF3n con Oleada TV", titleEn: "Cannot reach Oleada TV", text: state.loadError },
-      { type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" }
-    ]);
-  }
-  if (!state.account) return page(bar2("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   const capList = Array.isArray(caps) ? caps : [];
-  const phone2 = () => homePage(state, capList, insets || {}, device);
-  const tvWhen = device === "tv" ? momentWhen(state) : null;
-  const momentsTv = tvWhen && (() => {
-    const live = state.home.find(isLiveRow);
-    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
-  });
-  const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone2, momentsTv }) : phone2();
+  const account = !!(state.ready && state.account && !state.loadError);
+  const inicio = () => homePage(state, { caps: capList, insets: insets || {}, device });
+  const tree = device === "tv" && account ? tvView({ device, caps: capList, insets, state }, { filterBody, home: inicio }) : inicio();
+  const onHome = device !== "tv" || !account || !state.section || state.section === "home";
   if (tree.every) {
   } else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" };
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" };
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
   else if (state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" };
-  else if (device === "tv" && !momentsTv && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" };
+  else if (onHome && (state.loadError || account && state.homeError)) tree.every = { ms: RETRY_MS2, event: "homeAgain" };
+  else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS2, event: "momentsLoad" };
   return tree;
 }
 var CONSTS_MSG = {
@@ -7730,12 +7431,12 @@ async function prefetchHomeSnap() {
 }
 async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
   const deadline = Date.now() + 15e3;
+  refreshMoments();
   try {
     const sn = snap2 ? readHomeSnap() : null;
     const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]);
     const stale2 = !!sn && !(Date.now() - sn.at < HOME_SNAP_TTL_MS), pend = { homeRefreshPending: stale2 };
     const loadH = async () => sn ? { home: sn.home, featured: sn.featured, homeError: null, fromCache: true } : loadHome(deadline, false, null, hc);
-    const momentsPending = momentsStale();
     if (c.relay) {
       const h = await (typeof hint === "function" ? hint() : hint);
       const pre = await relayBlock(h);
@@ -7744,13 +7445,13 @@ async function load2(hint, { snap: snap2 = false, direct = false } = {}) {
       const post = await relayBlock(h, home4.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
       if (!sn) writeHomeSnap(home4);
-      return { state: { ready: true, account: { relay: true }, ...home4, ...pend, momentsPending, enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
+      return { state: { ready: true, account: { relay: true }, loadError: null, ...home4, ...pend, momentsPending: momentsStale(), enrichPending: !home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0, livePending: !!home4.fromCache && Array.isArray(home4.home) && home4.home.length > 0 } };
     }
     const sess = c.sess;
     const home3 = await loadH();
     const ok = Array.isArray(home3.home) && home3.home.length > 0;
     if (ok && !sn) writeHomeSnap(home3);
-    return { state: { ready: true, account: sess.meta, ...home3, ...pend, momentsPending, enrichPending: ok && !home3.fromCache, livePending: ok && !!home3.fromCache } };
+    return { state: { ready: true, account: sess.meta, loadError: null, ...home3, ...pend, momentsPending: momentsStale(), enrichPending: ok && !home3.fromCache, livePending: ok && !!home3.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -7793,7 +7494,7 @@ async function homeRefreshTick(state = {}) {
     if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: off };
     writeHomeSnap(r);
     const live = (Array.isArray(state.home) ? state.home : []).find(isLiveRow);
-    return { state: { ...off, home: live ? [live, ...r.home.filter((x2) => x2.id !== live.id)] : r.home, featured: r.featured, fromCache: r.fromCache, enrichPending: !r.fromCache } };
+    return { state: { ...off, homeError: null, home: live ? [live, ...r.home.filter((x2) => x2.id !== live.id)] : r.home, featured: r.featured, fromCache: r.fromCache, enrichPending: !r.fromCache } };
   } catch (_) {
     return { state: off };
   }
@@ -7809,21 +7510,21 @@ async function openFilter(state, columnId) {
 }
 var WORLD_COLUMN = Object.fromEntries(SECTIONS2.filter((s) => s.columnId).map((s) => [s.id, s.columnId]));
 async function navEvent(id, state) {
-  const section3 = (st) => ({ state: { ...st, section: id } });
+  const section2 = (st) => ({ state: { ...st, section: id } });
   if (WORLD_COLUMN[id]) {
     const { route, ...r } = await openFilter(state, WORLD_COLUMN[id]);
     const n = (r.state.filterResults || []).length;
-    return section3({ ...r.state, secPage: 1, secDone: n < PAGE_SIZE || n >= (r.state.filterTotal || 0) });
+    return section2({ ...r.state, secPage: 1, secDone: n < PAGE_SIZE || n >= (r.state.filterTotal || 0) });
   }
   if (id === "explore") {
     const { route, ...r } = await openFilter(state, DEFAULT_SECTION);
-    return section3(r.state);
+    return section2(r.state);
   }
   if (id === "live") {
     const r = await screenEvent({ name: "openGenre", arg: "en-vivo-ahora", state });
-    return section3(r && r.state);
+    return section2(r && r.state);
   }
-  return section3({});
+  return section2({});
 }
 var OPEN_MINT_MS = 17e3;
 var RELOAD_LATE_MS = 8e3;
@@ -7919,13 +7620,21 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return enrichTick(state);
     case "homeRefresh":
       return state.homeRefreshPending && state.welcomed !== false ? homeRefreshTick(state) : null;
-    case "logoEnrich":
-      return logoRound(state);
     case "liveLoad":
       return liveTick(state);
-    case "momentsLoad":
-      await refreshMoments();
-      return { state: { momentsPending: false } };
+    case "momentsLoad": {
+      const got = await refreshMoments();
+      return { state: { momentsPending: false, ...got ? { momentsAt: Date.now() } : {} } };
+    }
+    case "homeAgain": {
+      const got = await refreshMoments();
+      if (state.loadError) {
+        const out = await load2(void 0, { snap: true });
+        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false } } : null;
+      }
+      const again = await homeRefreshTick(state);
+      return got ? { state: { ...again.state, momentsAt: Date.now() } } : again;
+    }
     case "moment": {
       const moment = String(arg ?? value ?? "");
       return MOMENTS.includes(moment) ? { state: { moment } } : null;
@@ -8311,7 +8020,7 @@ async function homeByGenres({ fetchImpl } = {}) {
   }));
   return rows.filter(Boolean);
 }
-async function section2(columnCode, { fetchImpl } = {}) {
+async function section(columnCode, { fetchImpl } = {}) {
   const ans = await withAuth(
     (sess) => call(sess, "getNextColumns", { columnCode, pageNum: 1, pageSize: 10, version: "" }, { fetchImpl }),
     { fetchImpl }
@@ -8337,7 +8046,7 @@ async function home({ fetchImpl, enrich: enrich2 = false } = {}) {
   }
   if (!hasSession()) return [];
   const [secs, live] = await Promise.all([
-    Promise.all(VOD_SECTIONS.map((c) => section2(c, { fetchImpl }).catch(() => []))),
+    Promise.all(VOD_SECTIONS.map((c) => section(c, { fetchImpl }).catch(() => []))),
     liveNow({ fetchImpl }).catch(() => [])
   ]);
   const seen = /* @__PURE__ */ new Set();

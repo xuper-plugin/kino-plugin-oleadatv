@@ -57,9 +57,9 @@ test("open activa el trial anónimo, carga las filas reales del portal y main di
   assert.equal(ans.state.homeError, null);
   assert.deepEqual(ans.state.home.map((r) => r.title), ["2026 Películas", "Telenovelas"]);
   const tree = JSON.stringify(await screen({ state: ans.state, route: { name: "main" } }));
-  assert.match(tree, /"poster-/);
+  assert.match(tree, /"momentStack"/);
+  assert.match(tree, /"mhead-/);
   assert.doesNotMatch(tree, /titleRail/);
-  assert.doesNotMatch(tree, /toSettings/); // sin botón de ajustes en la cabecera
   // Configuración: sesión anónima y días de prueba (sin cuentas ni cerrar sesión)
   assert.deepEqual((await screenEvent({ name: "toSettings", state: ans.state })).route, { push: "settings" });
   const set = JSON.stringify(await screen({ state: ans.state, route: { name: "settings" } }));
@@ -120,86 +120,36 @@ const homeState = (extra) => ({
 const has = (tree, t) => JSON.stringify(tree).includes(t);
 
 // aplana las secciones ("sec-*": Column con gap 12) para leer sus hijos por clave
-const fl = (tree) => JSON.parse(JSON.stringify(tree)).body.children.flatMap((n) => (String(n.key).startsWith("sec-") ? n.children : [n]));
+const nodes = (t, out = []) => { if (t && typeof t === "object") { if (typeof t.type === "string") out.push(t); for (const v of Object.values(t)) nodes(v, out); } return out; };
+const byKey = (t, k) => nodes(t).find((n) => n.key === k);
 const liveRow = { id: "en-vivo-ahora", title: "⚽ En vivo ahora", titleEn: "⚽ Live now", ref: "", items: [
   { id: "ch1", ref: "live:ch1", title: "Alfa vs Beta", kind: "live", teamA: "Alfa", teamB: "Beta", crestA: "https://c/a.png", crestB: "https://c/b.png", league: "Liga X" }] };
 const serie = (n) => ({ ...item(n), kind: "series", backdrop: "http://p/h" + n + ".jpg" });
 
-test("Home: cabecera compacta (logo + marca, buscar, ajustes), sin pastilla de días ni tarjeta de prueba", async () => {
+test("Inicio: cabecera (marca, buscar, menú), sin pastilla de días ni tarjeta de prueba", async () => {
   for (const caps of [[], ["immersive", "searchHere"]]) {
     const tree = await screen({ state: homeState(), route: { name: "main" }, caps, insets: { top: 37 } });
-    if (caps.includes("immersive")) { // sin barra de Kino: cabecera propia con logo, marca y botones redondos
+    if (caps.includes("immersive")) {
       assert.equal(tree.immersive, true); assert.equal(tree.appBar, undefined);
-      const head = JSON.parse(JSON.stringify(tree)).body.children[0];
-      assert.equal(head.key, "header"); assert.ok(head.padding.top >= 40); // insets.top 37 + 8 → 48
-      assert.ok(has(head, "Oleada TV") && has(head, "brandLogo") && has(head, '"search"') && !has(head, '"settings"'));
+      const head = byKey(tree, "header");
+      assert.ok(head.padding.top >= 40); // insets.top 37 + 8 → 48
+      assert.ok(has(head, "Oleada") && has(head, '"search"') && has(head, "momentMenuBtn"));
     } else {
       assert.equal(tree.appBar.mergeWithKinoBar, true); assert.equal(tree.appBar.divider, false);
       assert.ok(tree.appBar.leading, "mergeWithKinoBar exige leading");
-      assert.ok(has(tree.appBar.title, "Oleada TV") && has(tree.appBar.title, "brandLogo"));
-      assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search"]);
+      assert.deepEqual(tree.appBar.actions.map((a) => a.icon), ["search", "more_vert"]);
     }
-    assert.equal(has(tree, '"badge"'), false);
-    assert.equal(has(tree, "días"), false);
-    assert.equal(has(tree, "TU PRUEBA GRATIS"), false);
-    assert.equal(has(tree, "Prueba vencida"), false);
-    assert.equal(has(tree, "Top 10"), false);
+    for (const gone of ["días", "TU PRUEBA GRATIS", "Prueba vencida", "Top 10", '"badge"']) assert.equal(has(tree, gone), false, gone);
   }
   assert.ok(has(await screen({ state: homeState(), route: { name: "main" }, caps: ["searchHere"] }), '"q":""'));
   assert.ok(has(await screen({ state: homeState(), route: { name: "main" } }), "searchScreen"));
 });
 
-test("Home: orden = chips de mundos, en vivo, destacados, filas, géneros (+18 y Filtrar…) al final", async () => {
-  (await import("../src/adultGate.js")).noteAdults({ adultsUnlocked: false }); // un Kino que informa su bloqueo +18: el chip +18 se ofrece
-  const st = homeState({ home: [liveRow, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }, { id: "S", title: "Series", ref: "g:S", items: [serie(2)] }, { id: "B", title: "Drama", ref: "g:B", items: [item(3)] }] });
-  const kids = fl(await screen({ state: st, route: { name: "main" } }));
-  const order = kids.map((n) => n.key);
-  const at = (k) => order.indexOf(k);
-  assert.equal(order[0], "worlds");
-  assert.ok(at("worlds") < at("live-grid") && at("live-grid") < at("featured") && at("featured") < at("row-A") && at("row-A") < at("genres"));
-  assert.equal(order[order.length - 1], "genres"); // el inicio termina en "Explorar por género"
-  assert.deepEqual(kids[0].children.map((c) => c.key), ["world-live", "world-3723", "world-3724", "world-3725", "world-71841"]);
-  assert.deepEqual(kids[0].children.map((c) => c.onTap.arg), ["live", "3723", "3724", "3725", "71841"]);
-  // PageView de en vivo (0.82), heroCard compacto
-  const live = kids.find((n) => n.key === "live-grid"), feat = kids.find((n) => n.key === "featured");
-  assert.equal(live.type, "PageView"); assert.equal(live.viewportFraction, 0.82);
-  assert.equal(feat.viewportFraction, 0.82); assert.equal(feat.children[0].type, "Card"); assert.equal(feat.children[0].h, 200);
-  assert.ok(has(feat.children[0], '"Ver"') && has(feat.children[0], "Peli 1"));
-  // "Ver" pegado al borde derecho: posicionado (flex no vale en una Row de un PageView) y sin Row en la franja
-  const hero = JSON.parse(JSON.stringify(feat.children[0])), stack = hero.children[0].children;
-  assert.deepEqual(stack.find((n) => n.type === "ElevatedButton").positioned, { right: 12, bottom: 12 });
-  assert.equal(JSON.stringify(hero).includes('"Row"') || JSON.stringify(hero).includes('"flex"'), false);
-  assert.ok(has(hero, "2022 · Acción · ★ 7.5"));
-  // 8 del PageView + 4 de margen = los 12 del mockup, en destacados y en vivo
-  assert.deepEqual(hero.margin, { end: 4 }); assert.deepEqual(live.children[0].margin, { end: 4 });
-  // cabeceras de sección: h3
-  assert.ok(kids.filter((n) => n.key === "head-A" || n.key === "head-S").every((n) => n.children[0].style === "h3"));
-  assert.equal(kids.find((n) => n.key === "live-head").children[0].style, "h3");
-  // sin gris neutro: ninguna tarjeta usa surfaceVariant; las filas de pósters van sin backdrop y en size small
-  assert.equal(has(kids, "surfaceVariant"), false);
-  assert.equal(has(kids, "titleRail"), false);
-  const posters = kids.find((n) => n.key === "row-A").children;
-  assert.ok(posters.length && posters.every((c) => c.children[0].aspect === "2:3" && c.children[0].fit === "cover" && c.w === 120 && c.onTap.go.title));
-  assert.ok(feat.autoPlayMs >= 8000);
-  // la primera fila de series va en tarjetas 16:9; las demás, pósters 2:3 propios
-  assert.ok(order.includes("wide-S") && !order.includes("row-S"));
-  assert.ok(has(kids.find((n) => n.key === "wide-S"), '"aspect":"16:9"'));
-  assert.ok(order.includes("row-A") && order.includes("row-B"));
-  // géneros: sin la fila en vivo; +18 con el mismo flujo que antes (toAdult) y Filtrar…
-  const g = kids.find((n) => n.key === "genres");
-  assert.deepEqual(g.children.map((c) => c.key), ["genre-A", "genre-S", "genre-B", "genre-adult", "genre-filter"]);
-  assert.deepEqual(g.children[1].onPressed, { event: "openGenre", arg: "S" });
-  assert.ok(g.children.every((c) => c.type === "Button")); // botones: conservan su ancho en el wrap de Kino
-  assert.equal(g.children[3].onPressed, "toAdult");
-  assert.equal(g.children[4].onPressed, "toFilter");
-  assert.equal(has(kids, "PINK"), false);
-});
-
-test("Home sin partidos: sin chip En vivo ni sección; sin destacados: no hay PageView", async () => {
-  const kids = fl(await screen({ state: homeState({ featured: [] }), route: { name: "main" } }));
-  assert.deepEqual(kids[0].children.map((c) => c.key), ["world-3723", "world-3724", "world-3725", "world-71841"]);
-  assert.equal(kids.some((n) => n.key === "live-grid" || n.key === "featured"), false);
-  assert.ok(kids.some((n) => n.key === "genres"));
+test("Inicio sin partidos: ni fila en vivo ni En vivo en el menú", async () => {
+  const tree = await screen({ state: homeState({ featured: [] }), route: { name: "main" } });
+  assert.equal(byKey(tree, "live-grid"), undefined);
+  assert.ok(!byKey(tree, "momentMenu").items.some((i) => i.label === "En vivo"));
+  assert.ok(byKey(tree, "hero"), "sin destacados, la portada sale de las filas");
 });
 
 test("openWorld: un mundo abre Filtrar con su sección; en vivo abre la categoría en vivo", async () => {
@@ -247,20 +197,20 @@ test("openGenre carga la categoría con browse real y la pinta paginada", async 
 
 test("fila en vivo: tarjetas con liga, EN VIVO, escudos, vs sin marcador y go.play (no titleRail)", async () => {
   const st = homeState({ home: [liveRow, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
-  const kids = fl(await screen({ state: st, route: { name: "main" } }));
-  const card = JSON.stringify(kids.find((n) => n.key === "live-grid").children[0]);
+  const tree = await screen({ state: st, route: { name: "main" } });
+  const card = JSON.stringify(byKey(tree, "live-grid").children[0]);
   assert.match(card, /"play":\{"ref":"live:ch1","kind":"live"/);
   for (const x of ["Alfa", "Beta", "c/a.png", "c/b.png", "Liga X", "EN VIVO", "vs"]) assert.ok(card.includes(x), x);
-  assert.equal(kids.some((n) => n.key === "row-en-vivo-ahora"), false);
-  assert.ok(JSON.stringify(kids.find((n) => n.key === "live-head")).includes("En vivo ahora"));
+  assert.equal(byKey(tree, "mrow-en-vivo-ahora"), undefined);
+  assert.ok(JSON.stringify(byKey(tree, "live-head")).includes("En vivo ahora"));
 });
 
 test("un partido que no ha empezado dice cuándo, no EN VIVO; al llegar la hora vuelve a EN VIVO", async () => {
   const draw = async (start) => {
     const row = { ...liveRow, items: liveRow.items.map((i) => ({ ...i, start })) };
     const st = homeState({ home: [row, { id: "A", title: "Acción", ref: "g:A", items: [item(1)] }] });
-    const kids = fl(await screen({ state: st, route: { name: "main" } }));
-    return [JSON.stringify(kids.find((n) => n.key === "live-head")), JSON.stringify(kids.find((n) => n.key === "live-grid").children[0])];
+    const tree = await screen({ state: st, route: { name: "main" } });
+    return [JSON.stringify(byKey(tree, "live-head")), JSON.stringify(byKey(tree, "live-grid").children[0])];
   };
   const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
   const [head, card] = await draw(d.toISOString());
@@ -520,13 +470,12 @@ test("artCache: rutas de cualquier tamaño (w500/w1280) se cachean; entrada dañ
   assert.equal(i.poster, "https://portal/p.jpg");
 });
 
-test("artCache: tope de 300 entradas en art3 y logo1 (caben en los 256 KB del storage)", async () => {
+test("artCache: tope de 300 entradas en art3 (caben en los 256 KB del storage)", async () => {
   const ac = await import("../src/artCache.js");
-  ac.resetArtCache(); ac.resetLogoCache();
-  for (let i = 0; i < 310; i++) { ac.rememberArt("A" + i, { poster: `https://image.tmdb.org/t/p/w342/p${i}.jpg`, backdrop: "" }); ac.rememberLogo("A" + i, `/l${i}.png`); }
-  ac.saveArt(); ac.saveLogos();
+  ac.resetArtCache();
+  for (let i = 0; i < 310; i++) { ac.rememberArt("A" + i, { poster: `https://image.tmdb.org/t/p/w342/p${i}.jpg`, backdrop: "" }); }
+  ac.saveArt();
   assert.equal(Object.keys(JSON.parse(_store.get("oltv:art3"))).length, 300);
-  assert.equal(Object.keys(JSON.parse(_store.get("oltv:logo1"))).length, 300);
   assert.equal(ac.cachedArt("A0"), undefined, "sale la más vieja");
   assert.ok(ac.cachedArt("A309"));
 });
@@ -535,17 +484,17 @@ test("En vivo: tarjeta sin tamaños fuera de la escala (h 120) y keys de póster
   const st = homeState({ home: [liveRow, { id: "A", title: "A", ref: "g:A", items: [item(1)] }, { id: "B", title: "B", ref: "g:B", items: [item(1)] }] });
   const s = JSON.stringify(await screen({ state: st, route: { name: "main" }, caps: [] }));
   assert.ok(!s.includes('"h":136'));
-  assert.ok(s.includes('"poster-A-C1"') && s.includes('"poster-B-C1"'));
+  assert.ok(s.includes('"m-A-C1"') && s.includes('"m-B-C1"'));
 });
 
-test("Home con 30 filas x 10 títulos: el árbol cabe en 600 nodos y conserva los chips de género", async () => {
+test("Inicio con 30 filas x 10 títulos: el árbol cabe en 590 nodos y conserva la fila en vivo y el menú", async () => {
   (await import("../src/adultGate.js")).noteAdults({ adultsUnlocked: false }); // un Kino que informa su bloqueo +18: el chip +18 se ofrece
   const { countNodes: cn } = await import("../src/screen.js");
   const home = [liveRow, ...Array.from({ length: 30 }, (_, j) => ({ id: "R" + j, title: "Fila " + j, ref: "g:R" + j, items: Array.from({ length: 10 }, (_, k) => item(j * 10 + k)) }))];
   const tree = await screen({ state: homeState({ home }), route: { name: "main" }, caps: ["immersive"] });
-  assert.ok(cn(tree) <= 600, "nodos " + cn(tree));
+  assert.ok(cn(tree) <= 590, "nodos " + cn(tree));
   const s = JSON.stringify(tree);
-  assert.ok(s.includes('"sec-genres"') && s.includes('"genre-R29"') && s.includes('"genre-adult"') && s.includes('"live-grid"') && s.includes('"featured"'));
+  assert.ok(s.includes('"live-grid"') && s.includes('"momentMenu"') && s.includes('"mmore-R0"'));
 });
 
 test("bienvenida: solo la primera vez; se ve desde el primer cuadro y el open carga el home detrás; Ingresar lo muestra", async () => {
@@ -639,8 +588,6 @@ test("invitación a la pantalla de inicio: teléfono una vez arriba del todo; la
   _store.delete("pin1");
   for (const caps of [[], ["immersive"]]) {
     const tree = await screen({ state: homeState(), route: { name: "main" }, caps, device: "phone" });
-    const kids = JSON.parse(JSON.stringify(tree)).body.children;
-    assert.equal(kids[caps.length ? 1 : 0].key, "home-pin"); // bajo la cabecera, antes de todo lo demás
     assert.equal(JSON.stringify(tree).split('"home-pin"').length - 1, 1);
   }
   assert.ok(!has(await screen({ state: homeState(), device: "tv" }), "home-pin"));

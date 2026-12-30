@@ -41,12 +41,12 @@ test("momento por la hora local, en los bordes", () => {
     ["trasnocho", "manana", "manana", "tarde", "tarde", "noche", "noche", "trasnocho"]);
 });
 
-test("forma del JSON: exige v, fecha reciente y los cuatro momentos; sin repetidos, sin póster fuera, hero fuera de las filas", () => {
+test("forma del JSON: exige v y algún momento; sin repetidos, sin póster fuera, hero fuera de las filas", () => {
   const f = file();
   assert.ok(parseMoments(f));
   assert.equal(parseMoments({ ...f, v: 2 }), null);
-  assert.equal(parseMoments({ ...f, generatedAt: new Date(Date.now() - 13 * 3600e3).toISOString() }), null);
-  assert.equal(parseMoments({ ...f, moments: { manana: f.moments.manana } }), null);
+  assert.deepEqual(Object.keys(parseMoments({ ...f, moments: { manana: f.moments.manana } })), ["manana"]);
+  assert.equal(parseMoments({ ...f, generatedAt: "ayer" }), null);
   const m = f.moments.noche, [h] = m.hero, row = m.rows[1];
   const bare = item({ poster: undefined }), twin = item({ ids: { tmdb: row.items[0].ids.tmdb } });
   row.items.push(h, bare, twin);
@@ -124,14 +124,6 @@ test("Maratón de fin de semana: de lunes a jueves es 'Para seguir entre semana'
   assert.equal(byKey(await phone(state()), "mhead-r1").text, "Maratón de fin de semana");
 });
 
-test("sin el archivo, el Inicio de hoy, en el teléfono y en la TV", async () => {
-  const today = await phone(state());
-  assert.ok(byKey(today, "worlds") && !byKey(today, "momentPage"));
-  const tv = await phone(state(), undefined, "tv");
-  assert.ok(byKey(tv, "tvTabs") && !byKey(tv, "mtvTop"));
-  assert.ok(!byKey(await phone(state({ section: "menu" }), undefined, "tv"), "menu-kids"));
-});
-
 test("el tic momentsLoad baja el archivo sin bloquear el dibujo, también en la TV", async () => {
   const st = state({ momentsPending: true });
   assert.deepEqual((await phone(st)).every, { ms: 1500, event: "momentsLoad" });
@@ -139,7 +131,8 @@ test("el tic momentsLoad baja el archivo sin bloquear el dibujo, también en la 
   assert.deepEqual(calls, []);
   const f = file();
   net = () => f;
-  assert.deepEqual(await screenEvent({ name: "momentsLoad", state: st }), { state: { momentsPending: false } });
+  const { state: answer } = await screenEvent({ name: "momentsLoad", state: st });
+  assert.equal(answer.momentsPending, false);
   assert.ok(readMoment("manana"));
 });
 

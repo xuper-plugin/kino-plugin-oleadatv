@@ -1,6 +1,6 @@
 // Marco de la TV (adaptado de MegaVideo src/ui/shell.js, solo la rama TV): menú de texto arriba (logo · secciones · Buscar · Más).
 //   immersive: el menú flota sobre el cuerpo (Stack) y el Close de Kino queda a la derecha; sin immersive: Column [menú, cuerpo]
-//   bajo la barra de Kino. `inset:false` (el inicio) dibuja siempre el Stack para que el fondo y la cabecera corran bajo el menú.
+//   bajo la barra de Kino.
 import { LOGO } from "../logo.js";
 import { SCRIM_TOP } from "./art.js";
 
@@ -61,18 +61,18 @@ function rowWrap(n) {
   return out;
 }
 
-export function tvShell(ctx, { section = "home", body, root = {}, inset = true, back = [] } = {}) {
+export function tvShell(ctx, { section = "home", body, root = {} } = {}) {
   const c = capsOf(ctx);
   const nodes = (Array.isArray(body) ? body : [body]).map(rowWrap);
   const { insets } = c;
-  if (c.immersive || !inset) {
-    const content = inset ? [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [
+  if (c.immersive) {
+    const content = [{ type: "Column", key: "cineBody", positioned: { top: 0, left: 0, right: 0, bottom: 0 }, children: [
       { type: "Spacer", key: "cineTop", h: snap(PILL_TOP + 56) },
-      { type: "Column", key: "cineContent", flex: 1, padding: { start: sp(insets.left), end: sp(insets.right), bottom: sp(insets.bottom) }, children: nodes }] }] : nodes;
+      { type: "Column", key: "cineContent", flex: 1, padding: { start: sp(insets.left), end: sp(insets.right), bottom: sp(insets.bottom) }, children: nodes }] }];
     const nav = { ...tvNav(section, c), positioned: { top: PILL_TOP + insets.top, left: 48 + insets.left, right: TV_RIGHT + insets.right } };
-    // franja superior detrás del menú: sus pestañas se leen sobre un fondo claro; entre el fondo y el cuerpo (no oscurece la cabecera)
+    // franja superior detrás del menú: sus pestañas se leen sobre un fondo claro
     const topScrim = { type: "Image", key: "tvScrimTop", url: SCRIM_TOP, fit: "cover", alt: "", altEn: "", h: snap(140 + insets.top), positioned: { top: 0, left: 0, right: 0, height: snap(140 + insets.top) } };
-    return { type: "Scaffold", ...(c.immersive ? { immersive: true } : {}), ...root, body: { type: "Stack", key: "cine", children: [...back, topScrim, ...content, nav] } };
+    return { type: "Scaffold", immersive: true, ...root, body: { type: "Stack", key: "cine", children: [topScrim, ...content, nav] } };
   }
   return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section, c), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
 }

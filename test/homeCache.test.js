@@ -89,12 +89,10 @@ test("estado del open cabe con margen: home.json real + 15 partidos <= 56 KB, te
     const st = await openWithLive(snap);
     assert.equal(st.home[0].id, "en-vivo-ahora");
     assert.equal(st.home[0].items.length, 15);
-    // TV: el tic logoEnrich puede dejar un logo en cada título (destacados y filas)
-    const lg = (i) => (i.kind === "live" || i.lg ? i : { ...i, lg: "/" + "x".repeat(27) + ".png" });
-    const tv = { ...st, section: "home", home: st.home.map((r) => ({ ...r, items: r.items.map(lg) })), featured: st.featured.map(lg) };
-    t.diagnostic(`${snap ? "snapshot" : "home.json"}: open ${bytes(st)} B, TV con logos ${bytes(tv)} B`);
+    const tv = { ...st, section: "home" };
+    t.diagnostic(`${snap ? "snapshot" : "home.json"}: open ${bytes(st)} B, TV ${bytes(tv)} B`);
     assert.ok(bytes(st) <= BUDGET, `open: ${bytes(st)} B`);
-    assert.ok(bytes(tv) <= BUDGET, `open TV con logos: ${bytes(tv)} B`);
+    assert.ok(bytes(tv) <= BUDGET, `open TV: ${bytes(tv)} B`);
     for (const device of ["phone", "tv"]) {
       const tree = await screen({ state: device === "tv" ? tv : st, route: { name: "main" }, caps: ["focusLogo", "focusDetails"], insets: {}, device });
       assert.ok(countNodes(tree) <= 600, `${device}: ${countNodes(tree)} nodos`);

@@ -61,6 +61,26 @@ function cover(c, i, autofocus) {
   ] };
 }
 
+/** El final de una fila del catálogo: la lista entera. */
+function more(rowKey, r, wide) {
+  const key = rowKey + "-more", radius = wide ? "large" : "medium", h = wide ? WIDE[1] : POSTER_H;
+  return { type: "Stack", key, radius, background: "surface", onTap: press(key, { event: "openGenre", arg: r.id }), children: [
+    img(key + "-i", CLEAR, wide ? `${WIDE[0]}:${WIDE[1]}` : "2:3", "", { radius, h }),
+    t(key + "-t", "Ver más", "See more", { style: "label", bold: true, textAlign: "center", positioned: { left: 4, right: 4, bottom: 8 } })] };
+}
+
+// Los bloques grises de la carga: las cuatro portadas y dos filas de afiches.
+const block = (key, extra, aspect) => ({ type: "Stack", key, radius: "large", background: "surface", ...extra, children: [img(key + "-i", CLEAR, aspect, "", extra?.h ? { h: extra.h } : {})] });
+const ghostCovers = [BIG, SMALL, SMALL, SMALL].map(([w, h], i) => block("mtv-ghost-" + i, { weight: i === 0 ? 11 : 4 }, `${w}:${h}`));
+const ghostRow = (n) => strip("mtv-ghost" + n, [0, 1, 2, 3, 4, 5].map((i) => block(`mtv-ghost${n}-${i}`, { h: POSTER_H }, "2:3")));
+
+/** El aviso en el sitio de la portada, con Reintentar. */
+const sentence = (notice) => ({ type: "Column", key: "mtvNotice", gap: 16, positioned: { top: 250, left: SIDE, right: SIDE }, children: [
+  t("mtvNoticeT", notice.es, notice.en, { style: "h4", bold: true, maxLines: 2 }),
+  { type: "Row", key: "mtvRetryRow", children: [{ type: "Stack", key: "mtvRetry", radius: "full", background: "primary", autofocus: true,
+    onTap: press("mtvRetry", { event: "retry" }), children: [
+      { type: "Row", key: "mtvRetry-b", padding: { x: 24, y: 8 }, children: [t("mtvRetry-t", "Reintentar", "Retry", { style: "label", bold: true, maxLines: 1 })] }] }] }] });
+
 /** La barra de secciones, dentro de la página (se va al bajar): un Row, igual que las filas. */
 function bar(searchHere) {
   const items = [
@@ -103,13 +123,13 @@ function four(data) {
 }
 
 /**
- * `chosen` el momento elegido, `data` = { hero, rows }, `date` la hora local, `live` las tarjetas de partido de hoy (o nada).
+ * `chosen` el momento elegido, `data` = { hero, rows } o null (cargando, o el aviso `notice` = { es, en }), `date` la hora local, `live` las tarjetas de partido de hoy (o nada).
  * `ctx.moment` es la píldora que pulsó la persona: el autofocus se queda en ella y no salta a la portada al redibujar.
  */
-export function momentTvView(ctx, { chosen, data, date, live, liveTitle }) {
+export function momentTvView(ctx, { chosen, data, date, live, liveTitle, notice }) {
   const caps = Array.isArray(ctx.caps) ? ctx.caps : [];
   const onPill = MOMENTS.includes(ctx.moment) ? ctx.moment : null;
-  const { hero, rows } = four(data);
+  const { hero, rows } = data ? four(data) : { hero: [], rows: [] };
   const day = date.getDay(), [dayEs, dayEn] = DAYS[day];
   const top = { type: "Stack", key: "mtvTop", fill: true, children: [
     img("mtvBox", CLEAR, `960:${TOP_H}`),
@@ -120,11 +140,14 @@ export function momentTvView(ctx, { chosen, data, date, live, liveTitle }) {
     t("mtvHello", ...HELLO[chosen], { style: "h1", bold: true, maxLines: 1, positioned: { top: 70, left: SIDE } }),
     t("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill(k, k === chosen, k === onPill)) },
-    { type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE }, children: hero.map((c, i) => cover(c, i, i === 0 && !onPill)) },
+    ...(notice ? [sentence(notice)] : [{ type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE },
+      children: data ? hero.map((c, i) => cover(c, i, i === 0 && !onPill)) : ghostCovers }]),
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
   const fixed = [top, ...(matches.length ? [heading("mtvLiveT", ...(liveTitle || ["En vivo ahora", "Live now"])), strip("mtvLive", matches)] : [])];
-  const lists = rows.map((r) => [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip("mtv-" + slug(r.id), r.items.map((c) => card("mtv-" + slug(r.id), c, r.wide)))]);
+  const lists = data || notice ? rows.map((r) => { const key = "mtv-" + slug(r.id);
+    return [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip(key, [...r.items.map((c) => card(key, c, r.wide)), ...(r.ref ? [more(key, r, r.wide)] : [])])]; })
+    : [[ghostRow(0)], [ghostRow(1)]];
   const room = NODE_BUDGET - count(fixed) - 12; // 12: Scaffold, Stack, fondos, página y cierre
   let used = count(lists);
   while (used > room && lists.length) used -= count(lists.pop()); // Kino corta en silencio: mejor una fila menos

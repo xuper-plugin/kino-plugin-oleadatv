@@ -9,7 +9,7 @@ import { lang } from "./relay/config.js";
 import { kinoTooOld } from "./relay/kinoGate.js";
 import { home, featured, browse } from "./catalog.js";
 import { makeTmdb, esTitle } from "./tmdb.js";
-import { cachedArt, rememberArt, saveArt, cachedLogo, rememberLogo, saveLogos } from "./artCache.js";
+import { cachedArt, rememberArt, saveArt } from "./artCache.js";
 import { PortalError } from "./portal.js";
 import { LOGO } from "./logo.js";
 import { filterSections, filterFacets, filterResults, DEFAULT_SECTION, PAGE_SIZE } from "./filters.js";
@@ -21,7 +21,7 @@ import { liveNow as fetchLive } from "./live.js";
 import { tvView } from "./tv/view.js";
 import { fitList, STATE_BUDGET } from "./fitState.js";
 import { navSection, SECTIONS } from "./tv/shell.js";
-import { MOMENTS, momentAt, readMoment, momentsStale, refreshMoments } from "./momentos.js";
+import { MOMENTS, momentAt, readMoment, momentFromRows, momentsStale, refreshMoments } from "./momentos.js";
 import { momentPage, menuButton, pinRow, kickoff, liveTitle, brand as momentBrand } from "./ui/momentos.js";
 import { momentTvView } from "./ui/momentosTv.js";
 
@@ -55,48 +55,12 @@ function fmtPortalDay(s) {
 // ── Home helpers ──
 
 const goTitle = (c) => ({ go: { title: { ref: c.ref, kind: c.kind, id: c.id, title: c.title } } });
-// Cabecera de sección: título a la izquierda, "Ver más" (primary) a la derecha si hay ref.
-const sectionHead = (r) => ({ type: "Row", key: "head-" + r.id, crossAxisAlignment: "center", padding: { start: 16, end: 8 }, children: [
-  t(r.title, r.titleEn || r.title, { style: "h3", bold: true, flex: 1, maxLines: 1 }),
-  ...(r.ref ? [{ type: "TextButton", labelText: "Ver más", labelTextEn: "See more", onPressed: { event: "openGenre", arg: r.id } }] : [])] });
-// titleRail ignora la forma pedida (usa la preferencia de la persona): la fila de pósters 2:3 se dibuja a mano.
-// 120 = escala de tamaños de Kino más cercana a 112; el alto lo da aspect 2:3 (180).
-function posterRow(r) {
-  const rowId = r.id;
-  const items = r.items.filter((c) => c.poster);
-  if (!items.length) return [];
-  const card = (c) => ({ type: "Card", key: `poster-${rowId}-${c.id}`, flush: true, radius: "medium", background: SURFACE, w: 120, onTap: goTitle(c), children: [
-    { type: "Image", url: c.poster, aspect: "2:3", fit: "cover", alt: c.title, altEn: c.title }] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "row-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
-}
-// Sección = Column con gap 12 entre cabecera y contenido (el gap 24 entre secciones lo pone el scroll).
-const section = (key, kids) => (kids.length ? [{ type: "Column", key: "sec-" + key, gap: 12, children: kids }] : []);
-const heading = (es, en) => t(es, en, { style: "h3", bold: true, padding: { start: 16, end: 16 } });
 // Rol "surface" = azul marino del tema (surfaceVariant es el gris neutro de Kino).
 const SURFACE = "surface";
 const SPACING = [0, 4, 8, 12, 16, 24, 32, 48];
 
-// Píldora compacta enfocable (~36dp): una acción distinta por píldora (Chips es una sola elección con un único onChanged).
-const pill = (key, label, labelEn, onTap, background = SURFACE, variant) => ({ type: "Card", key, radius: "full", background, ...(variant ? { variant } : {}), onTap,
-  padding: { top: 8, bottom: 8, start: 16, end: 16 }, children: [t(label, labelEn, { style: "label", maxLines: 1 })] });
-
 // Mundos: 3723 Películas, 3724 Series, 3725 Kids, 71841 Anime (secciones de filters.js). "En vivo" solo si hay partidos (abre la fila en vivo).
 const WORLDS = [["3723", "Películas", "Movies"], ["3724", "Series", "Series"], ["3725", "Kids", "Kids"], ["71841", "Anime", "Anime"]];
-function worldChips(hasLive) {
-  const chips = [...(hasLive ? [pill("world-live", "En vivo", "Live", { event: "openWorld", arg: "live" }, "primary")] : []),
-    ...WORLDS.map(([id, es, en]) => pill("world-" + id, es, en, { event: "openWorld", arg: id }))];
-  return { type: "SingleChildScrollView", key: "worlds", direction: "horizontal", gap: 8, padding: { start: 16, end: 16 }, children: chips };
-}
-
-// Un Row con wrap es una cuadrícula de 12 columnas en Kino: solo botones/badges/íconos conservan su ancho natural y saltan
-// de línea (ScreenTableViews.kt keepsNaturalWidth); una Card se reparte la línea y su texto desaparece. Por eso son botones.
-const genreBtn = (key, label, labelEn, onPressed) => ({ type: "Button", variant: "secondary", key, labelText: label, labelTextEn: labelEn, onPressed });
-function genreChips(rows) {
-  const chips = [...rows.filter((r) => !isLiveRow(r)).map((r) => genreBtn("genre-" + r.id, r.title, r.titleEn || r.title, { event: "openGenre", arg: r.id })),
-    ...(adultsSupported() ? [genreBtn("genre-adult", "+18", "+18", "toAdult")] : []), genreBtn("genre-filter", "Filtrar…", "Filter…", "toFilter")];
-  return [heading("Explorar por género", "Browse by genre"),
-    { type: "Row", key: "genres", wrap: true, gap: 8, padding: { start: 16, end: 16 }, children: chips }];
-}
 
 const isLiveRow = (r) => r && Array.isArray(r.items) && r.items.length > 0 && r.items[0].kind === "live";
 
@@ -128,38 +92,6 @@ function liveNow(row) {
     { type: "PageView", key: "live-grid", viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 160, children: row.items.slice(0, 8).map(liveCard) }];
 }
 
-// "Destacados": PageView de tarjetas 16:9 (~200dp) con franja inferior oscura (título, metadato y "Ver").
-// Card > Stack > Row > Column > Text = 5 niveles bajo PageView: lejos del tope de 10 de Kino.
-function featuredSection(featured) {
-  if (!featured.length) return [];
-  const strip = { left: 0, right: 0, bottom: 0, height: 64 };
-  const slides = featured.map((f) => {
-    const play = { go: { play: { ref: f.ref, kind: f.kind, id: f.id, title: f.title } } };
-    const meta = [f.year, f.genre].filter(Boolean).join(" · ") + (Number(f.score) > 0 ? ` · ★ ${Number(f.score).toFixed(1)}` : "");
-    // `flex` (weight) no vale en una Row dentro de un PageView (Kino lo ignora en scroll horizontal): título y botón van posicionados en la franja.
-    return { type: "Card", key: "hero-" + f.id, flush: true, radius: "large", background: SURFACE, h: 200, margin: { end: 4 }, onTap: play, children: [{ type: "Stack", h: 200, children: [
-      ...(f.backdrop || f.poster ? [{ type: "Image", url: f.backdrop || f.poster, fit: "cover", h: 200, alt: f.title, altEn: f.title, positioned: { left: 0, top: 0, right: 0, bottom: 0 } }] : []),
-      { type: "Column", background: SURFACE, opacity: 0.75, children: [], positioned: strip },
-      { type: "Column", justify: "center", gap: 4, positioned: { left: 16, right: 104, bottom: 0, height: 64 }, children: [t(f.title, f.title, { style: "h4", bold: true, maxLines: 1 }), t(meta, meta, { style: "caption", color: "muted", maxLines: 1 })] },
-      { type: "ElevatedButton", labelText: "Ver", labelTextEn: "Watch", onPressed: play, positioned: { right: 12, bottom: 12 } },
-    ] }] };
-  });
-  return [heading("Destacados", "Featured"),
-    { type: "PageView", key: "featured", autoPlayMs: 8000, viewportFraction: 0.82, padEnds: false, padding: { start: 16 }, h: 200, children: slides }];
-}
-
-// Primera fila de series: tarjetas 16:9 (backdrop = poster 1920x1080 del portal) con título + año, y "Ver más".
-function wideRow(r) {
-  const items = r.items.filter((c) => c.backdrop || c.poster);
-  if (!items.length) return [];
-  const card = (c) => ({ type: "Column", key: `wide-${r.id}-${c.id}`, w: 240, gap: 8, children: [
-    { type: "Card", flush: true, radius: "medium", background: SURFACE, onTap: goTitle(c), children: [
-      { type: "Image", url: c.backdrop || c.poster, aspect: "16:9", fit: "cover", alt: c.title, altEn: c.title }] },
-    t(c.title, c.title, { bold: true, maxLines: 1 }),
-    ...(c.year ? [t(String(c.year), String(c.year), { style: "caption", color: "muted", maxLines: 1 })] : [])] });
-  return [sectionHead(r), { type: "SingleChildScrollView", key: "wide-" + r.id, direction: "horizontal", gap: 12, padding: { start: 16, end: 16 }, children: items.slice(0, 10).map(card) }];
-}
-
 const NODE_BUDGET = 560;
 export const countNodes = (n) => (Array.isArray(n) ? n.reduce((a, x) => a + countNodes(x), 0)
   : n && typeof n === "object" ? (n.type ? 1 : 0) + Object.values(n).reduce((a, x) => a + countNodes(x), 0) : 0);
@@ -169,100 +101,60 @@ const askPin = (device) => device !== "tv" && (() => { try { return !globalThis.
 // Kino atiende una llamada a la vez y descarta un go.addShortcut que llega más de 5 s después del toque: la tarjeta espera a
 // que el home no tenga tics de fondo pendientes, así "Agregar" nunca queda en fila detrás de uno.
 const homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.momentsPending || s.bgLoad));
-// plano a propósito (Column, sin Card): Kino limita la profundidad de nodos
-const pinInvite = () => ({ type: "Column", key: "home-pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
-  { type: "Row", key: "home-pin-r", crossAxisAlignment: "center", gap: 12, children: [
-    { type: "CircleAvatar", key: "home-pin-av", image: LOGO, radius: 20, labelText: "Oleada TV" },
-    t("Agrega Oleada TV a tu pantalla de inicio", "Add Oleada TV to your home screen", { key: "home-pin-h", style: "p", bold: true, flex: 1 })] },
-  t("Ábrelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.", { key: "home-pin-s", style: "caption", color: "muted" }),
-  { type: "Row", key: "home-pin-b", fill: true, justify: "end", gap: 8, children: [
-    { type: "TextButton", key: "home-pin-no", labelText: "Ahora no", labelTextEn: "Not now", onPressed: { event: "pinNo" } },
-    { type: "Button", variant: "primary", key: "home-pin-yes", icon: "add", labelText: "Agregar", labelTextEn: "Add", onPressed: { event: "pinYes" } }] }] });
+const RETRY_MS = 3 * 60 * 1000;
+const HOME_FAIL_EN = "We couldn't load your Home. Check your internet connection.";
 
-function homePage(state, caps = [], insets = {}, device) {
-  const rows = Array.isArray(state.home) ? state.home : null;
-  const featured = Array.isArray(state.featured) ? state.featured : [];
-  const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
-    onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } } };
-  const immersive = caps.includes("immersive");
-  const logo = { type: "Image", key: "brandLogo", url: LOGO, aspect: "1:1", fit: "contain", h: immersive ? 40 : 32, alt: "", altEn: "" };
-  const brand = { type: "Row", key: "brand", gap: 8, crossAxisAlignment: "center", children: [logo, t("Oleada TV", "Oleada TV", { style: "h4", bold: true })] };
-  // Botón redondo en surface (como el mockup); el IconButton va dentro para conservar etiqueta y foco.
-  const round = (b) => ({ type: "Card", key: "round-" + b.icon, flush: true, radius: "full", background: SURFACE, w: 48, h: 48, children: [b] });
-
-  // Con momentos.json (solo teléfono): el Inicio según la hora; sin él, todo lo de abajo sigue igual.
-  const when = device !== "tv" ? momentWhen(state) : null; // la TV sin filas cae aquí: pinta la de siempre
-  if (when) return momentsHome(state, when, { immersive, insets, device, search });
-
-  const children = askPin(device) && !homeBusy(state) ? [pinInvite()] : [];
-  if (state.homeError) {
-    children.push({ type: "MaterialBanner", role: "error", title: "No se pudo cargar el catálogo", titleEn: "Could not load the catalog", text: state.homeError });
-    children.push({ type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" });
-  } else if (!rows) {
-    for (let i = 0; i < 3; i++) children.push({ type: "Skeleton", key: "sk" + i, shape: "card" });
-  } else if (!rows.length) {
-    children.push(t("No hay títulos por ahora", "No titles for now", { color: "muted" }));
-  } else {
-    const live = rows.find(isLiveRow);
-    const vod = rows.filter((r) => !isLiveRow(r));
-    children.push(worldChips(!!live));
-    if (live) children.push(...section("live", liveNow(live)));
-    children.push(...section("featured", featuredSection(featured)));
-    const wideIdx = vod.findIndex((r) => r.items.some((i) => i.kind === "series") && r.items.some((i) => i.backdrop || i.poster));
-    const rowSecs = vod.map((r, i) => section("r-" + r.id, i === wideIdx ? wideRow({ ...r, items: r.items.filter((c) => c.kind === "series") }) : posterRow(r)));
-    const tail = section("genres", genreChips(rows));
-    // Kino corta el árbol a 600 nodos: se quitan filas del final (siguen en sus chips de género) para que los géneros siempre quepan.
-    let used = countNodes([...children, ...tail]) + 8; // +8: cabecera inmersiva y Scaffold
-    for (const rs of rowSecs) { used += countNodes(rs); }
-    while (used > NODE_BUDGET && rowSecs.length) used -= countNodes(rowSecs.pop());
-    rowSecs.forEach((rs) => children.push(...rs));
-    children.push(...tail);
-  }
-  // Con "immersive" Kino no dibuja barra (ni fondo ni divisor): cabecera propia con el mismo fondo que la página; Kino pone su Close flotante arriba a la derecha (hueco ~56dp).
-  // Sin "immersive" queda la barra fusionada (leading obligatorio), sin divisor.
-  const body = { type: "SingleChildScrollView", gap: 24, padding: { bottom: 24 }, children };
-  if (immersive) {
-    body.padding = { bottom: SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 };
-    const top = SPACING.find((v) => v >= (insets.top || 0) + 8) || 48;
-    children.unshift({ type: "Row", key: "header", crossAxisAlignment: "center", gap: 8, padding: { top, start: 16, end: 48 }, children: [
-      { ...brand, flex: 1 }, round(search), { type: "Column", w: 16, children: [] }] });
-    return { type: "Scaffold", immersive: true, body };
-  }
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: brand, leading: closeBtn, actions: [search] }, body };
-}
-
-/** El momento a pintar y sus datos, o null: sin momentos.json (o sin el catálogo de hoy) se pinta el Inicio de siempre. */
-function momentWhen(state) {
-  if (state.homeError || !Array.isArray(state.home) || !state.home.length) return null;
+/**
+ * El Inicio, siempre "Los momentos": con el archivo; si no, con las filas; si no, cargando o una frase con Reintentar.
+ * `broken`: la vista falló con esos datos y se pinta el aviso sin tocarlos.
+ */
+function momentsHome(state, { caps, insets, device }, broken) {
+  const tv = device === "tv";
   const date = new Date(), current = momentAt(date.getHours()); // hora local del aparato
   const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
-  const data = readMoment(chosen);
-  return data ? { chosen, current, data, date } : null;
-}
+  const account = !broken && !!(state.ready && state.account && !state.loadError);
+  const rows = account && Array.isArray(state.home) ? state.home : null;
+  const data = account ? readMoment(chosen) || (rows && momentFromRows(rows, Array.isArray(state.featured) ? state.featured : [], tv ? 4 : 3)) : null;
+  const fail = state.loadError || state.homeError;
+  const notice = broken ? { es: "No pudimos mostrar tu Inicio.", en: "We couldn't show your Home." }
+    : data ? null
+    : fail ? { es: fail, en: HOME_FAIL_EN }
+    : rows && !rows.length ? { es: "No hay títulos por ahora", en: "No titles for now" } : null;
+  const live = data && rows ? rows.find(isLiveRow) : null;
+  if (tv) return momentTvView({ caps, moment: state.moment }, { chosen, data, date, notice, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
 
-function momentsHome(state, when, { immersive, insets, device, search }) {
-  const live = state.home.find(isLiveRow);
+  const immersive = caps.includes("immersive");
+  const search = { type: "IconButton", icon: "search", labelText: "Buscar", labelTextEn: "Search",
+    onPressed: { go: caps.includes("searchHere") ? { search: { q: "" } } : { searchScreen: true } } };
+  const actions = account ? [search, menuButton] : [];
   const top = immersive ? insets.top || 0 : 0;
   const header = immersive ? [{ type: "Row", key: "header", crossAxisAlignment: "center",
     padding: { top: SPACING.find((v) => v >= top + 8) || 48, bottom: 12, start: 16, end: 48 }, // end: el Close flotante de Kino
-    children: [{ ...momentBrand(when.chosen), flex: 1 }, search, menuButton] }] : [];
+    children: [{ ...momentBrand(chosen), flex: 1 }, ...actions] }] : [];
   const [liveHead, liveList] = live ? liveNow(live) : [];
   const middle = [
-    ...(askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : []),
+    ...(data && askPin(device) && !homeBusy(state) ? [pinRow(LOGO)] : []),
     ...(live ? [{ ...liveHead, margin: { top: 16 } }, liveList] : [])];
-  const body = momentPage({ ...when, header, top, middle, goTitle, hasLive: !!live, adults: adultsSupported(),
+  const body = momentPage({ chosen, current, data, date, notice, header, top, middle, goTitle, popup: account, hasLive: !!live, adults: adultsSupported(),
     bottom: immersive ? SPACING.find((v) => v >= (insets.bottom || 0) + 24) || 48 : 24,
     budget: (fixed) => ({ count: countNodes, max: NODE_BUDGET - countNodes(fixed) - 10 }) }); // 10: Scaffold, barra, Stack y fondos
+  // Con "immersive" Kino no dibuja barra: la cabecera es propia; sin él queda la barra fusionada (leading obligatorio).
   if (immersive) return { type: "Scaffold", immersive: true, body };
-  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: momentBrand(when.chosen), leading: closeBtn, actions: [search, menuButton] }, body };
+  return { type: "Scaffold", appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, title: momentBrand(chosen), leading: closeBtn, actions }, body };
+}
+
+function homePage(state, ctx) {
+  try {
+    return momentsHome(state, ctx);
+  } catch (e) {
+    try { globalThis.kino.log("error: inicio: " + String((e && e.message) || e)); } catch (_) { /* sin log */ }
+    return momentsHome(state, ctx, true);
+  }
 }
 
 // el fondo de un título para la cabecera de TV (focusData), corto porque el estado de Kino tope 64 KB: de TMDB solo "/<id>.jpg"
 export const TMDB_BD = "https://image.tmdb.org/t/p/w780";
 const bdOf = (u) => (typeof u !== "string" ? undefined : u.startsWith(TMDB_BD + "/") ? u.slice(TMDB_BD.length) : u.length <= 120 ? u : undefined); // shortcut: un fondo que no es de TMDB y es largo no se guarda
-
-// el logo del título para la cabecera de TV: solo la ruta TMDB ("/x.png"), de la cache de logos
-const lgOf = (i) => { const p = i.lg || cachedLogo(i.id); return i.kind !== "live" && typeof p === "string" && p ? { lg: p } : {}; };
 
 // El estado tiene tope de 64 KB y ~180 títulos: cada uno se guarda compacto y screen() lo rearma igual antes de dibujar. Póster TMDB
 // w342 como "/<id>.jpg"; el ref "v:<id>:<1 película|0 serie>" se omite cuando se deduce; en vivo, el póster que repite el escudo.
@@ -288,9 +180,9 @@ export function unpackItem(i) {
 }
 const mapItems = (rows, f) => (Array.isArray(rows) ? rows.map((r) => (r && Array.isArray(r.items) ? { ...r, items: r.items.map(f) } : r)) : rows);
 const mapList = (l, f) => (Array.isArray(l) ? l.map(f) : l);
-// destacado: solo lo que dibujan el carrusel del teléfono (backdrop || poster) y la cabecera de TV; ids para buscar su logo (logoRound)
+// destacado: solo lo que dibuja la portada armada con las filas (backdrop || poster); ids para su tráiler
 const slimFeat = (f) => packItem({ id: f.id, ref: f.ref, title: f.title, kind: f.kind, year: f.year, ...(f.score ? { score: f.score } : {}), genre: f.genre,
-  backdrop: f.backdrop, ...(f.backdrop ? {} : { poster: f.poster }), ...(f.ids ? { ids: f.ids } : {}), ...(f.lg ? { lg: f.lg } : {}) });
+  backdrop: f.backdrop, ...(f.backdrop ? {} : { poster: f.poster }), ...(f.ids ? { ids: f.ids } : {}) });
 
 export function slimHome(rows) {
   const pick = (r, key) => r.items.find((i) => i[key]);
@@ -301,7 +193,7 @@ export function slimHome(rows) {
     const i = r.items.find((x) => x[key] && !featured.some((f) => f.id === x.id));
     if (i && featured.length < 5) {
       featured.push({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, year: i.year, ...(i.score ? { score: i.score } : {}),
-        backdrop: anyBackdrop ? i.backdropLarge || i.backdrop : i.poster, genre: r.title, ...lgOf(i) });
+        backdrop: anyBackdrop ? i.backdropLarge || i.backdrop : i.poster, genre: r.title });
     }
   }
   return {
@@ -311,9 +203,8 @@ export function slimHome(rows) {
       img: (pick(r, "backdrop") || pick(r, "poster") || {})[pick(r, "backdrop") ? "backdrop" : "poster"] || "",
       items: r.items.slice(0, 15).map((i) => ({ id: i.id, ref: i.ref, title: i.title, kind: i.kind, poster: i.poster, year: i.year,
         ...(i.kind === "series" && i.backdrop ? { backdrop: i.backdrop } : {}),
-        ...lgOf(i),
         ...(/^tt\d{5,10}$/.test(i.ids?.imdb) ? { ids: { imdb: i.ids.imdb } } : {}), // para trailer(): IMDb sin red
-        ...(bdOf(i.backdrop) ? { bd: bdOf(i.backdrop) } : {}), // el fondo de la cabecera de TV al enfocar; las tarjetas no lo usan
+        ...(bdOf(i.backdrop) ? { bd: bdOf(i.backdrop) } : {}), // el fondo al enfocar en la TV y el de las filas apaisadas
         ...(i.kind === "live" ? { teamA: i.teamA, teamB: i.teamB, crestA: i.crestA, crestB: i.crestB, league: i.league, start: i.start } : {}) })).map(packItem),
     })),
   };
@@ -371,41 +262,6 @@ async function enrichRound(state, key, p) {
   const round = (state[p + "Round"] || 0) + 1, more = left > 0 && round < ENRICH_ROUNDS;
   return { state: { [key]: fitList(state, key, items), [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
 }
-// Logos del título (TV con caps focusLogo): tic de fondo "logoEnrich", mismas rondas que enrichRound. Solo el home de la TV: los
-// destacados y las filas. El id de TMDB sale de la cache de arte (se busca si falta); lo ya cacheado se pinta sin consultas.
-export async function logoRound(state, tmdb = makeTmdb()) {
-  const p = "logoEnrich", home = state.home;
-  if (!Array.isArray(home) || !home.length) return { state: { [p + "Pending"]: false } };
-  if (state[p + "At"] && Date.now() - state[p + "At"] < TMDB_WINDOW_MS) return null;
-  const seen = new Set(), todo = [];
-  const add = (i) => { if (i && i.id && i.kind !== "live" && !seen.has(i.id)) { seen.add(i.id); if (cachedLogo(i.id) === undefined) todo.push(i); } };
-  (Array.isArray(state.featured) ? state.featured : []).forEach(add);
-  home.forEach((r) => add(r.items && r.items[0]));
-  home.forEach((r) => (r.items || []).forEach(add));
-  const deadline = Date.now() + 9000, cap = todo.slice(0, TMDB_PER_ROUND);
-  let answered = 0;
-  await Promise.all(cap.map(async (i) => {
-    try {
-      let id = (cachedArt(i.id) || {}).tmdbId;
-      if (!id) {
-        const a = await tmdb.artRaw({ title: i.title, year: i.year, kind: i.kind, imdb: i.ids && i.ids.imdb }, deadline);
-        if (a === undefined) return;
-        rememberArt(i.id, a);
-        id = a && a.tmdbId;
-      }
-      const l = id ? await tmdb.logo({ tmdbId: id, kind: i.kind }, deadline) : null;
-      if (l === undefined) return;
-      answered++; rememberLogo(i.id, l);
-    } catch (_) { /* se reintenta en la próxima ronda */ }
-  }));
-  if (answered) { saveLogos(); saveArt(); }
-  const paint = (i) => ({ ...i, ...lgOf(i) });
-  const round = (state[p + "Round"] || 0) + 1, left = cap.length - answered + (todo.length - cap.length), more = left > 0 && round < ENRICH_ROUNDS;
-  return { state: {
-    home: home.map((r) => ({ ...r, items: (r.items || []).map(paint) })),
-    ...(Array.isArray(state.featured) ? { featured: state.featured.map(paint) } : {}),
-    [p + "Pending"]: more, [p + "Round"]: more ? round : 0, [p + "At"]: more ? Date.now() : 0 } };
-}
 const ENRICH_RESET = (p) => ({ [p + "Round"]: 0, [p + "At"]: 0 });
 
 
@@ -431,7 +287,7 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = nul
     if (hc) {
       const rows = orderRows(hc.rows.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
       const s = slimHome(rows);
-      return { ...s, ...(hc.featured.length ? { featured: hc.featured.map((f) => slimFeat({ ...f, ...lgOf(f) })) } : {}), homeError: null, fromCache: true };
+      return { ...s, ...(hc.featured.length ? { featured: hc.featured.map(slimFeat) } : {}), homeError: null, fromCache: true };
     }
     const [rows0, feat0] = await Promise.all([home(), featured().catch(() => [])]);
     const rows = orderRows(rows0.map((r) => ({ ...r, items: r.items.map((i) => ({ ...i })) })), prev);
@@ -441,7 +297,6 @@ async function loadHome(deadline = Date.now() + 15000, enrich = true, prev = nul
     for (const f of feat) if (!f.score && scores.has(f.id)) f.score = scores.get(f.id);
     if (enrich) await enrichArt(rows, feat, undefined, deadline).catch(() => {});
     const s = slimHome(rows);
-    feat.forEach((f) => Object.assign(f, lgOf(f)));
     return { ...s, ...(feat.length ? { featured: feat.map(slimFeat) } : {}), homeError: null, fromCache: false };
   }
   catch (e) { return { home: null, featured: null, fromCache: false, homeError: errorText(e), homeErrStatus: Number(e && e.status) || 0 }; }
@@ -654,29 +509,19 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   // primera vez: la bienvenida desde el primer cuadro (no espera la clave ni la credencial del "open", ~4 s en el TV)
   if (!state.ready && state.welcomed === undefined && !isWelcomed() && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: true });
   if (state.constsError) return constsPage(state.constsError);
-  if (!state.ready) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
-  if (state.loadError) {
-    return page(bar("Oleada TV", "Oleada TV", closeBtn), [
-      { type: "MaterialBanner", role: "error", title: "Sin conexión con Oleada TV", titleEn: "Cannot reach Oleada TV", text: state.loadError },
-      { type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" },
-    ]);
-  }
-  if (!state.account) return page(bar("Oleada TV", "Oleada TV", closeBtn), [{ type: "Skeleton", key: "loading", lines: 4 }]);
   const capList = Array.isArray(caps) ? caps : [];
-  const phone = () => homePage(state, capList, insets || {}, device);
-  // En la TV (solo ahí): el menú de texto + inicio con foco / secciones (src/tv); el teléfono dibuja lo de siempre.
-  const tvWhen = device === "tv" ? momentWhen(state) : null;
-  const momentsTv = tvWhen && (() => {
-    const live = state.home.find(isLiveRow);
-    return momentTvView({ caps: capList, moment: state.moment }, { ...tvWhen, live: live && live.items.map(liveCard), liveTitle: live && liveTitle(live.items) });
-  });
-  const tree = device === "tv" ? tvView({ device, caps: capList, insets, state }, { liveCard, filterBody, homeFallback: phone, momentsTv }) : phone();
+  const account = !!(state.ready && state.account && !state.loadError);
+  const inicio = () => homePage(state, { caps: capList, insets: insets || {}, device });
+  // La TV (solo ahí) con cuenta: el menú y sus secciones (src/tv); sin cuenta, el Inicio cargando o con su aviso.
+  const tree = device === "tv" && account ? tvView({ device, caps: capList, insets, state }, { filterBody, home: inicio }) : inicio();
+  const onHome = device !== "tv" || !account || !state.section || state.section === "home";
   if (tree.every) { /* la sección de la TV ya trae su tic (enriquecido del filtro) */ }
   else if (state.livePending) tree.every = { ms: 1500, event: "liveLoad" }; // "En vivo ahora" después del home pre-generado
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   else if (state.momentsPending && Array.isArray(state.home)) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
-  else if (device === "tv" && !momentsTv && capList.includes("focusLogo") && capList.includes("focusDetails") && state.logoEnrichPending !== false && (!state.section || state.section === "home") && Array.isArray(state.home) && state.home.length) tree.every = { ms: 1200, event: "logoEnrich" }; // logos del título de fondo
+  else if (onHome && (state.loadError || (account && state.homeError))) tree.every = { ms: RETRY_MS, event: "homeAgain" }; // el aviso se vuelve a probar solo
+  else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS, event: "momentsLoad" }; // no llegó: otro intento a los minutos
   return tree;
 }
 
@@ -764,12 +609,12 @@ export async function prefetchHomeSnap() {
 // modo relay lo espera, el directo nunca. direct: prueba el directo aunque el modo relay siga vigente (Reintentar).
 async function load(hint, { snap = false, direct = false } = {}) {
   const deadline = Date.now() + 15000; // reloj único desde el arranque: activación + carga + enriquecido, con margen bajo los 20s de Kino
+  refreshMoments(); // momentos.json se pide a la vez que lo del Inicio, sin esperarlo (nunca lanza); si no llegó, lo pide el tic
   try {
     const sn = snap ? readHomeSnap() : null;
     const [c, hc] = await Promise.all([connect({ direct }), sn ? null : fetchHomeCache()]); // el JSON baja en paralelo a la activación; el home no espera al portal
     const stale = !!sn && !(Date.now() - sn.at < HOME_SNAP_TTL_MS), pend = { homeRefreshPending: stale };
     const loadH = async () => (sn ? { home: sn.home, featured: sn.featured, homeError: null, fromCache: true } : loadHome(deadline, false, null, hc));
-    const momentsPending = momentsStale(); // momentos.json se baja en un tic: el open no lo espera
     if (c.relay) { // modo alterno: catálogo por el backend (src/relay)
       const h = await (typeof hint === "function" ? hint() : hint); // el Bearer recién sacado (mint) antes de leerlo
       const pre = await relayBlock(h);
@@ -778,14 +623,14 @@ async function load(hint, { snap = false, direct = false } = {}) {
       const post = await relayBlock(h, home.homeErrStatus);
       if (post) return { state: { ready: true, account: null, constsError: post } };
       if (!sn) writeHomeSnap(home);
-      return { state: { ready: true, account: { relay: true }, ...home, ...pend, momentsPending, enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
+      return { state: { ready: true, account: { relay: true }, loadError: null, ...home, ...pend, momentsPending: momentsStale(), enrichPending: !home.fromCache && Array.isArray(home.home) && home.home.length > 0, livePending: !!home.fromCache && Array.isArray(home.home) && home.home.length > 0 } };
     }
     const sess = c.sess;
     // Dibujo rápido: imágenes del portal, sin TMDB. El enriquecido TMDB corre después en el tic de fondo "enrich".
     const home = await loadH();
     const ok = Array.isArray(home.home) && home.home.length > 0;
     if (ok && !sn) writeHomeSnap(home);
-    return { state: { ready: true, account: sess.meta, ...home, ...pend, momentsPending, enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
+    return { state: { ready: true, account: sess.meta, loadError: null, ...home, ...pend, momentsPending: momentsStale(), enrichPending: ok && !home.fromCache, livePending: ok && !!home.fromCache } };
   } catch (e) {
     return { state: { ready: true, account: null, loadError: errorText(e) } };
   }
@@ -832,7 +677,7 @@ async function homeRefreshTick(state = {}) {
     if (r.homeError || !Array.isArray(r.home) || !r.home.length) return { state: off };
     writeHomeSnap(r);
     const live = (Array.isArray(state.home) ? state.home : []).find(isLiveRow);
-    return { state: { ...off, home: live ? [live, ...r.home.filter((x) => x.id !== live.id)] : r.home, featured: r.featured, fromCache: r.fromCache, enrichPending: !r.fromCache } };
+    return { state: { ...off, homeError: null, home: live ? [live, ...r.home.filter((x) => x.id !== live.id)] : r.home, featured: r.featured, fromCache: r.fromCache, enrichPending: !r.fromCache } };
   } catch (_) { return { state: off }; } // sin error visible: queda el snapshot
 }
 
@@ -932,13 +777,21 @@ async function onEvent({ name, value, arg, state = {}, route }) {
       return enrichTick(state);
     case "homeRefresh":
       return state.homeRefreshPending && state.welcomed !== false ? homeRefreshTick(state) : null;
-    case "logoEnrich":
-      return logoRound(state);
     case "liveLoad":
       return liveTick(state);
-    case "momentsLoad": // tic: momentos.json de fondo
-      await refreshMoments();
-      return { state: { momentsPending: false } };
+    case "momentsLoad": { // tic: momentos.json de fondo; `momentsAt` cambia el estado para que Kino redibuje
+      const got = await refreshMoments();
+      return { state: { momentsPending: false, ...(got ? { momentsAt: Date.now() } : {}) } };
+    }
+    case "homeAgain": { // tic del aviso: el archivo y, sin cuenta o sin catálogo, lo que faltó
+      const got = await refreshMoments();
+      if (state.loadError) {
+        const out = await load(undefined, { snap: true });
+        return out.state.account ? { state: { ...out.state, constsError: null, bgLoad: false } } : null;
+      }
+      const again = await homeRefreshTick(state);
+      return got ? { state: { ...again.state, momentsAt: Date.now() } } : again;
+    }
     case "moment": { // píldora Mañana/Tarde/Noche/Trasnocho: todo sale de la copia guardada, sin red
       const moment = String(arg ?? value ?? "");
       return MOMENTS.includes(moment) ? { state: { moment } } : null;
