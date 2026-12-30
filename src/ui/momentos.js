@@ -109,7 +109,8 @@ const ghostRow = (n) => [block("ghost-head-" + n, { w: 160, h: 24, margin: { top
     block(`ghost-${n}-${i}`, { w: 120 }, [picture(CLEAR, { aspect: "2:3" })])) }];
 
 const sentence = (notice) => ({ type: "Column", key: "notice", gap: 16, padding: { top: 24, bottom: 24, ...PAD }, children: [
-  t(notice.es, notice.en, { style: "h4", bold: true, textAlign: "center" }), retryButton] });
+  ...(notice.title ? [t(...notice.title, { style: "h3", bold: true, textAlign: "center" })] : []),
+  t(notice.es, notice.en, { style: notice.title ? "p" : "h4", bold: !notice.title, textAlign: "center" }), retryButton] });
 
 /** La invitación a la pantalla de inicio en una sola fila (al dueño la tarjeta le quedaba grande, 2026-12-26). */
 export const pinRow = (logo) => ({ type: "Row", key: "home-pin", background: "surface", radius: "large", margin: { top: 16, start: 16, end: 16 }, padding: { top: 8, bottom: 8, start: 12, end: 4 },

@@ -424,13 +424,13 @@ test("abrir borra la clave sobrante de los logos", async () => {
   assert.equal(store.has("oltv:logo1"), false);
 });
 
-test("aviso sin la clave: el tic solo corre si ya está guardada (el vault no contesta a un tic)", async () => {
+test("el tic del aviso solo corre donde puede lograrlo: con la clave guardada y sin un paso de la persona", async () => {
   const { screen } = await import("../src/plugin.js");
-  const st = { ready: true, welcomed: true, account: null, constsError: "unavailable" };
-  const draw = () => screen({ state: st, route: { name: "main" } });
-  assert.deepEqual((await draw()).every, { ms: 180000, event: "homeAgain" });
+  const draw = (constsError) => screen({ state: { ready: true, welcomed: true, account: null, constsError }, route: { name: "main" } });
+  for (const code of ["unavailable", "session_expired", "not_available"]) assert.deepEqual((await draw(code)).every, { ms: 180000, event: "homeAgain" }, code);
+  for (const code of ["not_member", "region", "update_kino", "permission_denied"]) assert.equal((await draw(code)).every, undefined, code);
   store.delete("oltv:consts"); _resetConsts();
-  assert.equal((await draw()).every, undefined);
+  for (const code of ["unavailable", "not_available"]) assert.equal((await draw(code)).every, undefined, code);
 });
 
 test("sin red el aviso se vuelve a probar solo: al volver, entra y quita el aviso", async () => {

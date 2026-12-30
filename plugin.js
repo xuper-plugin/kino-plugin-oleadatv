@@ -6572,7 +6572,8 @@ var ghostRow = (n) => [
   { type: "SingleChildScrollView", key: "ghost-row-" + n, direction: "horizontal", gap: 12, padding: { start: 16 }, children: [0, 1, 2, 3].map((i2) => block(`ghost-${n}-${i2}`, { w: 120 }, [picture(CLEAR, { aspect: "2:3" })])) }
 ];
 var sentence = (notice) => ({ type: "Column", key: "notice", gap: 16, padding: { top: 24, bottom: 24, ...PAD }, children: [
-  t2(notice.es, notice.en, { style: "h4", bold: true, textAlign: "center" }),
+  ...notice.title ? [t2(...notice.title, { style: "h3", bold: true, textAlign: "center" })] : [],
+  t2(notice.es, notice.en, { style: notice.title ? "p" : "h4", bold: !notice.title, textAlign: "center" }),
   retryButton
 ] });
 var pinRow = (logo) => ({
@@ -6697,14 +6698,15 @@ function more(rowKey, r, wide) {
 var block2 = (key, extra, aspect) => ({ type: "Stack", key, radius: "large", background: "surface", ...extra, children: [img2(key + "-i", CLEAR, aspect, "", extra?.h ? { h: extra.h } : {})] });
 var ghostCovers = [BIG, SMALL, SMALL, SMALL].map(([w, h], i2) => block2("mtv-ghost-" + i2, { weight: i2 === 0 ? 11 : 4 }, `${w}:${h}`));
 var ghostRow2 = (n) => strip("mtv-ghost" + n, [0, 1, 2, 3, 4, 5].map((i2) => block2(`mtv-ghost${n}-${i2}`, { h: POSTER_H }, "2:3")));
-var sentence2 = (notice, below) => ({ type: "Column", key: "mtvNotice", gap: 16, ...below ? { padding: { top: 16, bottom: 16, start: SIDE, end: SIDE } } : { positioned: { top: 250, left: SIDE, right: SIDE } }, children: [
-  t3("mtvNoticeT", notice.es, notice.en, { style: "h4", bold: true, maxLines: 2 }),
+var sentence2 = (notice, below, autofocus) => ({ type: "Column", key: "mtvNotice", gap: 16, ...below ? { padding: { top: 16, bottom: 16, start: SIDE, end: SIDE } } : { positioned: { top: 250, left: SIDE, right: SIDE } }, children: [
+  ...notice.title ? [t3("mtvNoticeH", ...notice.title, { style: "h3", bold: true, maxLines: 1 })] : [],
+  t3("mtvNoticeT", notice.es, notice.en, { style: notice.title ? "p" : "h4", bold: !notice.title, maxLines: 2 }),
   { type: "Row", key: "mtvRetryRow", children: [{
     type: "Stack",
     key: "mtvRetry",
     radius: "full",
     background: "primary",
-    ...below ? {} : { autofocus: true },
+    ...autofocus ? { autofocus: true } : {},
     onTap: press("mtvRetry", { event: "retry" }),
     children: [
       { type: "Row", key: "mtvRetry-b", padding: { x: 24, y: 8 }, children: [t3("mtvRetry-t", "Reintentar", "Retry", { style: "label", bold: true, maxLines: 1 })] }
@@ -6782,16 +6784,16 @@ function momentTvView(ctx, { chosen, data, date, live, liveTitle: liveTitle2, no
     t3("mtvHello", ...HELLO[chosen], { style: "h1", bold: true, maxLines: 1, positioned: { top: 70, left: SIDE } }),
     t3("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill2(k, k === chosen, k === onPill)) },
-    ...notice && !data ? [sentence2(notice)] : [{
+    ...notice && !data ? [sentence2(notice, false, !onPill)] : [{
       type: "Row",
       key: "mtvHero",
       gap: 12,
       positioned: { top: 214, left: SIDE, right: SIDE },
-      children: data ? hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill)) : ghostCovers
+      children: data ? hero2.map((c, i2) => cover(c, i2, i2 === 0 && !onPill && !notice)) : ghostCovers
     }]
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...notice && data ? [sentence2(notice, true)] : [], ...matches.length ? [heading("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
+  const fixed = [top, ...notice && data ? [sentence2(notice, true, !onPill)] : [], ...matches.length ? [heading("mtvLiveT", ...liveTitle2 || ["En vivo ahora", "Live now"]), strip("mtvLive", matches)] : []];
   const lists = data || notice ? rows.map((r) => {
     const key = "mtv-" + slug(r.id);
     return [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip(key, [...r.items.map((c) => card(key, c, r.wide)), ...r.ref ? [more(key, r, r.wide)] : []])];
@@ -6884,12 +6886,12 @@ var askPin = (device) => device !== "tv" && (() => {
 var homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enrichPending || s.momentsPending || s.bgLoad));
 var RETRY_MS2 = 3 * 60 * 1e3;
 var HOME_FAIL_EN = "We couldn't load your Home. Check your internet connection.";
-var RETRY_ONLY = ["unavailable", "session_expired"];
+var RETRY_ONLY = ["unavailable", "session_expired", "not_available"];
 function momentsHome(state, { caps, insets, device }, broken) {
   const tv2 = device === "tv";
   const date = /* @__PURE__ */ new Date(), current = momentAt(date.getHours());
   const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
-  const off = state.loadError ? { es: state.loadError, en: HOME_FAIL_EN } : RETRY_ONLY.includes(state.constsError) ? { es: CONSTS_MSG[state.constsError]?.[0] || "No se pudo activar Oleada TV. Reintenta.", en: CONSTS_MSG[state.constsError]?.[1] || "Could not activate Oleada TV. Retry." } : null;
+  const off = state.constsError ? constsNotice(state.constsError) : state.loadError ? { es: state.loadError, en: HOME_FAIL_EN } : null;
   const account = !broken && !off && !!(state.ready && state.account);
   const kept = off && !broken ? readHomeSnap() : null;
   const rows = account && Array.isArray(state.home) ? state.home : kept ? mapItems(kept.home, unpackItem).map((r) => ({ ...r, ref: void 0 })) : null;
@@ -7352,7 +7354,6 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   }
   if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: !state.ready || !!state.bgLoad });
   if (!state.ready && state.welcomed === void 0 && !isWelcomed() && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: true });
-  if (state.constsError && !RETRY_ONLY.includes(state.constsError)) return constsPage(state.constsError);
   const capList = Array.isArray(caps) ? caps : [];
   const account = !!(state.ready && state.account && !state.loadError && !state.constsError);
   const inicio = () => homePage(state, { caps: capList, insets: insets || {}, device });
@@ -7364,24 +7365,21 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" };
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" };
   else if (state.momentsPending) tree.every = { ms: 1500, event: "momentsLoad" };
-  else if (onHome && (state.loadError || state.constsError && hasConsts() || account && state.homeError))
+  else if (onHome && (state.loadError || RETRY_ONLY.includes(state.constsError) && hasConsts() || account && state.homeError))
     tree.every = { ms: RETRY_MS2, event: "homeAgain" };
   else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS2, event: "momentsLoad" };
   return tree;
 }
 var CONSTS_MSG = {
   not_member: ["Oleada TV solo funciona para miembros del grupo de Kino en Telegram.", "Oleada TV only works for members of Kino's Telegram group."],
-  not_available: ["Valida tu Telegram en Kino para activar Oleada TV.", "Validate your Telegram in Kino to activate Oleada TV."],
+  not_available: ["Revisa tu internet y valida tu Telegram en Kino para activar Oleada TV.", "Check your internet and validate your Telegram in Kino to activate Oleada TV."],
   region: ["Oleada TV no est\xE1 disponible en tu regi\xF3n.", "Oleada TV is not available in your region."],
   update_kino: ["Actualiza Kino para seguir usando Oleada TV.", "Update Kino to keep using Oleada TV."],
   session_expired: ["La sesi\xF3n venci\xF3. Pulsa Reintentar para reconectarte.", "The session expired. Tap Retry to reconnect."]
 };
-function constsPage(code) {
-  const m = CONSTS_MSG[code] || ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
-  return page(bar2("Oleada TV", "Oleada TV", closeBtn), [
-    { type: "MaterialBanner", role: "warning", title: "Oleada TV no est\xE1 activo", titleEn: "Oleada TV is not active", text: m[0], textEn: m[1] },
-    { type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" }
-  ]);
+function constsNotice(code) {
+  const [es, en] = CONSTS_MSG[code] || ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
+  return { title: ["Oleada TV no est\xE1 activo", "Oleada TV is not active"], es, en };
 }
 function errorText(e) {
   if (e && e.relayOnly) return lang() === "en" ? "This section isn't available in alternate mode." : "Esta secci\xF3n no est\xE1 disponible en el modo alterno.";

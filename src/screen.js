@@ -104,9 +104,8 @@ const homeBusy = (s) => !!(s && (s.livePending || s.homeRefreshPending || s.enri
 const RETRY_MS = 3 * 60 * 1000;
 const HOME_FAIL_EN = "We couldn't load your Home. Check your internet connection.";
 
-// Lo que se arregla solo con Reintentar. Los demás códigos piden un paso de la persona (grupo, Telegram, actualizar Kino,
-// región) y siguen en constsPage.
-const RETRY_ONLY = ["unavailable", "session_expired"];
+// Lo que puede salir bien solo, sin un paso de la persona (not_available también es lo que Kino contesta sin conexión).
+const RETRY_ONLY = ["unavailable", "session_expired", "not_available"];
 
 /**
  * El Inicio, siempre "Los momentos": con el archivo; si no, con las filas; si no, cargando o una frase con Reintentar.
@@ -118,8 +117,8 @@ function momentsHome(state, { caps, insets, device }, broken) {
   const date = new Date(), current = momentAt(date.getHours()); // hora local del aparato
   const chosen = MOMENTS.includes(state.moment) ? state.moment : current;
   // sin sesión: no hubo conexión (loadError) o no llegó la clave
-  const off = state.loadError ? { es: state.loadError, en: HOME_FAIL_EN }
-    : RETRY_ONLY.includes(state.constsError) ? { es: CONSTS_MSG[state.constsError]?.[0] || "No se pudo activar Oleada TV. Reintenta.", en: CONSTS_MSG[state.constsError]?.[1] || "Could not activate Oleada TV. Retry." } : null;
+  const off = state.constsError ? constsNotice(state.constsError)
+    : state.loadError ? { es: state.loadError, en: HOME_FAIL_EN } : null;
   const account = !broken && !off && !!(state.ready && state.account);
   const kept = off && !broken ? readHomeSnap() : null;
   // las filas guardadas van sin `ref`: "Ver más" pide sesión
@@ -519,7 +518,6 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   if (state.welcomed === false && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: !state.ready || !!state.bgLoad }); // Ingresar "ocupado" (spinner de Kino, sin pulsar) hasta que el home esté listo // una sola vez; los errores salen tras "Ingresar"
   // primera vez: la bienvenida desde el primer cuadro (no espera la clave ni la credencial del "open", ~4 s en el TV)
   if (!state.ready && state.welcomed === undefined && !isWelcomed() && (!route || route.name === "main")) return paywallView({ device, caps, insets, size, busy: true });
-  if (state.constsError && !RETRY_ONLY.includes(state.constsError)) return constsPage(state.constsError);
   const capList = Array.isArray(caps) ? caps : [];
   const account = !!(state.ready && state.account && !state.loadError && !state.constsError);
   const inicio = () => homePage(state, { caps: capList, insets: insets || {}, device });
@@ -532,7 +530,7 @@ async function screenTree({ state, route, caps, insets, device, size }) {
   else if (state.homeRefreshPending && state.ready && Array.isArray(state.home)) tree.every = { ms: 1500, event: "homeRefresh" }; // snapshot viejo: home fresco de fondo
   else if (state.enrichPending) tree.every = { ms: 1500, event: "enrich" }; // dispara el enriquecido TMDB de fondo una vez
   else if (state.momentsPending) tree.every = { ms: 1500, event: "momentsLoad" }; // momentos.json falta o tiene >= 2 h
-  else if (onHome && (state.loadError || (state.constsError && hasConsts()) || (account && state.homeError))) // sin la clave guardada solo Reintentar la pide
+  else if (onHome && (state.loadError || (RETRY_ONLY.includes(state.constsError) && hasConsts()) || (account && state.homeError))) // sin la clave guardada solo Reintentar la pide
     tree.every = { ms: RETRY_MS, event: "homeAgain" }; // el aviso se vuelve a probar solo
   else if (onHome && account && momentsStale()) tree.every = { ms: RETRY_MS, event: "momentsLoad" }; // no llegó: otro intento a los minutos
   return tree;
@@ -540,17 +538,15 @@ async function screenTree({ state, route, caps, insets, device, size }) {
 
 const CONSTS_MSG = {
   not_member: ["Oleada TV solo funciona para miembros del grupo de Kino en Telegram.", "Oleada TV only works for members of Kino's Telegram group."],
-  not_available: ["Valida tu Telegram en Kino para activar Oleada TV.", "Validate your Telegram in Kino to activate Oleada TV."],
+  not_available: ["Revisa tu internet y valida tu Telegram en Kino para activar Oleada TV.", "Check your internet and validate your Telegram in Kino to activate Oleada TV."],
   region: ["Oleada TV no está disponible en tu región.", "Oleada TV is not available in your region."],
   update_kino: ["Actualiza Kino para seguir usando Oleada TV.", "Update Kino to keep using Oleada TV."],
   session_expired: ["La sesión venció. Pulsa Reintentar para reconectarte.", "The session expired. Tap Retry to reconnect."],
 };
-function constsPage(code) {
-  const m = CONSTS_MSG[code] || ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
-  return page(bar("Oleada TV", "Oleada TV", closeBtn), [
-    { type: "MaterialBanner", role: "warning", title: "Oleada TV no está activo", titleEn: "Oleada TV is not active", text: m[0], textEn: m[1] },
-    { type: "ElevatedButton", key: "retry", icon: "refresh", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry" },
-  ]);
+/** El aviso de un código de activación: título y frase, en el diseño (con su Reintentar). */
+function constsNotice(code) {
+  const [es, en] = CONSTS_MSG[code] || ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
+  return { title: ["Oleada TV no está activo", "Oleada TV is not active"], es, en };
 }
 
 function errorText(e) {

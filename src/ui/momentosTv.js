@@ -75,9 +75,10 @@ const ghostCovers = [BIG, SMALL, SMALL, SMALL].map(([w, h], i) => block("mtv-gho
 const ghostRow = (n) => strip("mtv-ghost" + n, [0, 1, 2, 3, 4, 5].map((i) => block(`mtv-ghost${n}-${i}`, { h: POSTER_H }, "2:3")));
 
 /** El aviso con Reintentar: en el sitio de la portada, o bajo ella cuando hay una copia que pintar. */
-const sentence = (notice, below) => ({ type: "Column", key: "mtvNotice", gap: 16, ...(below ? { padding: { top: 16, bottom: 16, start: SIDE, end: SIDE } } : { positioned: { top: 250, left: SIDE, right: SIDE } }), children: [
-  t("mtvNoticeT", notice.es, notice.en, { style: "h4", bold: true, maxLines: 2 }),
-  { type: "Row", key: "mtvRetryRow", children: [{ type: "Stack", key: "mtvRetry", radius: "full", background: "primary", ...(below ? {} : { autofocus: true }),
+const sentence = (notice, below, autofocus) => ({ type: "Column", key: "mtvNotice", gap: 16, ...(below ? { padding: { top: 16, bottom: 16, start: SIDE, end: SIDE } } : { positioned: { top: 250, left: SIDE, right: SIDE } }), children: [
+  ...(notice.title ? [t("mtvNoticeH", ...notice.title, { style: "h3", bold: true, maxLines: 1 })] : []),
+  t("mtvNoticeT", notice.es, notice.en, { style: notice.title ? "p" : "h4", bold: !notice.title, maxLines: 2 }),
+  { type: "Row", key: "mtvRetryRow", children: [{ type: "Stack", key: "mtvRetry", radius: "full", background: "primary", ...(autofocus ? { autofocus: true } : {}),
     onTap: press("mtvRetry", { event: "retry" }), children: [
       { type: "Row", key: "mtvRetry-b", padding: { x: 24, y: 8 }, children: [t("mtvRetry-t", "Reintentar", "Retry", { style: "label", bold: true, maxLines: 1 })] }] }] }] });
 
@@ -140,11 +141,11 @@ export function momentTvView(ctx, { chosen, data, date, live, liveTitle, notice,
     t("mtvHello", ...HELLO[chosen], { style: "h1", bold: true, maxLines: 1, positioned: { top: 70, left: SIDE } }),
     t("mtvDay", `${dayEs}, ${PHRASE[chosen][0]}`, `${dayEn}, ${PHRASE[chosen][1]}`, { style: "label", maxLines: 1, positioned: { top: 130, left: SIDE } }),
     { type: "Row", key: "moments", gap: 16, positioned: { top: 166, left: SIDE }, children: MOMENTS.map((k) => pill(k, k === chosen, k === onPill)) },
-    ...(notice && !data ? [sentence(notice)] : [{ type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE },
-      children: data ? hero.map((c, i) => cover(c, i, i === 0 && !onPill)) : ghostCovers }]),
+    ...(notice && !data ? [sentence(notice, false, !onPill)] : [{ type: "Row", key: "mtvHero", gap: 12, positioned: { top: 214, left: SIDE, right: SIDE },
+      children: data ? hero.map((c, i) => cover(c, i, i === 0 && !onPill && !notice)) : ghostCovers }]),
   ] };
   const matches = (live || []).slice(0, LIVE_MAX).map(match);
-  const fixed = [top, ...(notice && data ? [sentence(notice, true)] : []), ...(matches.length ? [heading("mtvLiveT", ...(liveTitle || ["En vivo ahora", "Live now"])), strip("mtvLive", matches)] : [])];
+  const fixed = [top, ...(notice && data ? [sentence(notice, true, !onPill)] : []), ...(matches.length ? [heading("mtvLiveT", ...(liveTitle || ["En vivo ahora", "Live now"])), strip("mtvLive", matches)] : [])];
   const lists = data || notice ? rows.map((r) => { const key = "mtv-" + slug(r.id);
     return [heading("mtvT-" + r.id, ...rowTitle(r, date)), strip(key, [...r.items.map((c) => card(key, c, r.wide)), ...(r.ref ? [more(key, r, r.wide)] : [])])]; })
     : [[ghostRow(0)], [ghostRow(1)]];

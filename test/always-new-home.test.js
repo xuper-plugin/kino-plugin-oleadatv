@@ -197,14 +197,33 @@ test("sin sesión y con copia guardada (filas o momentos): el diseño con ella, 
   }
 });
 
-test("la clave no llegó (sin red la primera vez): el diseño; lo que pide un paso de la persona sigue en su página", async () => {
-  await walk("unavailable", () => offline({ loadError: null, constsError: "unavailable" }), { notice: { es: "No se pudo activar Oleada TV. Reintenta.", en: "Could not activate Oleada TV. Retry." } });
-  await walk("session_expired", () => offline({ loadError: null, constsError: "session_expired" }), { notice: { es: "La sesión venció. Pulsa Reintentar para reconectarte.", en: "The session expired. Tap Retry to reconnect." } });
-  for (const code of ["not_member", "not_available", "region", "update_kino", "permission_denied"]) {
-    for (const [device, root] of DEVICES) {
-      const tree = await draw(offline({ loadError: null, constsError: code }), device);
-      assert.equal(byKey(tree, root), undefined, code);
-      assert.ok(nodes(tree).some((n) => n.type === "MaterialBanner" && n.title === "Oleada TV no está activo"), code);
+// Lo que dice hoy cada código; el último es uno que el plugin no conoce.
+const GENERIC = ["No se pudo activar Oleada TV. Reintenta.", "Could not activate Oleada TV. Retry."];
+const CODES = {
+  unavailable: GENERIC,
+  session_expired: ["La sesión venció. Pulsa Reintentar para reconectarte.", "The session expired. Tap Retry to reconnect."],
+  not_available: ["Revisa tu internet y valida tu Telegram en Kino para activar Oleada TV.", "Check your internet and validate your Telegram in Kino to activate Oleada TV."],
+  not_member: ["Oleada TV solo funciona para miembros del grupo de Kino en Telegram.", "Oleada TV only works for members of Kino's Telegram group."],
+  region: ["Oleada TV no está disponible en tu región.", "Oleada TV is not available in your region."],
+  update_kino: ["Actualiza Kino para seguir usando Oleada TV.", "Update Kino to keep using Oleada TV."],
+  permission_denied: GENERIC,
+};
+const retryOf = (t) => nodes(t).find((n) => (n.onPressed ?? n.onTap?.event) === "retry");
+
+test("todo código de activación dibuja el diseño con su título, su frase y Reintentar, con o sin copia", async () => {
+  for (const [code, [es, en]] of Object.entries(CODES)) {
+    const st = () => offline({ loadError: null, constsError: code });
+    for (const setup of [undefined, snapshot]) {
+      await walk(code, st, { notice: { es, en }, setup });
+      for (const [device] of DEVICES) {
+        store.clear(); store.set("welcomed", "1"); resetMoments(); if (setup) setup();
+        const tree = await draw(st(), device);
+        assert.ok(texts(tree, "es").includes("Oleada TV no está activo"), code);
+        assert.ok(texts(tree, "en").includes("Oleada TV is not active"), code);
+        assert.equal(!!goes(tree).length, !!setup, `${code} (${device})`);
+        assert.ok(!nodes(tree).some((n) => n.type === "MaterialBanner"), code);
+        if (device === "tv") assert.deepEqual(nodes(tree).filter((n) => n.autofocus), [retryOf(tree)], `${code}: foco`);
+      }
     }
   }
 });
